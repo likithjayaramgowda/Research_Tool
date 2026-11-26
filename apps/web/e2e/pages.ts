@@ -5,11 +5,24 @@ import { ANONYMOUS_STATE, NO_SESSION, USER_STATE } from "./support/env";
  * really see it (slice 0.4): sign-in with no session, the demo as an anonymous demo session, and
  * the library as a signed-in user.
  */
-export const PAGES = [
+export const PAGES: {
+  name: string;
+  path: string;
+  // A saved session file, or no session at all.
+  state: string | typeof NO_SESSION;
+  ready?: string;
+}[] = [
   { name: "home", path: "/", state: NO_SESSION },
-  { name: "demo", path: "/demo", state: ANONYMOUS_STATE },
-  { name: "app", path: "/app", state: USER_STATE },
-  { name: "sign-in", path: "/sign-in", state: NO_SESSION },
+  // `ready`: what has to be on screen before the shot, for parts that arrive after the page:
+  // the allowance from the activity ping, and the Turnstile check finishing.
+  { name: "demo", path: "/demo", state: ANONYMOUS_STATE, ready: '[data-testid="allowance"]' },
+  { name: "app", path: "/app", state: USER_STATE, ready: '[data-testid="allowance"]' },
+  {
+    name: "sign-in",
+    path: "/sign-in",
+    state: NO_SESSION,
+    ready: '[data-testid="demo-sign-in"]:enabled',
+  },
   { name: "design", path: "/design", state: NO_SESSION },
 ];
 
