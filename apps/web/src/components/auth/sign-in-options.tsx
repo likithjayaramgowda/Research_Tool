@@ -1,22 +1,37 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
-import { LIBRARY_PATH, safeNextPath } from "@/lib/auth/paths";
+import { buttonVariants } from "@/components/ui/button";
+import { LIBRARY_PATH, type SessionKind, demoTargetFor, safeNextPath } from "@/lib/auth/paths";
 import { signInErrorMessage } from "@/lib/auth/sign-in-error";
+import { browserClient } from "@/lib/supabase/client";
+import { DemoEntry } from "./demo-entry";
 import { GoogleSignIn } from "./google-sign-in";
 
+interface SignInOptionsProps {
+  /** Turnstile's public site key, read on the server at request time. */
+  turnstileSiteKey: string | null;
+}
+
 /**
- * The sign-in choices. Reads `?next=` (where to go afterwards) and `?error=` from the URL, so it
- * renders in the browser behind a Suspense boundary while the rest of the page stays static.
+ * The sign-in choices: Google for your own library, or the demo without an account.
+ *
+ * Reads `?next=` (where to go afterwards) and `?error=` from the URL, so it renders behind a
+ * Suspense boundary while the rest of the page stays static. A Google user never sees this page
+ * (the proxy sends them to their library), but an anonymous demo visitor does: this is where
+ * they upgrade.
  */
-export function SignInOptions() {
+export function SignInOptions({ turnstileSiteKey }: SignInOptionsProps) {
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"), LIBRARY_PATH);
   const error = signInErrorMessage(params.get("error"));
+  const current = useCurrentSessionKind();
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-10">
       {error && (
         <p role="alert" className="text-alert text-sm">
           {error}
@@ -32,6 +47,45 @@ export function SignInOptions() {
         </p>
         <GoogleSignIn next={next} />
       </section>
+
+      <section aria-labelledby="demo-heading" className="flex flex-col gap-3">
+        <h2 id="demo-heading" className="text-lg">
+          The demo
+        </h2>
+        <p className="text-graphite text-sm">
+          TODO(copy): No account needed. Read a library of open-access papers on retrieval and
+          evaluation, and ask a few questions of your own.
+        </p>
+        {current === "anonymous" ? (
+          <Link href={demoTargetFor(next)} className={buttonVariants({ variant: "outline" })}>
+            Back to the demo
+          </Link>
+        ) : (
+          <DemoEntry siteKey={turnstileSiteKey} target={demoTargetFor(next)} />
+        )}
+      </section>
     </div>
   );
+}
+
+/**
+ * Whether this browser already holds a session, read from the cookie for display only. Nothing
+ * here grants access: the server checks the token on every request.
+ */
+function useCurrentSessionKind(): SessionKind | "loading" {
+  const [kind, setKind] = useState<SessionKind | "loading">("loading");
+  useEffect(() => {
+    let live = true;
+    void browserClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        if (!live) return;
+        const user = data.session?.user;
+        setKind(!user ? "none" : user.is_anonymous ? "anonymous" : "user");
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return kind;
 }

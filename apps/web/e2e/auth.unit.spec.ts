@@ -4,6 +4,7 @@ import {
   accessFor,
   allows,
   authCallbackUrl,
+  demoTargetFor,
   redirectFor,
   safeNextPath,
   signInPathFor,
@@ -60,6 +61,13 @@ test.describe("safeNextPath", () => {
       expect(safeNextPath(raw, "/app")).toBe("/app");
     }
   });
+});
+
+test("demoTargetFor keeps a demo destination and never sends a demo session to the library", () => {
+  expect(demoTargetFor("/demo")).toBe("/demo");
+  expect(demoTargetFor("/demo?q=1")).toBe("/demo?q=1");
+  expect(demoTargetFor("/app")).toBe("/demo");
+  expect(demoTargetFor("/")).toBe("/demo");
 });
 
 test("signInPathFor encodes where the visitor was going", () => {

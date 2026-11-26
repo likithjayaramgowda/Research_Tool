@@ -53,6 +53,14 @@ export function authCallbackUrl(site: string, next: string): string {
   return `${site.replace(/\/+$/, "")}/auth/callback?next=${encodeURIComponent(next)}`;
 }
 
+/**
+ * Where "Try the demo" lands: the page the visitor was heading for if a demo session may see
+ * it, otherwise the demo itself (an anonymous session cannot open the library).
+ */
+export function demoTargetFor(next: string): string {
+  return accessFor(next.split(/[?#]/, 1)[0] ?? next) === "session" ? next : DEMO_PATH;
+}
+
 /** The sign-in page, remembering where the visitor was going. */
 export function signInPathFor(next: string): string {
   return `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`;
