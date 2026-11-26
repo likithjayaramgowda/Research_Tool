@@ -27,8 +27,18 @@ interface SignInOptionsProps {
 export function SignInOptions({ turnstileSiteKey }: SignInOptionsProps) {
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"), LIBRARY_PATH);
-  const error = signInErrorMessage(params.get("error"));
+  const errorCode = params.get("error");
+  const error = signInErrorMessage(errorCode);
   const current = useCurrentSessionKind();
+  // A demo visitor links Google to their session, unless that Google account already has a
+  // library (linking was just refused): then they sign in to it and the demo session ends.
+  // Null until we know, so a quick click cannot start a new account instead of an upgrade.
+  const googleMode =
+    current === "loading"
+      ? null
+      : current === "anonymous" && errorCode !== "identity_already_exists"
+        ? "link"
+        : "sign-in";
 
   return (
     <div className="flex flex-col gap-10">
@@ -45,7 +55,7 @@ export function SignInOptions({ turnstileSiteKey }: SignInOptionsProps) {
           TODO(copy): Sign in with Google to upload your own papers to a private library. LitLens
           only sees your name and email address.
         </p>
-        <GoogleSignIn next={next} />
+        <GoogleSignIn next={next} mode={googleMode} />
       </section>
 
       <section aria-labelledby="demo-heading" className="flex flex-col gap-3">

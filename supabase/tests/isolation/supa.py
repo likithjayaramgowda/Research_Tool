@@ -414,8 +414,8 @@ def sign_up_with_password(settings: Settings, email: str, password: str) -> str:
     return str(response.json()["access_token"])
 
 
-def sign_in_anonymously(settings: Settings) -> str:
-    """An anonymous sign-in, as the demo will do (D8); returns the access token."""
+def anonymous_session(settings: Settings) -> Row:
+    """An anonymous sign-in, as the demo does (D8); returns the whole session from Auth."""
     response = httpx2.post(
         f"{settings.url}/auth/v1/signup",
         headers={"apikey": settings.anon_key},
@@ -423,4 +423,34 @@ def sign_in_anonymously(settings: Settings) -> str:
         timeout=30,
     )
     response.raise_for_status()
-    return str(response.json()["access_token"])
+    return cast(Row, response.json())
+
+
+def sign_in_anonymously(settings: Settings) -> str:
+    """An anonymous sign-in; returns just the access token."""
+    return str(anonymous_session(settings)["access_token"])
+
+
+def update_user(settings: Settings, access_token: str, changes: Row) -> Row:
+    """PUT /auth/v1/user as that session (what supabase.auth.updateUser does); returns the user."""
+    response = httpx2.put(
+        f"{settings.url}/auth/v1/user",
+        headers={"apikey": settings.anon_key, "Authorization": f"Bearer {access_token}"},
+        json=changes,
+        timeout=30,
+    )
+    response.raise_for_status()
+    return cast(Row, response.json())
+
+
+def refresh_session(settings: Settings, refresh_token: str) -> Row:
+    """Spend a refresh token for a new session, as the app's proxy does when a token expires."""
+    response = httpx2.post(
+        f"{settings.url}/auth/v1/token",
+        params={"grant_type": "refresh_token"},
+        headers={"apikey": settings.anon_key},
+        json={"refresh_token": refresh_token},
+        timeout=30,
+    )
+    response.raise_for_status()
+    return cast(Row, response.json())
