@@ -1,0 +1,52 @@
+"use client";
+
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { authCallbackUrl } from "@/lib/auth/paths";
+import { browserClient } from "@/lib/supabase/client";
+import { siteUrl } from "@/lib/supabase/env";
+
+interface GoogleSignInProps {
+  /** Where to land after signing in, already checked by safeNextPath. */
+  next: string;
+}
+
+/**
+ * "Continue with Google". Supabase builds the Google URL and the browser leaves for it.
+ *
+ * No `scopes` option is passed, on purpose: Supabase then asks Google for `email profile` only,
+ * inside the basic scopes D6 allows. Asking for anything more would mean Google re-verifying the
+ * app, so a test checks the scopes on every CI run.
+ */
+export function GoogleSignIn({ next }: GoogleSignInProps) {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const start = async () => {
+    setPending(true);
+    setFailed(false);
+    const { error } = await browserClient().auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: authCallbackUrl(siteUrl(), next) },
+    });
+    // On success the browser is already navigating to Google; only a failure comes back here.
+    if (error) {
+      setFailed(true);
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button onClick={start} disabled={pending} data-testid="google-sign-in">
+        Continue with Google
+      </Button>
+      {failed && (
+        <p role="alert" className="text-alert text-sm">
+          TODO(copy): Could not reach Google sign-in. Please try again.
+        </p>
+      )}
+    </div>
+  );
+}
