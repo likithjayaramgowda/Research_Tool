@@ -22,6 +22,7 @@ for (const page of PAGES) {
         await tab.goto(page.path);
         // Landed on the page itself, not redirected to sign-in.
         expect(new URL(tab.url()).pathname).toBe(page.path);
+        if (page.ready) await tab.waitForSelector(page.ready, { timeout: 30_000 });
         await tab.evaluate(() => document.fonts.ready);
         await expect(tab.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
 
