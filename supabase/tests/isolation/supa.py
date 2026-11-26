@@ -15,7 +15,7 @@ import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 import httpx2
@@ -104,10 +104,11 @@ def assert_local_target(url: str) -> None:
         )
 
 
-def db_container_name(config_path: Path) -> str:
-    """The local database container's name, from project_id in supabase/config.toml.
+def container_name(config_path: Path, service: str) -> str:
+    """A local Supabase container's name, from project_id in supabase/config.toml.
 
-    The Supabase CLI names it supabase_db_<project_id>, so renaming the project renames it.
+    The Supabase CLI names each one supabase_<service>_<project_id> (db, auth, ...), so renaming
+    the project renames them.
     """
     try:
         project_id = tomllib.loads(config_path.read_text()).get("project_id")
@@ -115,10 +116,62 @@ def db_container_name(config_path: Path) -> str:
         raise NotLocalError(f"Cannot read project_id from {config_path}: {error}") from error
     if not isinstance(project_id, str) or not project_id:
         raise NotLocalError(
-            f"{config_path} has no project_id, so the database container's "
-            "name (supabase_db_<project_id>) cannot be worked out."
+            f"{config_path} has no project_id, so the {service} container's "
+            f"name (supabase_{service}_<project_id>) cannot be worked out."
         )
-    return f"supabase_db_{project_id}"
+    return f"supabase_{service}_{project_id}"
+
+
+def db_container_name(config_path: Path) -> str:
+    """The local database container's name: supabase_db_<project_id>."""
+    return container_name(config_path, "db")
+
+
+# Cloudflare's published Turnstile TEST secrets. Never real credentials.
+TURNSTILE_ALWAYS_PASS_SECRET = "1x0000000000000000000000000000000AA"
+TURNSTILE_ALWAYS_FAIL_SECRET = "2x0000000000000000000000000000000AA"
+
+CaptchaSecretKind = Literal["always-pass", "always-fail", "unsubstituted", "missing", "other"]
+
+
+def captcha_secret_kind(container_env: Mapping[str, str]) -> CaptchaSecretKind:
+    """Which captcha secret local Auth is running with, without ever returning the value.
+
+    "unsubstituted" catches a quiet failure: when SUPABASE_AUTH_CAPTCHA_SECRET is unset, the
+    Supabase CLI passes the literal text `env(SUPABASE_AUTH_CAPTCHA_SECRET)` to Auth as the
+    secret, and every captcha (so every sign-in) then fails with an unhelpful message.
+    """
+    secret = container_env.get("GOTRUE_SECURITY_CAPTCHA_SECRET")
+    if not secret:
+        return "missing"
+    if secret.startswith("env("):
+        return "unsubstituted"
+    if secret == TURNSTILE_ALWAYS_PASS_SECRET:
+        return "always-pass"
+    if secret == TURNSTILE_ALWAYS_FAIL_SECRET:
+        return "always-fail"
+    return "other"
+
+
+def parse_env_lines(lines: str) -> dict[str, str]:
+    """`NAME=value` lines (as `docker inspect` prints a container's env) into a dict."""
+    env: dict[str, str] = {}
+    for line in lines.splitlines():
+        name, sep, value = line.partition("=")
+        if sep:
+            env[name] = value
+    return env
+
+
+def container_env(name: str) -> dict[str, str]:
+    """A running container's environment variables, read with `docker inspect`."""
+    run = subprocess.run(
+        ["docker", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", name],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return parse_env_lines(run.stdout)
 
 
 def _container_is_running(name: str) -> bool:
@@ -324,13 +377,25 @@ class Session:
         return [str(entry["name"]) for entry in cast(list[Row], response.json())]
 
 
+# Captcha (slice 0.4, D8). Local Auth checks a Cloudflare Turnstile token on every sign-up,
+# anonymous sign-in and password sign-in. Locally and in CI it is configured with Turnstile's
+# published always-pass TEST secret, which accepts this published dummy token; a real secret
+# rejects it. GoTrue still sends the token to Cloudflare to verify, so these tests need network.
+TURNSTILE_TEST_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
+
+
+def captcha(token: str = TURNSTILE_TEST_TOKEN) -> Row:
+    """The body field GoTrue reads a captcha token from."""
+    return {"gotrue_meta_security": {"captcha_token": token}}
+
+
 def sign_in_with_password(settings: Settings, email: str, password: str) -> str:
     """A real sign-in through Supabase Auth; returns the session's access token (a JWT)."""
     response = httpx2.post(
         f"{settings.url}/auth/v1/token",
         params={"grant_type": "password"},
         headers={"apikey": settings.anon_key},
-        json={"email": email, "password": password},
+        json={"email": email, "password": password, **captcha()},
         timeout=30,
     )
     response.raise_for_status()
@@ -342,7 +407,7 @@ def sign_up_with_password(settings: Settings, email: str, password: str) -> str:
     response = httpx2.post(
         f"{settings.url}/auth/v1/signup",
         headers={"apikey": settings.anon_key},
-        json={"email": email, "password": password},
+        json={"email": email, "password": password, **captcha()},
         timeout=30,
     )
     response.raise_for_status()
@@ -354,7 +419,7 @@ def sign_in_anonymously(settings: Settings) -> str:
     response = httpx2.post(
         f"{settings.url}/auth/v1/signup",
         headers={"apikey": settings.anon_key},
-        json={},
+        json=captcha(),
         timeout=30,
     )
     response.raise_for_status()

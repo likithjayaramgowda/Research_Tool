@@ -165,7 +165,15 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+# LitLens (slice 0.4): the web app's OAuth return path, for `pnpm dev` (3000) and the e2e
+# production build (3100), on both spellings of the loopback host. `**` matches the `?next=` query.
+# The deployed URL is added to the hosted project's settings in slice 0.5, not here.
+additional_redirect_urls = [
+  "http://127.0.0.1:3000/auth/callback**",
+  "http://localhost:3000/auth/callback**",
+  "http://127.0.0.1:3100/auth/callback**",
+  "http://localhost:3100/auth/callback**",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -182,7 +190,10 @@ enable_signup = true
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = true
 # Allow/disallow testing manual linking of accounts
-enable_manual_linking = false
+# LitLens (slice 0.4): on. An anonymous demo session becomes a Google account by *linking* the
+# Google identity to the same user (supabase.auth.linkIdentity), and GoTrue only serves the
+# /user/identities/authorize route when manual linking is enabled, for anonymous users too.
+enable_manual_linking = true
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
 minimum_password_length = 6
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
@@ -216,10 +227,15 @@ token_verifications = 30
 web3 = 30
 
 # Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
-# [auth.captcha]
-# enabled = true
-# provider = "hcaptcha"
-# secret = ""
+# LitLens (slice 0.4, D8): Cloudflare Turnstile. GoTrue checks a token on sign-up, anonymous
+# sign-in and password sign-in; it does not check OAuth (Google has its own protection).
+# Locally and in CI the secret is one of Turnstile's published TEST secrets, set in supabase/.env
+# or the CI job's environment (see .env.example). The real secret lives only in the hosted
+# project's settings, never in this file.
+[auth.captcha]
+enabled = true
+provider = "turnstile"
+secret = "env(SUPABASE_AUTH_CAPTCHA_SECRET)"
 
 [auth.email]
 # Allow/disallow the email provider. When false, users can't sign up or sign in with email.
@@ -343,6 +359,19 @@ url = ""
 # If enabled, the nonce check will be skipped. Required for local sign in with Google auth.
 skip_nonce_check = false
 # If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
+email_optional = false
+
+# LitLens (slice 0.4, D6): Google sign-in. The client id and secret are substituted from the
+# environment (supabase/.env locally, see .env.example) and never committed (D4). Scopes are not
+# set anywhere: Supabase asks Google for its defaults, which are exactly openid, email and profile.
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+url = ""
+# Only needed for Google One Tap (ID-token sign-in); LitLens uses the redirect flow.
+skip_nonce_check = false
 email_optional = false
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS) standard.

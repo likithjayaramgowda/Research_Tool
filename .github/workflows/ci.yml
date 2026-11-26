@@ -60,6 +60,13 @@ jobs:
     # suite refuses to run if one is in the environment.
     name: Database (schema, RLS and storage isolation)
     runs-on: ubuntu-latest
+    env:
+      # Cloudflare's published Turnstile TEST secret that always passes (not a credential).
+      # supabase/config.toml reads it by env substitution, as it would read the real one.
+      SUPABASE_AUTH_CAPTCHA_SECRET: 1x0000000000000000000000000000000AA
+      # No Google client in CI: the tests stop at the redirect to Google, which needs only an id.
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: not-configured
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: not-configured
     steps:
       - uses: actions/checkout@v5
       - uses: supabase/setup-cli@v3
@@ -78,3 +85,30 @@ jobs:
         run: supabase test db
       - name: Isolation tests (real JWTs, public anon key only)
         run: uv run pytest supabase/tests/isolation -v
+
+  captcha-fail:
+    # The other half of the Turnstile check (D8): the same Auth, started with Cloudflare's
+    # published always-FAIL test secret, must refuse even the test token. Without this, a captcha
+    # check that accepted anything would pass every other test.
+    name: Auth (Turnstile always-fail secret)
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_AUTH_CAPTCHA_SECRET: 2x0000000000000000000000000000000AA
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: not-configured
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: not-configured
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install Python 3.12 and all workspace packages
+        run: uv sync --all-packages --frozen
+      - name: Start Supabase (database and auth only)
+        run: >-
+          supabase start
+          -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Captcha tests (expect every token refused)
+        run: uv run pytest supabase/tests/isolation/test_captcha.py -v
