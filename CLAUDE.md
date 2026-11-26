@@ -66,13 +66,22 @@ Run from the repo root unless noted.
 | Run API (port 8000) | `uv run uvicorn app.main:app --app-dir api --reload` |
 | Run web (port 3000) | `pnpm --dir apps/web dev` |
 | Web unit tests (citation formats) | `pnpm --dir apps/web test:unit` |
-| Web e2e: lens, theme, axe, screenshots | `pnpm --dir apps/web test:e2e` (builds first; screenshots go to `docs/screenshots/`) |
+| Web e2e: lens, theme, axe, screenshots, sign-in | `pnpm --dir apps/web test:e2e` (needs `supabase start`; builds first; screenshots go to `docs/screenshots/`) |
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 
 Health check: `curl localhost:8000/api/v1/health` returns `{"status":"ok"}`.
+
+Local environment (slice 0.4; names in `.env.example`, both files git-ignored):
+- `supabase/.env`: `SUPABASE_AUTH_CAPTCHA_SECRET` set to Cloudflare's published always-pass Turnstile
+  test secret, and the Google client id and secret (placeholders work until real sign-in is
+  needed). Restart Supabase after changing it. If the captcha secret is unset, every sign-in
+  fails as a captcha error; `test_captcha.py` says so.
+- `apps/web/.env.local`: Supabase URL and anon key (`supabase status`), `NEXT_PUBLIC_SITE_URL`,
+  and `TURNSTILE_SITE_KEY` (Cloudflare's always-pass test site key locally).
+- Auth tests need network access: Auth checks every Turnstile token with Cloudflare, test keys too.
 
 ## Coding standards
 - Types everywhere: Python passes `pyright` strict; TypeScript is `strict`.

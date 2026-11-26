@@ -112,3 +112,51 @@ jobs:
           -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - name: Captcha tests (expect every token refused)
         run: uv run pytest supabase/tests/isolation/test_captcha.py -v
+
+  e2e-auth:
+    # Sign-in in a real browser against a real local Supabase: the anonymous demo path through
+    # Turnstile, Google up to the redirect, route protection, sign-out and the activity ping.
+    # Both of Cloudflare's published test SITE keys are used: the always-pass one for the main
+    # server and the always-fail one for a second server on the same build. (The always-fail
+    # SECRET is the captcha-fail job above.) The real Google round trip cannot run in CI.
+    name: Web e2e (sign-in and sessions)
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_AUTH_CAPTCHA_SECRET: 1x0000000000000000000000000000000AA
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: not-configured
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET: not-configured
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SITE_URL: http://localhost:3100
+      CI: "true"
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - uses: pnpm/action-setup@v5
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Start Supabase (database, auth, REST)
+        working-directory: .
+        run: >-
+          supabase start
+          -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Hand the local anon key (public) to the web build
+        working-directory: .
+        run: >-
+          supabase status -o env
+          | sed -n 's/^ANON_KEY="\(.*\)"$/NEXT_PUBLIC_SUPABASE_ANON_KEY=\1/p' >> "$GITHUB_ENV"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Sign-in and session tests (builds first)
+        run: pnpm exec playwright test auth-
