@@ -1,0 +1,56 @@
+import { createServerClient } from "@supabase/ssr";
+import type { Session } from "@supabase/supabase-js";
+
+import { SEED_USER, TURNSTILE_TEST_TOKEN, setting } from "./env";
+
+export interface StateCookie {
+  name: string;
+  value: string;
+}
+
+export const supabaseUrl = () => setting("NEXT_PUBLIC_SUPABASE_URL");
+export const anonKey = () => setting("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+
+/**
+ * Session cookies for seed user A, written by @supabase/ssr itself so the format (name, base64
+ * encoding, chunking) is exactly what the app reads.
+ *
+ * Why not Google: the real Google flow cannot run in CI. A password sign-in gives the same kind
+ * of session (a non-anonymous user with a profile), which is what the app checks.
+ */
+export async function seedUserCookies(): Promise<StateCookie[]> {
+  const jar: StateCookie[] = [];
+  const client = createServerClient(supabaseUrl(), anonKey(), {
+    cookies: {
+      getAll: () => [],
+      setAll: (cookies) => {
+        for (const { name, value } of cookies) jar.push({ name, value });
+      },
+    },
+  });
+  const { error } = await client.auth.signInWithPassword({
+    ...SEED_USER,
+    options: { captchaToken: TURNSTILE_TEST_TOKEN },
+  });
+  if (error) throw new Error(`seed user sign-in failed: ${error.message}`);
+  return jar.filter((cookie) => cookie.value !== "");
+}
+
+/** The session held in a set of cookies (from a saved storage state), read by @supabase/ssr. */
+export async function sessionFromCookies(cookies: StateCookie[]): Promise<Session> {
+  const client = createServerClient(supabaseUrl(), anonKey(), {
+    cookies: { getAll: () => cookies, setAll: () => {} },
+  });
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session) throw new Error("no session in these cookies");
+  return data.session;
+}
+
+/** A PostgREST request as that session: the public anon key plus the session's own JWT. */
+export function asSession(session: Session) {
+  return {
+    apikey: anonKey(),
+    Authorization: `Bearer ${session.access_token}`,
+    "Content-Type": "application/json",
+  };
+}

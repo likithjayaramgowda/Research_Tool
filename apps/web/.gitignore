@@ -44,3 +44,6 @@ AGENTS.md
 # Playwright
 test-results/
 playwright-report/
+
+# Saved e2e sessions (real local tokens)
+/e2e/.auth/

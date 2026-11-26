@@ -1,13 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { USER_STATE } from "./support/env";
+
 const passage = (page: Page, id: string) =>
   page.getByRole("region", { name: "Source passages" }).locator(`[data-passage-id="${id}"]`);
 const chip = (page: Page, label: string) =>
   page.locator("#conversation").locator("button[data-citation-chip]", { hasText: label });
 
+// The demo as an anonymous demo session (the project default); the library as a signed-in user.
 for (const route of ["/demo", "/app"]) {
   test.describe(`${route} on a wide screen`, () => {
     test.use({ viewport: { width: 1280, height: 800 } });
+    if (route === "/app") test.use({ storageState: USER_STATE });
 
     test("shows the three panes and the sample-data label", async ({ page }) => {
       await page.goto(route);

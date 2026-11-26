@@ -192,7 +192,11 @@ const PROBES = [
     name: "home",
     selectors: ["#hero-heading", "#hero-heading ~ p", "a[href='/demo']", "a[href='/sign-in']"],
   },
-  { path: "/sign-in", name: "sign-in", selectors: ["main h1", "main p", "main p + p"] },
+  {
+    path: "/sign-in",
+    name: "sign-in",
+    selectors: ["main h1", "#google-heading", "#google-heading + p", "#demo-heading + p"],
+  },
 ];
 
 for (const probe of PROBES) {
@@ -209,6 +213,8 @@ for (const probe of PROBES) {
         const page = await context.newPage();
         await page.goto(probe.path);
         await page.evaluate(() => document.fonts.ready);
+        // Sign-in's options stream in after the static shell; wait until every probe is there.
+        for (const selector of probe.selectors) await page.waitForSelector(selector);
 
         // Read each text colour first, then make the text see-through so a screenshot shows
         // only what is behind it (the demo, at whatever frame it is on).

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { SignInOptions } from "@/components/auth/sign-in-options";
@@ -18,7 +19,7 @@ export default function SignInPage() {
         <div className="mt-6 lg:max-w-md">
           {/* The options read the URL, so they stream in; this placeholder keeps their space. */}
           <Suspense fallback={<SignInFallback />}>
-            <SignInOptions />
+            <SignInOptionsWithKey />
           </Suspense>
         </div>
         {/* D19's quiet variant: slower, fainter, plays once. It must not compete with sign-in. */}
@@ -27,6 +28,16 @@ export default function SignInPage() {
       <SiteFooter />
     </>
   );
+}
+
+/**
+ * Reads the Turnstile site key at request time rather than baking it into the build, so one
+ * build can be started with Cloudflare's always-pass or always-fail test key (the e2e tests do
+ * both) or with the real key. The key is public; it is the secret that Supabase Auth holds.
+ */
+async function SignInOptionsWithKey() {
+  await connection();
+  return <SignInOptions turnstileSiteKey={process.env.TURNSTILE_SITE_KEY || null} />;
 }
 
 function SignInFallback() {

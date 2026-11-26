@@ -16,9 +16,12 @@ for (const page of PAGES) {
           viewport: { width: viewport.width, height: viewport.height },
           colorScheme: theme, // the site starts from the system setting
           reducedMotion: "reduce", // finish the hero animation instantly so shots are stable
+          storageState: page.state,
         });
         const tab = await context.newPage();
         await tab.goto(page.path);
+        // Landed on the page itself, not redirected to sign-in.
+        expect(new URL(tab.url()).pathname).toBe(page.path);
         await tab.evaluate(() => document.fonts.ready);
         await expect(tab.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
 
