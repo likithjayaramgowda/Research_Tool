@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
+import { WorkspaceGate, WorkspaceLoading } from "@/components/auth/workspace-gate";
 import { AppShell } from "@/components/litlens/app-shell";
 
 export const metadata: Metadata = {
@@ -8,5 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <AppShell />;
+  return (
+    <Suspense fallback={<WorkspaceLoading />}>
+      <WorkspaceGate access="session" path="/demo">
+        <AppShell />
+      </WorkspaceGate>
+    </Suspense>
+  );
 }

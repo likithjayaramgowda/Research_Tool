@@ -11,6 +11,8 @@ interface UploadDropzoneProps {
   /** Shows an error message in the alert colour. */
   error?: string;
   disabled?: boolean;
+  /** Why uploading is unavailable, shown in place of the button (e.g. for demo sessions). */
+  gate?: React.ReactNode;
   className?: string;
 }
 
@@ -19,6 +21,7 @@ export function UploadDropzone({
   onFiles,
   error,
   disabled = false,
+  gate,
   className,
 }: UploadDropzoneProps) {
   const [dragging, setDragging] = useState(false);
@@ -67,9 +70,11 @@ export function UploadDropzone({
           e.target.value = "";
         }}
       />
-      <Button variant="outline" disabled={disabled} onClick={() => input.current?.click()}>
-        Choose files
-      </Button>
+      {gate ?? (
+        <Button variant="outline" disabled={disabled} onClick={() => input.current?.click()}>
+          Choose files
+        </Button>
+      )}
       {error && (
         <p role="alert" className="text-alert text-sm">
           {error}

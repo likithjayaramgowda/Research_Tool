@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { AccountMenu } from "@/components/auth/account-menu";
 import { CitationStyleSelect } from "@/components/citation/citation-style-select";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ export function AppShell() {
             </Button>
             <CitationStyleSelect />
             <ThemeToggle />
+            <AccountMenu />
           </div>
         </header>
 

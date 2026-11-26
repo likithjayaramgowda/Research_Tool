@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useId } from "react";
 
+import { useSession } from "@/components/auth/session-provider";
+import { buttonVariants } from "@/components/ui/button";
+import { LIBRARY_PATH, signInPathFor } from "@/lib/auth/paths";
 import { papers as samplePapers } from "@/lib/fixtures";
 import type { Paper } from "@/lib/types";
 import { DemoLoop } from "./demo-loop";
@@ -29,6 +33,7 @@ export function LibraryPane({
   renderHeading,
 }: LibraryPaneProps) {
   const headingId = useId();
+  const demoSession = useSession()?.viewer.isAnonymous ?? false;
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -60,7 +65,27 @@ export function LibraryPane({
           </ul>
         )}
       </section>
-      <UploadDropzone />
+      <UploadDropzone
+        // D8: uploading needs a Google account. A demo session sees the upload area, so it is
+        // clear the feature exists, but it is switched off with the reason and the way in.
+        disabled={demoSession}
+        gate={demoSession ? <UploadGate /> : undefined}
+      />
+    </div>
+  );
+}
+
+/** In place of "Choose files" for a demo session: why, and how to get uploads. */
+function UploadGate() {
+  return (
+    <div className="flex flex-col items-start gap-3" data-testid="upload-gate">
+      <p className="text-sm">
+        TODO(copy): Uploading needs a Google account, so your papers stay in a private library only
+        you can read. Sign in to add your own; this demo session comes with you.
+      </p>
+      <Link href={signInPathFor(LIBRARY_PATH)} className={buttonVariants({ variant: "outline" })}>
+        Sign in with Google
+      </Link>
     </div>
   );
 }
