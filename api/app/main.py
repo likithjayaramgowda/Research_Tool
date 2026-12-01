@@ -1,6 +1,7 @@
 """FastAPI entrypoint. Every route lives under /api/v1."""
 
 import os
+from collections.abc import Mapping
 from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
@@ -38,5 +39,36 @@ def cron_keep_alive(
     return {"status": "ok"}
 
 
-app = FastAPI(title="LitLens API", version="0.1.0")
-app.include_router(router)
+DOCS_ENV = "LITLENS_API_DOCS"
+
+
+def docs_enabled(environ: Mapping[str, str]) -> bool:
+    """True only when LITLENS_API_DOCS is exactly "1".
+
+    FastAPI serves interactive docs and the full OpenAPI schema by default, which on a public
+    API is a free map of every route. So they are opt-in, and anything else (unset, empty, "0",
+    "false", a typo) leaves them off: the setting fails closed.
+    """
+    return environ.get(DOCS_ENV) == "1"
+
+
+def create_app(environ: Mapping[str, str]) -> FastAPI:
+    """The app, with its docs under /api only if the environment opts in.
+
+    Under /api because that is the only part of the site Vercel routes to this service (D26);
+    FastAPI's default /docs would never be reachable there anyway. When off, FastAPI registers
+    no docs routes at all, so those paths are plain 404s.
+    """
+    docs = docs_enabled(environ)
+    created = FastAPI(
+        title="LitLens API",
+        version="0.1.0",
+        docs_url="/api/docs" if docs else None,
+        redoc_url="/api/redoc" if docs else None,
+        openapi_url="/api/openapi.json" if docs else None,
+    )
+    created.include_router(router)
+    return created
+
+
+app = create_app(os.environ)
