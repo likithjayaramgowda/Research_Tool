@@ -495,7 +495,7 @@ export default function DesignPage() {
           <Specimen label="UploadDropzone: resting, error, disabled">
             <div className="grid gap-6 md:grid-cols-3">
               <UploadDropzone />
-              <UploadDropzone error="TODO(copy): That file is over 50 MB." />
+              <UploadDropzone error="TODO(copy): That file is over 20 MB." />
               <UploadDropzone disabled />
             </div>
           </Specimen>

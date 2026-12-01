@@ -12,8 +12,9 @@ import { comparison, gapCheck, papers } from "@/lib/fixtures";
 
 const STEPS = [
   {
+    // TODO(copy): wording is Likith's to rewrite; the limits are R4 (50 MB in all, 20 MB a file).
     title: "Upload",
-    body: "Add up to 30 papers, 50 MB each, to a private workspace. LitLens reads every one and builds a paper card for it.",
+    body: "Add up to 30 papers (50 MB in all, 20 MB per file) to a private workspace. LitLens reads every one and builds a paper card for it.",
   },
   {
     title: "Ask",
