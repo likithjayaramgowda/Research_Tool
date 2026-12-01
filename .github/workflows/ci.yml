@@ -26,6 +26,8 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest
+      - name: Bundle guard (no docling or torch reachable from the API's Vercel bundle)
+        run: scripts/bundle-guard.sh
 
   web:
     name: Web (lint, typecheck, unit tests)
