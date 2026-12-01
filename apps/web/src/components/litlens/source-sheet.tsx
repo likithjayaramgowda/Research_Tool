@@ -10,6 +10,7 @@ import type { Paper, Passage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { scrollToCenter, useLens } from "./lens";
 import { SourcePassage } from "./source-passage";
+import { draft } from "@/lib/copy";
 
 interface SourceSheetProps {
   papers: Paper[];
@@ -76,7 +77,7 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
       >
         {activeId === null && (
           <p className="text-graphite mb-6 text-sm">
-            TODO(copy): Choose a citation to see its source.
+            {draft("Choose a citation to see its source.")}
           </p>
         )}
         <div className="flex flex-col gap-10">

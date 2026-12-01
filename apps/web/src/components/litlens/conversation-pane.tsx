@@ -10,6 +10,7 @@ import { Answer } from "./answer";
 import { EmptyState } from "./empty-state";
 import { GapGrid } from "./gap-grid";
 import { PaperCard } from "./paper-card";
+import { draft } from "@/lib/copy";
 
 /** The middle pane: ask a question, read paper cards, check for gaps. */
 export function ConversationPane() {
@@ -26,7 +27,7 @@ export function ConversationPane() {
           className="flex flex-col items-start gap-3"
           onSubmit={(e) => {
             e.preventDefault();
-            toast("TODO(copy): Asking questions arrives in a later slice.");
+            toast(draft("Asking questions arrives in a later slice."));
           }}
         >
           <label htmlFor="question" className="text-sm font-semibold">
@@ -34,7 +35,7 @@ export function ConversationPane() {
           </label>
           <Textarea
             id="question"
-            placeholder="TODO(copy): For example, does irregular sleep affect attention?"
+            placeholder={draft("For example, does irregular sleep affect attention?")}
             className="max-w-2xl"
           />
           <Button type="submit">Ask</Button>
@@ -52,8 +53,8 @@ export function ConversationPane() {
         <h2 className="text-lg">Gap Check</h2>
         <GapGrid data={gapCheck} />
         <EmptyState
-          title="TODO(copy): Check your own idea."
-          description="TODO(copy): Describe your idea and LitLens will check it against your papers."
+          title={draft("Check your own idea.")}
+          description={draft("Describe your idea and LitLens will check it against your papers.")}
         />
       </TabsContent>
     </Tabs>

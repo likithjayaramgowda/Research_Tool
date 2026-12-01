@@ -5,6 +5,7 @@ import { shortName } from "@/lib/citation";
 import type { Paper, PaperCardData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./empty-state";
+import { draft } from "@/lib/copy";
 
 interface PaperCardProps {
   paper: Paper;
@@ -38,8 +39,8 @@ export function PaperCard({ paper, className }: PaperCardProps) {
       ) : (
         <EmptyState
           className="mt-6"
-          title="TODO(copy): No paper card yet."
-          description="TODO(copy): The card appears once the paper has been read."
+          title={draft("No paper card yet.")}
+          description={draft("The card appears once the paper has been read.")}
         />
       )}
     </article>

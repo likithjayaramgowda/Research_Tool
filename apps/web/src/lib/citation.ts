@@ -9,6 +9,7 @@
  * books, and style rules for 7 or more authors. Always check against your own style guide.
  */
 import type { AnswerData, Author, CitationStyle, Paper } from "./types";
+import { draft } from "@/lib/copy";
 
 export type StyleKind = "author-date" | "author-page" | "numbered";
 
@@ -55,9 +56,9 @@ export interface Part {
 
 export type Field = "author" | "title" | "year" | "journal" | "volume" | "issue" | "page range";
 
-/** The text shown in place of a missing field. TODO(copy): the owner rewrites this wording. */
+/** The text shown in place of a missing field. */
 export function gapText(field: Field): string {
-  return `[${field} missing]`;
+  return draft(`[${field} missing]`);
 }
 
 /** What each style cannot do without. Today all six agree; the table lets one style differ later. */
@@ -82,9 +83,11 @@ export function missingRequired(paper: Paper, style: CitationStyle): Field[] {
   });
 }
 
-/** TODO(copy): the owner rewrites this wording. */
+/** Why a reference cannot be formatted in the chosen style. */
 export function unusableMessage(style: CitationStyle, missing: Field[]): string {
-  return `TODO(copy): This reference cannot be formatted in ${styleInfo(style).label}. Missing: ${missing.join(", ")}.`;
+  return draft(
+    `This reference cannot be formatted in ${styleInfo(style).label}. Missing: ${missing.join(", ")}.`,
+  );
 }
 
 /** A field's value as a part, or a marked gap when it is missing. */
