@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import subprocess
 import tomllib
 from collections.abc import Callable, Mapping
@@ -102,6 +103,40 @@ def assert_local_target(url: str) -> None:
             "race test commits to the database. Point them at a local Supabase "
             "(`supabase start`), which is also what CI uses."
         )
+
+
+# What would let a pgTAP file change the database it runs in. Ending the transaction (commit,
+# or a bare `end;`) is checked outside function bodies, where `end;` only closes a PL/pgSQL
+# block. Reaching out of the transaction is checked everywhere: dblink and pg_background open a
+# second connection, and psql meta-commands such as \c or \! leave SQL altogether.
+_PGTAP_ENDS = re.compile(r"\bcommit\b|^\s*end\s*;", re.IGNORECASE | re.MULTILINE)
+_PGTAP_ESCAPES = re.compile(r"\bdblink|\bpg_background|^\s*\\", re.IGNORECASE | re.MULTILINE)
+_DOLLAR_QUOTED = re.compile(r"(\$[a-z_]*\$).*?\1", re.IGNORECASE | re.DOTALL)
+
+
+def pgtap_remote_hazards(sql: str) -> list[str]:
+    """Reasons a pgTAP file could leave changes behind in the database it runs in.
+
+    `supabase test db --remote` runs every .sql file under supabase/tests against the HOSTED
+    project, so each file must be one transaction that is rolled back: it opens with `begin;`,
+    closes with `rollback;`, and nothing in between commits or escapes. An empty list is safe.
+    Comments are ignored, so a comment may still mention the words.
+    """
+    code = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
+    code = re.sub(r"--[^\n]*", "", code)
+    outside_bodies = _DOLLAR_QUOTED.sub("$body$", code)
+    statements = [part.strip().lower() for part in outside_bodies.split(";") if part.strip()]
+    problems: list[str] = []
+    if not statements or statements[0] != "begin":
+        problems.append("does not open with begin;")
+    if not statements or statements[-1] != "rollback":
+        problems.append("does not close with rollback;")
+    for pattern, text in ((_PGTAP_ENDS, outside_bodies), (_PGTAP_ESCAPES, code)):
+        problems.extend(
+            f"escapes its transaction: {match.group(0).strip()!r}"
+            for match in pattern.finditer(text)
+        )
+    return problems
 
 
 def container_name(config_path: Path, service: str) -> str:
