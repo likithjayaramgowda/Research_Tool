@@ -227,3 +227,56 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * The demo loop's quieter tone (D19), without ever fading the highlighter (D27).
+ *
+ * Lowering the loop's opacity also lowered the yellow's, which turned it olive on the dark desk.
+ * Instead the wrapper works out a faded copy of every colour token, mixed toward what is behind
+ * the loop (--tone-behind) at the variant's strength (--tone), and the stage inside it uses those
+ * copies. --highlighter and --on-highlighter are never overridden, so the yellow and the ink text
+ * on it stay at their true values while everything around them fades. Over a plain background
+ * this paints the same pixels the old opacity did. Set --tone and --tone-behind on the wrapper.
+ */
+@layer components {
+  .demo-tone {
+    --tone-ink: color-mix(in srgb, var(--ink) var(--tone), var(--tone-behind));
+    --tone-sheet: color-mix(in srgb, var(--sheet) var(--tone), var(--tone-behind));
+    --tone-graphite: color-mix(in srgb, var(--graphite) var(--tone), var(--tone-behind));
+    --tone-desk: color-mix(in srgb, var(--desk) var(--tone), var(--tone-behind));
+    --tone-muted: color-mix(in srgb, var(--muted) var(--tone), var(--tone-behind));
+    --tone-accent: color-mix(in srgb, var(--accent) var(--tone), var(--tone-behind));
+    --tone-primary-foreground: color-mix(
+      in srgb,
+      var(--primary-foreground) var(--tone),
+      var(--tone-behind)
+    );
+  }
+  .demo-tone > * {
+    --ink: var(--tone-ink);
+    --sheet: var(--tone-sheet);
+    --graphite: var(--tone-graphite);
+    --desk: var(--tone-desk);
+    --rule: color-mix(in srgb, var(--tone-graphite) 35%, transparent);
+    /* The semantic names were resolved once at :root, so each is pointed at the copies again. */
+    --background: var(--tone-desk);
+    --foreground: var(--tone-ink);
+    --card: var(--tone-sheet);
+    --card-foreground: var(--tone-ink);
+    --popover: var(--tone-sheet);
+    --popover-foreground: var(--tone-ink);
+    --primary: var(--tone-ink);
+    --primary-foreground: var(--tone-primary-foreground);
+    --secondary: var(--tone-sheet);
+    --secondary-foreground: var(--tone-ink);
+    --muted: var(--tone-muted);
+    --muted-foreground: var(--tone-graphite);
+    --accent: var(--tone-accent);
+    --accent-foreground: var(--tone-ink);
+    --border: var(--rule);
+    --input: var(--tone-graphite);
+    --ring: var(--tone-ink);
+    /* Inherited text colour was resolved at <body>; restate it so it uses the faded ink. */
+    color: var(--foreground);
+  }
+}

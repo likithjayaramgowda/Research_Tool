@@ -80,7 +80,10 @@ Do:
 - Keep a visible focus ring on everything interactive (2px ink, pale ink on dark).
 - Make layouts work at 360px wide with no sideways scrolling.
 - Respond to `prefers-reduced-motion` and `prefers-color-scheme`.
-- Put placeholder wording in `TODO(copy): ...` so it is easy to find and replace.
+- Wrap placeholder wording in `draft("...")` (`src/lib/copy.ts`) so it is easy to find and
+  replace: `grep -rn 'draft(' apps/web/src`. Never put a marker in the visible text; until slice
+  0.4b it was a visible `TODO(copy): ` prefix, which showed on public pages. The `/design`
+  specimen page (unlinked, not indexed) still uses the old prefix on its sample strings.
 
 Never:
 - Gradients.
@@ -128,12 +131,18 @@ Sample data is in `apps/web/src/lib/fixtures.ts`. Every paper in it is invented.
 `DemoLoop` (`components/litlens/demo-loop.tsx`, [ADR 0005](adr/0005-motion-scope.md)) replays the
 real interaction as a background: sheet settles, question types, answer appears a sentence at a
 time, a chip appears and activates, the source passage lights up yellow, hold, fade, restart
-(about 13.7 s). Variants: `full` (home), `quiet` (sign-in: 0.6x speed, fainter, plays once),
-`compact` (empty library). Built from the real components on hardcoded data; one Motion timeline;
-transform and opacity only; static end state for first paint and reduced motion; pauses off-screen
-and in hidden tabs; decorative (aria-hidden, inert). The yellow is dimmed in dark mode by the
-loop's own opacity so it reads as a highlight, not a glare. Keep text clear of it: yellow behind
-text cannot meet AA contrast.
+(about 13.7 s). Variants: `full` (home), `quiet` (sign-in: 0.6x speed, fainter, plays once, and
+no chips or highlight at all), `compact` (empty library). Built from the real components on
+hardcoded data; one Motion timeline; transform and opacity only; static end state for first paint
+and reduced motion; pauses off-screen and in hidden tabs; decorative (aria-hidden, inert).
+
+**The highlighter is never faded (D27).** The loop is made quieter by `.demo-tone` in
+`globals.css`, which mixes every colour token except `--highlighter` and `--on-highlighter` toward
+what is behind the loop, never by lowering the loop's opacity: at 45% on the dark desk the yellow
+became olive (#7A7136) and stopped meaning evidence. So the chips and the highlighted passage are
+always true #FFE14D with ink text, and everything around them fades. (The yellow does pass through
+partial opacity while it fades in, and when the whole stage fades between runs; it never rests
+there.) Keep text clear of the loop: yellow behind text cannot meet AA contrast.
 
 ## Citation styles
 
