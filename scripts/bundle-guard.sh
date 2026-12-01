@@ -13,7 +13,7 @@ packages=("$@")
 
 status=0
 for package in "${packages[@]}"; do
-  tree=$(uv tree --frozen --no-dev --package "$package")
+  tree=$(uv tree --locked --no-dev --package "$package")
   # Tree lines look like "│   ├── torch v2.5.1"; match the package name, not a substring.
   hits=$(grep -Ei "(^|[ ─])(${forbidden})(-[a-z0-9-]+)? v[0-9]" <<<"$tree" || true)
   if [ -n "$hits" ]; then
