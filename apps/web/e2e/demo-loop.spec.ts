@@ -173,15 +173,69 @@ test.describe("demo loop: the highlighter is never faded (D27)", () => {
     }
   }
 
-  test("the home loop still has its evidence beat", async ({ browser }) => {
-    const context = await browser.newContext({ reducedMotion: "reduce" });
-    const page = await context.newPage();
-    await page.goto("/");
-    const loop = page.locator('[data-demo-loop][data-variant="full"]');
-    await expect(loop.locator('[data-demo="highlight"]')).toHaveCSS("opacity", "1");
-    await expect(loop.locator('[data-demo="chip-1-on"]')).toHaveCSS("opacity", "1");
-    await context.close();
-  });
+  // The loops that keep the evidence beat fade everything around the yellow, never the yellow.
+  for (const { variant, path } of [
+    { variant: "full", path: "/" },
+    { variant: "compact", path: "/design" },
+  ]) {
+    for (const theme of ["light", "dark"] as const) {
+      for (const width of [390, 1280]) {
+        test(`the ${variant} loop's yellow is at its true value: ${theme} ${width}px`, async ({
+          browser,
+        }) => {
+          const context = await browser.newContext({
+            viewport: { width, height: 900 },
+            colorScheme: theme,
+            reducedMotion: "reduce", // the end state: chips, chosen chip and highlight all showing
+          });
+          const page = await context.newPage();
+          await page.goto(path);
+          const loop = page.locator(`[data-demo-loop][data-variant="${variant}"]`).first();
+          await expect(loop).toBeAttached();
+          const report = await loop.evaluate((root) => {
+            const resolve = (value: string) => {
+              const probe = document.createElement("span");
+              probe.style.color = value;
+              document.body.append(probe);
+              const colour = getComputedStyle(probe).color;
+              probe.remove();
+              return colour;
+            };
+            const highlighter = resolve("var(--highlighter)");
+            const pageInk = resolve("var(--ink)");
+            const opacity = (el: Element | null) => {
+              let product = 1;
+              for (; el; el = el.parentElement) product *= Number(getComputedStyle(el).opacity);
+              return product;
+            };
+            const yellow = Array.from(root.querySelectorAll<HTMLElement>("*")).filter(
+              (el) => getComputedStyle(el).backgroundColor === highlighter,
+            );
+            const sentence = root.querySelector('[data-demo="sentence-1"]')!;
+            return {
+              yellow: yellow.length,
+              faded: yellow
+                .filter((el) => opacity(el) !== 1)
+                .map((el) => el.outerHTML.slice(0, 60)),
+              textOnYellow: yellow.map((el) => getComputedStyle(el).color),
+              sentenceInk: getComputedStyle(sentence).color,
+              pageInk,
+              wrapperOpacity: getComputedStyle(root).opacity,
+            };
+          });
+          // Two chips, the chosen chip, and the highlighted passage.
+          expect(report.yellow).toBeGreaterThanOrEqual(4);
+          expect(report.faded).toEqual([]);
+          expect(report.wrapperOpacity).toBe("1");
+          // Text on the yellow is full ink (on-highlighter), in both modes.
+          expect(new Set(report.textOnYellow)).toEqual(new Set(["rgb(24, 35, 58)"]));
+          // And the rest really is quieter: the answer's ink is not the page's ink.
+          expect(report.sentenceInk).not.toBe(report.pageInk);
+          await context.close();
+        });
+      }
+    }
+  }
 });
 
 /**

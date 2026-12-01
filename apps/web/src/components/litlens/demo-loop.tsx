@@ -30,9 +30,10 @@ import { SourcePassage } from "./source-passage";
  *  - It pauses while off-screen and while the tab is hidden.
  *  - Its space is fixed (the stage has a set size), so nothing shifts when it starts.
  *  - It is decorative: hidden from assistive technology and not focusable.
- *  - The highlighter is never shown faded (D27). Every yellow thing here (the chips, the chosen
- *    chip, the highlighted passage) sits inside the faded wrapper, so a variant that fades
- *    strongly must set `evidence: false`, which leaves all of them out rather than muddy them.
+ *  - The highlighter is never shown faded (D27). The quieter tone is not opacity: `.demo-tone`
+ *    in globals.css fades every colour token except the highlighter, so the chips and the
+ *    highlighted passage stay at their true yellow while everything around them fades. The
+ *    sign-in cut also sets `evidence: false` and leaves them out, since it is a reduced cut.
  */
 
 export type DemoLoopVariant = "full" | "quiet" | "compact";
@@ -88,17 +89,17 @@ const VARIANTS: Record<
   full: {
     box: "h-[232px] w-[348px] sm:h-[400px] sm:w-[600px] lg:h-[320px] lg:w-[480px] xl:h-[400px] xl:w-[600px]",
     scale: "scale-[0.58] sm:scale-100 lg:scale-[0.8] xl:scale-100",
-    tone: "opacity-60 dark:opacity-45",
+    tone: "[--tone:60%] dark:[--tone:45%] [--tone-behind:var(--desk)]",
     speed: 1,
     loop: true,
     evidence: true,
   },
-  // Sign-in: the reduced cut. At 25% on the dark desk the yellow became olive #49472E, so it
-  // shows the question and the answer only, with no chips and no highlight (D27).
+  // Sign-in: the reduced cut, showing the question and the answer only, with no chips and no
+  // highlight (D27's preferred option for this variant).
   quiet: {
     box: "h-[232px] w-[348px] sm:h-[400px] sm:w-[600px] lg:h-[320px] lg:w-[480px] xl:h-[400px] xl:w-[600px]",
     scale: "scale-[0.58] sm:scale-100 lg:scale-[0.8] xl:scale-100",
-    tone: "opacity-35 dark:opacity-25",
+    tone: "[--tone:35%] dark:[--tone:25%] [--tone-behind:var(--desk)]",
     speed: 0.6,
     loop: false,
     evidence: false,
@@ -106,7 +107,8 @@ const VARIANTS: Record<
   compact: {
     box: "h-[180px] w-[270px]",
     scale: "scale-[0.45]",
-    tone: "opacity-90 dark:opacity-70",
+    // It sits on the empty library's sheet, so it fades toward the sheet, not the desk.
+    tone: "[--tone:90%] dark:[--tone:70%] [--tone-behind:var(--sheet)]",
     speed: 1,
     loop: true,
     evidence: true,
@@ -231,7 +233,7 @@ export function DemoLoop({
       inert
       data-demo-loop=""
       data-variant={variant}
-      className={cn("pointer-events-none select-none", box, tone, className)}
+      className={cn("demo-tone pointer-events-none select-none", box, tone, className)}
     >
       <LensProvider>
         <div ref={scope} className={cn("h-[400px] w-[600px] origin-top-left", scale)}>
