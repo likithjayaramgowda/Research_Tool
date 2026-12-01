@@ -17,7 +17,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install Python 3.12 and all workspace packages
-        run: uv sync --all-packages --frozen
+        run: uv sync --all-packages --locked
       - name: Lint
         run: uv run ruff check .
       - name: Format check
@@ -26,6 +26,8 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest
+      - name: Lock sources (workspace packages never come from a package index)
+        run: uv run python scripts/check_lock_sources.py
       - name: Bundle guard (no docling or torch reachable from the API's Vercel bundle)
         run: scripts/bundle-guard.sh
 
@@ -78,7 +80,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install Python 3.12 and all workspace packages
-        run: uv sync --all-packages --frozen
+        run: uv sync --all-packages --locked
       - name: Start Supabase (database, auth, REST and storage only)
         run: >-
           supabase start
@@ -107,7 +109,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install Python 3.12 and all workspace packages
-        run: uv sync --all-packages --frozen
+        run: uv sync --all-packages --locked
       - name: Start Supabase (database and auth only)
         run: >-
           supabase start
