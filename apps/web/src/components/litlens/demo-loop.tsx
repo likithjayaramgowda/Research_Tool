@@ -30,6 +30,9 @@ import { SourcePassage } from "./source-passage";
  *  - It pauses while off-screen and while the tab is hidden.
  *  - Its space is fixed (the stage has a set size), so nothing shifts when it starts.
  *  - It is decorative: hidden from assistive technology and not focusable.
+ *  - The highlighter is never shown faded (D27). Every yellow thing here (the chips, the chosen
+ *    chip, the highlighted passage) sits inside the faded wrapper, so a variant that fades
+ *    strongly must set `evidence: false`, which leaves all of them out rather than muddy them.
  */
 
 export type DemoLoopVariant = "full" | "quiet" | "compact";
@@ -78,7 +81,7 @@ const PASSAGES: Passage[] = [
 /** Per variant: how big it is on screen, how bright, how fast, and whether it repeats. */
 const VARIANTS: Record<
   DemoLoopVariant,
-  { box: string; scale: string; tone: string; speed: number; loop: boolean }
+  { box: string; scale: string; tone: string; speed: number; loop: boolean; evidence: boolean }
 > = {
   // The stage is 600x400 design pixels. The wrapper reserves its scaled size: 0.58 on phones,
   // 0.8 at 1024 so it clears the hero text, 1 from 1280.
@@ -88,13 +91,17 @@ const VARIANTS: Record<
     tone: "opacity-60 dark:opacity-45",
     speed: 1,
     loop: true,
+    evidence: true,
   },
+  // Sign-in: the reduced cut. At 25% on the dark desk the yellow became olive #49472E, so it
+  // shows the question and the answer only, with no chips and no highlight (D27).
   quiet: {
     box: "h-[232px] w-[348px] sm:h-[400px] sm:w-[600px] lg:h-[320px] lg:w-[480px] xl:h-[400px] xl:w-[600px]",
     scale: "scale-[0.58] sm:scale-100 lg:scale-[0.8] xl:scale-100",
     tone: "opacity-35 dark:opacity-25",
     speed: 0.6,
     loop: false,
+    evidence: false,
   },
   compact: {
     box: "h-[180px] w-[270px]",
@@ -102,6 +109,7 @@ const VARIANTS: Record<
     tone: "opacity-90 dark:opacity-70",
     speed: 1,
     loop: true,
+    evidence: true,
   },
 };
 
@@ -114,7 +122,7 @@ export function DemoLoop({
   variant?: DemoLoopVariant;
   className?: string;
 }) {
-  const { box, scale, tone, speed, loop } = VARIANTS[variant];
+  const { box, scale, tone, speed, loop, evidence } = VARIANTS[variant];
   const [scope, animate] = useAnimate<HTMLDivElement>();
 
   useEffect(() => {
@@ -147,13 +155,17 @@ export function DemoLoop({
         ],
         [sel("ask-button"), { scale: [1, 0.92, 1] }, { duration: 0.3, at: 4.4 }],
         [sel("sentence-1"), { opacity: [0, 1] }, { duration: 0.6, at: 4.9 }], // 3 one sentence
-        [sel("chip-1"), appear, { duration: 0.4, at: 5.7 }], // 4 a chip appears
         [sel("sentence-2"), { opacity: [0, 1] }, { duration: 0.6, at: 6.7 }],
-        [sel("chip-2"), appear, { duration: 0.4, at: 7.5 }],
-        [sel("chip-1-on"), { opacity: [0, 1], scale: [1, 1.08, 1] }, { duration: 0.45, at: 9.0 }], // 5
-        [sel("highlight"), { opacity: [0, 1] }, { duration: 0.45, at: 9.2 }],
-        [sel("passage-2"), { opacity: [1, 0.65] }, { duration: 0.45, at: 9.2 }],
       ];
+      if (evidence) {
+        steps.push(
+          [sel("chip-1"), appear, { duration: 0.4, at: 5.7 }], // 4 a chip appears
+          [sel("chip-2"), appear, { duration: 0.4, at: 7.5 }],
+          [sel("chip-1-on"), { opacity: [0, 1], scale: [1, 1.08, 1] }, { duration: 0.45, at: 9.0 }], // 5
+          [sel("highlight"), { opacity: [0, 1] }, { duration: 0.45, at: 9.2 }],
+          [sel("passage-2"), { opacity: [1, 0.65] }, { duration: 0.45, at: 9.2 }],
+        );
+      }
       if (loop) steps.push([sel("stage"), { opacity: [1, 0] }, { duration: 0.7, at: 13.0 }]); // 6
       return steps;
     };
@@ -211,7 +223,7 @@ export function DemoLoop({
       reduce.removeEventListener("change", onReduceChange);
       active?.cancel();
     };
-  }, [scope, animate, loop, speed]);
+  }, [scope, animate, loop, speed, evidence]);
 
   return (
     <div
@@ -256,33 +268,37 @@ export function DemoLoop({
                       <AnswerSentence
                         id={sentence.id}
                         text={sentence.text}
-                        chips={[
-                          <span
-                            key={sentence.passageId}
-                            data-demo={`chip-${i + 1}`}
-                            className="relative inline-flex"
-                          >
-                            <CitationChip
-                              passageId={sentence.passageId}
-                              sentenceId={sentence.id}
-                              label={sentence.chip}
-                              accessibleName={`Source: ${sentence.chip}`}
-                              pressed={false}
-                            />
-                            {i === 0 && (
-                              // The same chip, chosen, laid exactly on top and faded in.
-                              <span data-demo="chip-1-on" className="absolute inset-0">
-                                <CitationChip
-                                  passageId={sentence.passageId}
-                                  sentenceId={sentence.id}
-                                  label={sentence.chip}
-                                  accessibleName={`Source: ${sentence.chip}`}
-                                  pressed
-                                />
-                              </span>
-                            )}
-                          </span>,
-                        ]}
+                        chips={
+                          evidence
+                            ? [
+                                <span
+                                  key={sentence.passageId}
+                                  data-demo={`chip-${i + 1}`}
+                                  className="relative inline-flex"
+                                >
+                                  <CitationChip
+                                    passageId={sentence.passageId}
+                                    sentenceId={sentence.id}
+                                    label={sentence.chip}
+                                    accessibleName={`Source: ${sentence.chip}`}
+                                    pressed={false}
+                                  />
+                                  {i === 0 && (
+                                    // The same chip, chosen, laid exactly on top and faded in.
+                                    <span data-demo="chip-1-on" className="absolute inset-0">
+                                      <CitationChip
+                                        passageId={sentence.passageId}
+                                        sentenceId={sentence.id}
+                                        label={sentence.chip}
+                                        accessibleName={`Source: ${sentence.chip}`}
+                                        pressed
+                                      />
+                                    </span>
+                                  )}
+                                </span>,
+                              ]
+                            : []
+                        }
                       />
                     </span>
                   ))}
@@ -298,9 +314,11 @@ export function DemoLoop({
               <h2 className="text-lg">Source</h2>
               <div data-demo="passage-1" className="relative">
                 <SourcePassage passage={PASSAGES[0]} paper={SAMPLE_PAPER} state="idle" />
-                <div data-demo="highlight" className="absolute inset-0">
-                  <SourcePassage passage={PASSAGES[0]} paper={SAMPLE_PAPER} state="focused" />
-                </div>
+                {evidence && (
+                  <div data-demo="highlight" className="absolute inset-0">
+                    <SourcePassage passage={PASSAGES[0]} paper={SAMPLE_PAPER} state="focused" />
+                  </div>
+                )}
               </div>
               <div data-demo="passage-2">
                 <SourcePassage passage={PASSAGES[1]} paper={SAMPLE_PAPER} state="idle" />
