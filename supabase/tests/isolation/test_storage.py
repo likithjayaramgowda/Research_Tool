@@ -130,3 +130,20 @@ def test_anonymous_cannot_read_users_files(anon: Session, file_a: Upload) -> Non
 
 def test_anonymous_cannot_upload_even_to_its_own_folder(anon: Session) -> None:
     assert anon.upload(BUCKET, f"{anon.user_id}/{uuid.uuid4()}.pdf", b"%PDF-1.4 x") != 200
+
+
+# ── the per-file backstop (R4: 20 MB a file) ─────────────────────────────────────────────────
+MAX_FILE = 20 * 1024 * 1024
+
+
+def test_a_file_at_the_limit_is_accepted(user_a: Session) -> None:
+    path = f"{user_a.user_id}/{uuid.uuid4()}.pdf"
+    assert user_a.upload(BUCKET, path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 9)) == 200
+    user_a.remove(BUCKET, [path])
+
+
+def test_a_file_over_the_limit_is_refused(user_a: Session) -> None:
+    path = f"{user_a.user_id}/{uuid.uuid4()}.pdf"
+    status = user_a.upload(BUCKET, path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 8))
+    assert status in (400, 413), status
+    assert path.split("/", 1)[1] not in user_a.list_folder(BUCKET, user_a.user_id)[1]
