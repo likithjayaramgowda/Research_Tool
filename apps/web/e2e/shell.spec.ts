@@ -24,7 +24,8 @@ for (const route of ["/demo", "/app"]) {
       await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
     });
 
-    test("the lens works here: chip, Enter, Escape", async ({ page }) => {
+    // @ci: the workspace lens runs in the CI e2e job (pnpm test:e2e:ci).
+    test("the lens works here: chip, Enter, Escape", { tag: "@ci" }, async ({ page }) => {
       await page.goto(route);
       // The chip is on screen before React has hydrated it, and a key pressed in that gap does
       // nothing. Retry until the page reacts rather than guessing how long hydration takes.

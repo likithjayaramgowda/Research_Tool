@@ -121,7 +121,7 @@ jobs:
     # Both of Cloudflare's published test SITE keys are used: the always-pass one for the main
     # server and the always-fail one for a second server on the same build. (The always-fail
     # SECRET is the captcha-fail job above.) The real Google round trip cannot run in CI.
-    name: Web e2e (sign-in and sessions)
+    name: Web e2e (sign-in, sessions, demo loop, lens)
     runs-on: ubuntu-latest
     env:
       SUPABASE_AUTH_CAPTCHA_SECRET: 1x0000000000000000000000000000000AA
@@ -160,5 +160,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - name: Sign-in and session tests (builds first)
-        run: pnpm exec playwright test auth-
+      - name: Sign-in, session, demo-loop (D27) and lens tests (builds first)
+        # The `auth-` specs plus every test tagged @ci: the highlighter checks (D27) and the
+        # workspace lens. See the test:e2e:ci script.
+        run: pnpm test:e2e:ci

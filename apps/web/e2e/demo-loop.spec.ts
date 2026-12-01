@@ -136,7 +136,9 @@ test.describe("demo loop: playback", () => {
   });
 });
 
-test.describe("demo loop: the highlighter is never faded (D27)", () => {
+// Tagged @ci: these run in the CI e2e job (pnpm test:e2e:ci), so a regression in the yellow fails
+// the build instead of only a developer's machine.
+test.describe("demo loop: the highlighter is never faded (D27)", { tag: "@ci" }, () => {
   for (const theme of ["light", "dark"] as const) {
     for (const width of [390, 1280]) {
       test(`sign-in's quiet loop shows no yellow at all: ${theme} ${width}px`, async ({
