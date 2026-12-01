@@ -9,3 +9,6 @@ Placeholder. The slice-by-slice plan will be filled in here.
 | 0.3b | Privileged write path: `record_usage` (D22) | Done |
 | 0.3c | Quota governance (D24) and activity (D25) | Done |
 | 0.3d | Evals on Groq (D24d), activity returns the allowance, race-test guard | Done |
+| 0.4 | Google sign-in and anonymous demo sessions (ADR 0012) | Done |
+| 0.4b | No faded highlighter (D27), upload limits per R4, no service-role key under the API | Done |
+| 0.5 | First deploy: Vercel Services, keep-alive cron, bundle guard (ADR 0013, `docs/deploy.md`) | Repo side done; live deploy waits on the owner's accounts |
