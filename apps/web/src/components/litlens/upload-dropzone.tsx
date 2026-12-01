@@ -54,8 +54,10 @@ export function UploadDropzone({
       )}
     >
       <p className="font-heading text-base font-semibold">Drop PDF files here</p>
+      {/* TODO(copy): wording is Likith's to rewrite. The numbers are R4 and must stay right:
+          30 papers and 50 MB in total per student, 20 MB per file. */}
       <p id={hintId} className="text-graphite text-sm">
-        Up to 30 papers, 50 MB each.
+        Up to 30 papers and 50 MB in all, 20 MB per file.
       </p>
       <input
         ref={input}
