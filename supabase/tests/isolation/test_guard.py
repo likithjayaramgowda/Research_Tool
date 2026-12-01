@@ -26,6 +26,7 @@ from supa import (
     load_settings,
     local_db_container,
     parse_response,
+    pgtap_remote_hazards,
 )
 
 
@@ -226,3 +227,72 @@ def test_a_running_container_is_returned(tmp_path: Path) -> None:
     assert local_db_container(config, is_running=lambda name: name == "supabase_db_renamed") == (
         "supabase_db_renamed"
     )
+
+
+# ── pgTAP files are safe to run against the hosted project ────────────────────────────────
+
+SUPABASE_TESTS = Path(__file__).resolve().parents[1]
+SAFE = "begin;\nselect plan(1);\nselect ok(true);\nselect * from finish();\nrollback;\n"
+
+
+def test_a_rolled_back_file_is_safe() -> None:
+    assert pgtap_remote_hazards(SAFE) == []
+
+
+def test_end_inside_a_function_body_is_not_a_commit() -> None:
+    body = (
+        "create function pg_temp.f() returns int language plpgsql as $$\n"
+        "begin\n  return 1;\nend;\n$$;\n"
+    )
+    assert pgtap_remote_hazards(SAFE.replace("select plan(1);", "select plan(1);\n" + body)) == []
+
+
+def test_dblink_inside_a_function_body_is_still_flagged() -> None:
+    body = (
+        "create function pg_temp.f() returns void language sql as "
+        "$f$ select dblink_exec('x', 'y') $f$;\n"
+    )
+    problems = pgtap_remote_hazards(SAFE.replace("select plan(1);", "select plan(1);\n" + body))
+    assert any("dblink" in p for p in problems), problems
+
+
+def test_comments_may_mention_commit() -> None:
+    sql = "-- never commit here\n/* or END; */\n" + SAFE
+    assert pgtap_remote_hazards(sql) == []
+
+
+@pytest.mark.parametrize(
+    ("sql", "reason"),
+    [
+        ("select 1;\nrollback;", "does not open with begin;"),
+        ("begin;\nselect 1;\ncommit;", "does not close with rollback;"),
+        ("begin;\nselect 1;", "does not close with rollback;"),
+        ("begin;\ninsert into t values (1);\ncommit;\nbegin;\nrollback;", "'commit'"),
+        ("begin;\nselect 1;\nend;\nbegin;\nrollback;", "'end;'"),
+        ("begin;\nselect dblink_exec('x', 'delete from t');\nrollback;", "'dblink'"),
+        ("begin;\nselect pg_background_launch('x');\nrollback;", "'pg_background'"),
+        ("begin;\n\\c postgres\nrollback;", "'\\\\'"),
+        ("", "does not open with begin;"),
+    ],
+)
+def test_anything_that_could_leave_changes_behind_is_flagged(sql: str, reason: str) -> None:
+    assert any(reason in problem for problem in pgtap_remote_hazards(sql)), pgtap_remote_hazards(
+        sql
+    )
+
+
+def test_every_sql_file_under_supabase_tests_is_safe_for_remote() -> None:
+    """`supabase test db --remote` runs these against the hosted project (slice 0.5, B2)."""
+    files = sorted(SUPABASE_TESTS.rglob("*.sql"))
+    assert len(files) >= 4, files  # the four pgTAP files, at least
+    unsafe = {
+        str(f.relative_to(SUPABASE_TESTS)): pgtap_remote_hazards(f.read_text()) for f in files
+    }
+    assert {name: why for name, why in unsafe.items() if why} == {}
+
+
+def test_the_race_test_is_not_a_sql_file() -> None:
+    """The race test commits on purpose, so it must never be picked up by `supabase test db`."""
+    race = SUPABASE_TESTS / "isolation" / "sql" / "race_global_ceiling.psql"
+    assert race.exists()
+    assert not any("race" in f.name for f in SUPABASE_TESTS.rglob("*.sql"))
