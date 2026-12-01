@@ -7,6 +7,23 @@ screen asks for a card, stop.
 Do these in order. `<ref>` is the Supabase project ref; `<site>` is the Vercel production URL,
 for example `https://litlens.vercel.app`.
 
+## 0. Log the CLIs in (needed before an agent can run steps 1 and 5)
+On the machine that will run the commands (found missing on 2026-12-01: no Vercel CLI, and the
+Supabase CLI had no access token):
+```sh
+npm install -g vercel@latest         # then: vercel login
+supabase login
+vercel whoami                        # prints the account
+supabase projects list               # shows the LitLens project
+```
+Then, from the repo root, link both to the **LitLens** project (not any other):
+```sh
+supabase link --project-ref <ref>    # writes supabase/.temp/project-ref
+vercel link                          # writes .vercel/project.json; both folders are git-ignored
+```
+Secret values are typed into the Vercel and Supabase dashboards, never into a terminal or a chat.
+`vercel env ls` lists variable names only, which is how to check them without exposing values.
+
 ## 1. Supabase: create the project and push migrations
 1. Create a free project. Note the ref, the URL, the anon (publishable) key, and the database
    password. **Do not copy the service-role key anywhere** (D22): nothing deployed needs it
@@ -61,7 +78,8 @@ for example `https://litlens.vercel.app`.
   | `TURNSTILE_SITE_KEY` | the real site key from step 3 |
   | `CRON_SECRET` | 32 random letters and digits: `openssl rand -hex 16` |
 
-  **No service-role key and no JWT secret** (D22). `NEXT_PUBLIC_` values are built into the
+  **No service-role key and no JWT secret** (D22). **Leave `LITLENS_API_DOCS` unset**: the
+  API's `/api/docs`, `/api/redoc` and `/api/openapi.json` stay off unless it is exactly `1`. `NEXT_PUBLIC_` values are built into the
   page, so after changing one, redeploy.
 - The first deploy gives you `<site>`. If it differs from what you used above, update
   `NEXT_PUBLIC_SITE_URL`, the Google origin, the Turnstile hostname and the Auth URLs, then
@@ -70,6 +88,8 @@ for example `https://litlens.vercel.app`.
 ## 6. Check the deployed site
 ```sh
 curl -s <site>/api/v1/health                                    # {"status":"ok"}
+curl -s -o /dev/null -w "%{http_code}\n" <site>/api/docs        # 404 (also /api/redoc, /api/openapi.json)
+curl -s -o /dev/null -w "%{http_code}\n" <site>/api/nope        # 404, FastAPI's own JSON, not a Next.js page
 curl -s -o /dev/null -w "%{http_code}\n" <site>/api/v1/cron/keep-alive    # 401
 curl -s -H "Authorization: Bearer $CRON_SECRET" <site>/api/v1/cron/keep-alive  # {"status":"ok"}
 ```
