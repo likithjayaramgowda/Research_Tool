@@ -26,9 +26,15 @@ for (const route of ["/demo", "/app"]) {
 
     test("the lens works here: chip, Enter, Escape", async ({ page }) => {
       await page.goto(route);
-      await chip(page, "Hartigan et al., 2022, p. 3").focus();
-      await page.keyboard.press("Enter");
-      await expect(passage(page, "s3")).toHaveAttribute("data-lens-state", "focused");
+      // The chip is on screen before React has hydrated it, and a key pressed in that gap does
+      // nothing. Retry until the page reacts rather than guessing how long hydration takes.
+      await expect(async () => {
+        await chip(page, "Hartigan et al., 2022, p. 3").focus();
+        await page.keyboard.press("Enter");
+        await expect(passage(page, "s3")).toHaveAttribute("data-lens-state", "focused", {
+          timeout: 500,
+        });
+      }).toPass();
       await expect(passage(page, "s1")).toHaveAttribute("data-lens-state", "dimmed");
       await page.keyboard.press("Escape");
       await expect(passage(page, "s3")).toHaveAttribute("data-lens-state", "idle");
