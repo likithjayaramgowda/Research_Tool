@@ -38,7 +38,7 @@ service-role key, and D2 forbids anything that could bill.
    `litlens-core`, stop: the options (vendoring core into the API build, or one Python service
    rooted higher up) are a decision, not a workaround. `litlens-core` is not a name on PyPI
    (checked 2026-12-01), so a resolver that wrongly looks there fails rather than installing
-   a stranger's package. Registering the name would close that for good.
+   a stranger's package. We do not register the name; the lock check below closes the real risk.
 2. **Whether the cron request goes through the rewrites to the `api` service.** Vercel's cron
    docs describe a GET to the deployment URL and say nothing about Services. Check the first
    run in the Cron Jobs log: 200 means it worked, a Next.js 404 means it did not.
