@@ -1,0 +1,55 @@
+# 13. Deployment shape and the keep-alive cron
+
+Date: 2026-12-01
+Status: Accepted (slice 0.5); the first deploy has not yet confirmed two points marked below
+
+## Context
+D26 puts the web app and the API in one Vercel project using Vercel Services, so both are on one
+origin: no CORS, and Supabase's auth cookies are never cross-site. R12 needs a daily job so the
+free Supabase project is never paused for 7 idle days. D22 forbids the API from holding the
+service-role key, and D2 forbids anything that could bill.
+
+## Decision
+- **`vercel.json` at the repo root** declares two services: `web` (root `apps/web/`, Next.js)
+  and `api` (root `api/`, FastAPI, entrypoint `app.main:app`). Top-level rewrites, in order:
+  `/api` and `/api/(.*)` to `api`, then `/(.*)` to `web`. Vercel uses the first match, so the
+  API rules must come first. The service receives the original path, so FastAPI keeps its
+  `/api/v1` prefix. A request routed into a service never falls back to another rule: an
+  unknown `/api/...` path is FastAPI's 404, not a Next.js page.
+- **The API is public, not private.** Vercel's own starter keeps Python private behind a
+  Next.js bridge. D26 exposes it directly so the browser can stream answers from it in Phase 1
+  without a second hop. The API's own checks (the user's JWT, then RLS) are the boundary.
+- **Keep-alive: `GET /api/v1/cron/keep-alive`, daily at 06:00 UTC** (Hobby: once a day, ±59
+  minutes). It needs `Authorization: Bearer <CRON_SECRET>`, which Vercel's cron sends, and
+  refuses everything if the secret is unset. It runs one query, a single id from `eval_runs`,
+  through Supabase's REST API with the public anon key; `eval_runs` is the only table `anon`
+  may read. No new privilege, no new `security definer` function, no new dependency.
+- **The API reads the web app's `NEXT_PUBLIC_SUPABASE_URL` and anon key**, so Vercel holds
+  one copy of each.
+- **Python is pinned to 3.12** in `api/pyproject.toml` (`>=3.12,<3.13`), the same as the
+  workspace root. Vercel supports 3.12 (its default), 3.13 and 3.14.
+- **A bundle guard** (`scripts/bundle-guard.sh`, in CI) fails if Docling, PyTorch,
+  Transformers or ONNX Runtime can be reached from `litlens-core` or `litlens-api`. Vercel's
+  Python bundle limit is 500 MB.
+
+## Not yet confirmed (the first deploy must check)
+1. **`packages/core` sits outside the `api/` service root.** Vercel documents neither uv
+   workspaces nor dependencies outside a service's root. If the build cannot find
+   `litlens-core`, stop: the options (vendoring core into the API build, or one Python service
+   rooted higher up) are a decision, not a workaround. `litlens-core` is not a name on PyPI
+   (checked 2026-12-01), so a resolver that wrongly looks there fails rather than installing
+   a stranger's package. Registering the name would close that for good.
+2. **Whether the cron request goes through the rewrites to the `api` service.** Vercel's cron
+   docs describe a GET to the deployment URL and say nothing about Services. Check the first
+   run in the Cron Jobs log: 200 means it worked, a Next.js 404 means it did not.
+
+## Consequences
+- The privileged surface is unchanged. The only new secret is `CRON_SECRET`, and it unlocks
+  one read-only query that anyone could run with the public anon key anyway.
+- `supabase test db --remote` is now dangerous in principle, because it runs against the hosted
+  project. A test in `supabase/tests/isolation/test_guard.py` fails CI unless every `.sql` file
+  under `supabase/tests` opens with `begin;`, closes with `rollback;`, and contains no commit,
+  `end;`, dblink, pg_background or psql meta-command. The race test, which commits on purpose,
+  stays a `.psql` file behind the local-only guards from slice 0.3d.
+- If Services gives trouble, the fallback (two Vercel projects with a rewrite) is a deliberate
+  decision for the owner, because it brings back cross-origin cookies.

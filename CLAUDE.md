@@ -44,8 +44,10 @@ api/              FastAPI app (app/main.py), tests in api/tests
 worker/           Modal app (litlens_worker/app.py), tests in worker/tests
 packages/core/    Shared pure-Python package litlens_core, tests in packages/core/tests
 supabase/         Migrations, seed.sql (local test data), tests/ (pgTAP + isolation), config
+scripts/          Repo scripts (bundle-guard.sh)
+vercel.json       One Vercel project, two services: /api to FastAPI, everything else to Next.js
 evals/            Evaluation harness for answer quality (placeholder)
-docs/             requirements-and-decisions.md, PLAN.md, adr/, prompts/ (log of how it was built)
+docs/             requirements-and-decisions.md, PLAN.md, deploy.md, adr/, prompts/ (how it was built)
 ```
 Python is one uv workspace (root `pyproject.toml`, one `uv.lock`). Web is a separate pnpm project.
 
@@ -70,6 +72,8 @@ Run from the repo root unless noted.
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
+| Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
+| Deploy (owner's accounts) | see `docs/deploy.md`; never `supabase db push --include-seed` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 
 Health check: `curl localhost:8000/api/v1/health` returns `{"status":"ok"}`.
@@ -98,3 +102,33 @@ Local environment (slice 0.4; names in `.env.example`, both files git-ignored):
   They belong in `worker/` only.
 - Free tiers only; never add a service that needs a payment card.
 - Change the fixed decisions only after asking the owner.
+
+## Reporting contract
+End every slice with these sections. Short bullets, not prose. Link to files in the repo rather
+than pasting them; paste only the few lines a decision hinges on. If a section has nothing in
+it, write "none"; don't drop it.
+
+1. **State.** What's committed, what's pushed, what's local only. CI result and per-job timings.
+   Anything left running on the machine.
+2. **Built.** One line per part of the prompt. Say explicitly which parts you did *not* do, and why.
+3. **Decisions the prompt didn't cover.** Numbered. For each: what you chose, what you rejected,
+   and what would change your answer. The most useful section; don't compress it.
+4. **Contradictions found.** Anywhere the code, `CLAUDE.md`, the requirements log, the ADRs or
+   the UI disagree, whether or not you fixed it. Fix what's in scope, report the rest.
+5. **Verification, split three ways:** automated, verified by hand, and *not verified at all*.
+   Give test counts and one line on what the suite actually proves.
+6. **Mutation testing**, for anything touching a security boundary, a quota, or the
+   citation-verification path. Table of what you broke and what caught it. Flag any mutant
+   caught by only one test, and anything you tried to break that nothing caught.
+7. **Numbers.** Mobile Lighthouse for any user-facing page that changed. Bundle size if it
+   moved. Token or quota costs if the slice spends any.
+8. **Screenshots.** Light and dark, 390 and 1280, for every user-facing surface the slice
+   changed. Say where they are in the repo.
+9. **External facts you relied on** (versions, quotas, rate limits, API behaviour), with the
+   source and date for each.
+10. **What went wrong on the way.** Tooling traps, dead ends, bugs found in your own tests.
+11. **Newly possible, newly dangerous.** What the slice unlocks, and what it makes risky.
+12. **Weakest part.** What you would least want to defend in an interview, and what you would do
+    with one more hour.
+13. **Open questions**, numbered, each answerable with a yes/no or a choice. Mark which ones
+    block the next slice.
