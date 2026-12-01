@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { browserClient } from "@/lib/supabase/client";
 import { Turnstile } from "./turnstile";
+import { draft } from "@/lib/copy";
 
 interface DemoEntryProps {
   /** Cloudflare Turnstile's public site key, or null when it is not configured. */
@@ -31,7 +32,7 @@ export function DemoEntry({ siteKey, target }: DemoEntryProps) {
   if (!siteKey) {
     return (
       <p role="alert" className="text-alert text-sm">
-        TODO(copy): The demo is not available right now. Please try again later.
+        {draft("The demo is not available right now. Please try again later.")}
       </p>
     );
   }
@@ -76,8 +77,10 @@ export function DemoEntry({ siteKey, target }: DemoEntryProps) {
       {(checkFailed || signInFailed) && (
         <p role="alert" className="text-alert text-sm" data-testid="demo-error">
           {checkFailed
-            ? "TODO(copy): We could not check that you are a person, so the demo cannot open. Reload the page to try again."
-            : "TODO(copy): The demo did not open. Please try again."}
+            ? draft(
+                "We could not check that you are a person, so the demo cannot open. Reload the page to try again.",
+              )
+            : draft("The demo did not open. Please try again.")}
         </p>
       )}
     </div>

@@ -161,8 +161,8 @@ test("signInErrorMessage never echoes an unknown code", () => {
   expect(signInErrorMessage(null)).toBeNull();
   expect(signInErrorMessage("")).toBeNull();
   expect(signInErrorMessage("identity_already_exists")).toContain("already has a LitLens library");
-  expect(signInErrorMessage("captcha")).toContain("TODO(copy)");
+  expect(signInErrorMessage("captcha")).toContain("check that you are a person");
   const crafted = signInErrorMessage("<b>send your password to x</b>");
   expect(crafted).not.toContain("password");
-  expect(crafted).toContain("TODO(copy)");
+  expect(crafted).toBe("Sign-in did not finish. Please try again.");
 });

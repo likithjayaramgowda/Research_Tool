@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { referenceParts, referenceText, styleInfo } from "@/lib/citation";
 import type { CitationStyle, Paper } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { draft } from "@/lib/copy";
 
 interface ReferenceListProps {
   references: { paper: Paper; number: number }[];
@@ -27,9 +28,9 @@ export function ReferenceList({ references, style }: ReferenceListProps) {
     const text = references.map((r) => referenceText(r.paper, style, r.number)).join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      toast("TODO(copy): References copied.");
+      toast(draft("References copied."));
     } catch {
-      toast.error("TODO(copy): Could not copy.");
+      toast.error(draft("Could not copy."));
     }
   };
 

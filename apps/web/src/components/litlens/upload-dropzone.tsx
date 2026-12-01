@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { draft } from "@/lib/copy";
 
 interface UploadDropzoneProps {
   /** Called with the chosen PDFs. This slice is UI only, so the default does nothing. */
@@ -54,10 +55,9 @@ export function UploadDropzone({
       )}
     >
       <p className="font-heading text-base font-semibold">Drop PDF files here</p>
-      {/* TODO(copy): wording is Likith's to rewrite. The numbers are R4 and must stay right:
-          30 papers and 50 MB in total per student, 20 MB per file. */}
+      {/* The numbers are R4 and must stay right: 30 papers and 50 MB in all, 20 MB per file. */}
       <p id={hintId} className="text-graphite text-sm">
-        Up to 30 papers and 50 MB in all, 20 MB per file.
+        {draft("Up to 30 papers and 50 MB in all, 20 MB per file.")}
       </p>
       <input
         ref={input}

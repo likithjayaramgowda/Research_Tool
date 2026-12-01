@@ -12,6 +12,7 @@ import { DemoLoop } from "./demo-loop";
 import { EmptyState } from "./empty-state";
 import { PaperRow } from "./paper-row";
 import { UploadDropzone } from "./upload-dropzone";
+import { draft } from "@/lib/copy";
 
 interface LibraryPaneProps {
   /** The papers in the workspace. Defaults to the sample data; empty shows the empty state. */
@@ -48,8 +49,8 @@ export function LibraryPane({
           <div className="sheet flex flex-col gap-4 p-4">
             <DemoLoop variant="compact" />
             <EmptyState
-              title="TODO(copy): No papers yet."
-              description="TODO(copy): Add a paper below, then ask it a question."
+              title={draft("No papers yet.")}
+              description={draft("Add a paper below, then ask it a question.")}
             />
           </div>
         ) : (
@@ -80,8 +81,9 @@ function UploadGate() {
   return (
     <div className="flex flex-col items-start gap-3" data-testid="upload-gate">
       <p className="text-sm">
-        TODO(copy): Uploading needs a Google account, so your papers stay in a private library only
-        you can read. Sign in to add your own; this demo session comes with you.
+        {draft(
+          "Uploading needs a Google account, so your papers stay in a private library only you can read. Sign in to add your own; this demo session comes with you.",
+        )}
       </p>
       <Link href={signInPathFor(LIBRARY_PATH)} className={buttonVariants({ variant: "outline" })}>
         Sign in with Google

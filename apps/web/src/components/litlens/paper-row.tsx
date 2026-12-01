@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { shortName } from "@/lib/citation";
 import type { Paper, PaperStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { draft } from "@/lib/copy";
 
 interface PaperRowProps {
   paper: Paper;
@@ -69,7 +70,7 @@ export function PaperRow({ paper, selected = false, onSelect, onRetry, className
           />
         )}
         {paper.status === "failed" && (
-          <span className="text-alert text-xs">TODO(copy): This file could not be read.</span>
+          <span className="text-alert text-xs">{draft("This file could not be read.")}</span>
         )}
       </button>
       {paper.status === "failed" && (

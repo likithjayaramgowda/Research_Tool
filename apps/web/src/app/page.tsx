@@ -9,12 +9,15 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { comparison, gapCheck, papers } from "@/lib/fixtures";
+import { draft } from "@/lib/copy";
 
 const STEPS = [
   {
-    // TODO(copy): wording is Likith's to rewrite; the limits are R4 (50 MB in all, 20 MB a file).
     title: "Upload",
-    body: "Add up to 30 papers (50 MB in all, 20 MB per file) to a private workspace. LitLens reads every one and builds a paper card for it.",
+    // The limits are R4 and must stay right: 50 MB in all, 20 MB per file.
+    body: draft(
+      "Add up to 30 papers (50 MB in all, 20 MB per file) to a private workspace. LitLens reads every one and builds a paper card for it.",
+    ),
   },
   {
     title: "Ask",
@@ -87,7 +90,7 @@ export default function Home() {
           className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-8"
         >
           <h2 id="try-heading" className="text-2xl">
-            TODO(copy): Try the lens on a sample answer
+            {draft("Try the lens on a sample answer")}
           </h2>
           <div className="mt-8 max-w-2xl">
             <HeroLens />

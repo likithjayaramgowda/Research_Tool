@@ -10,6 +10,7 @@ import { signInErrorMessage } from "@/lib/auth/sign-in-error";
 import { browserClient } from "@/lib/supabase/client";
 import { DemoEntry } from "./demo-entry";
 import { GoogleSignIn } from "./google-sign-in";
+import { draft } from "@/lib/copy";
 
 interface SignInOptionsProps {
   /** Turnstile's public site key, read on the server at request time. */
@@ -52,8 +53,9 @@ export function SignInOptions({ turnstileSiteKey }: SignInOptionsProps) {
           Your library
         </h2>
         <p className="text-graphite text-sm">
-          TODO(copy): Sign in with Google to upload your own papers to a private library. LitLens
-          only sees your name and email address.
+          {draft(
+            "Sign in with Google to upload your own papers to a private library. LitLens only sees your name and email address.",
+          )}
         </p>
         <GoogleSignIn next={next} mode={googleMode} />
       </section>
@@ -63,8 +65,9 @@ export function SignInOptions({ turnstileSiteKey }: SignInOptionsProps) {
           The demo
         </h2>
         <p className="text-graphite text-sm">
-          TODO(copy): No account needed. Read a library of open-access papers on retrieval and
-          evaluation, and ask a few questions of your own.
+          {draft(
+            "No account needed. Read a library of open-access papers on retrieval and evaluation, and ask a few questions of your own.",
+          )}
         </p>
         {current === "anonymous" ? (
           <Link href={demoTargetFor(next)} className={buttonVariants({ variant: "outline" })}>

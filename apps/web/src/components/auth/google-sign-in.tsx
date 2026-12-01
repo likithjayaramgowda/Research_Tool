@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { authCallbackUrl } from "@/lib/auth/paths";
 import { browserClient } from "@/lib/supabase/client";
 import { siteUrl } from "@/lib/supabase/env";
+import { draft } from "@/lib/copy";
 
 interface GoogleSignInProps {
   /** Where to land after signing in, already checked by safeNextPath. */
@@ -60,7 +61,7 @@ export function GoogleSignIn({ next, mode }: GoogleSignInProps) {
       </Button>
       {failed && (
         <p role="alert" className="text-alert text-sm">
-          TODO(copy): Could not reach Google sign-in. Please try again.
+          {draft("Could not reach Google sign-in. Please try again.")}
         </p>
       )}
     </div>
