@@ -43,6 +43,20 @@ service-role key, and D2 forbids anything that could bill.
    docs describe a GET to the deployment URL and say nothing about Services. Check the first
    run in the Cron Jobs log: 200 means it worked, a Next.js 404 means it did not.
 
+## Hardening added in slice 0.5b
+- **The API's docs are off by default.** FastAPI's interactive docs and OpenAPI schema list every
+  route on a public API, so they are served (under `/api/docs`, `/api/redoc`,
+  `/api/openapi.json`) only when `LITLENS_API_DOCS` is exactly `1`; unset, empty, `0`, `false`
+  or a typo leave no docs routes at all.
+- **Workspace packages can never come from a package index.** Rather than register our names on
+  PyPI, `scripts/check_lock_sources.py` fails CI unless `uv.lock` locks `litlens-core`, `-api`
+  and `-worker` from local paths and nothing depends on them by version, and CI installs with
+  `uv sync --locked` so a lock that disagrees with the workspace fails instead of re-resolving.
+  Whether Vercel's own build installs with `--locked` is not documented; the first build log
+  must say which installer and command it used.
+- **The upload limits live in `litlens_core.limits`** (20 MiB a file, 50 MiB a student, 30 papers,
+  60 pages), and a test requires the `papers` bucket's limit in the migrations to equal it.
+
 ## Consequences
 - The privileged surface is unchanged. The only new secret is `CRON_SECRET`, and it unlocks
   one read-only query that anyone could run with the public anon key anyway.
