@@ -42,7 +42,7 @@ only and red means errors only.
 apps/web/         Next.js app (own pnpm project; Vercel root directory)
 api/              FastAPI app (app/main.py), tests in api/tests
 worker/           Modal app (litlens_worker/app.py), tests in worker/tests
-packages/core/    Shared pure-Python package litlens_core, tests in packages/core/tests
+packages/core/    Shared pure-Python package litlens_core (limits.py holds the R4 upload limits)
 supabase/         Migrations, seed.sql (local test data), tests/ (pgTAP + isolation), config
 scripts/          Repo scripts (bundle-guard.sh)
 vercel.json       One Vercel project, two services: /api to FastAPI, everything else to Next.js
@@ -73,6 +73,8 @@ Run from the repo root unless noted.
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
 | Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
+| Lock check (workspace packages never from an index) | `uv run python scripts/check_lock_sources.py` |
+| The browser tests CI runs (auth, D27 loops, lens) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`) |
 | Deploy (owner's accounts) | see `docs/deploy.md`; never `supabase db push --include-seed` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 

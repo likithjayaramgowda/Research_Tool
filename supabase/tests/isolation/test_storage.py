@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import pytest
 from supa import Session
 
+from litlens_core.limits import MAX_FILE_BYTES
+
 BUCKET = "papers"
 
 
@@ -133,7 +135,7 @@ def test_anonymous_cannot_upload_even_to_its_own_folder(anon: Session) -> None:
 
 
 # ── the per-file backstop (R4: 20 MB a file) ─────────────────────────────────────────────────
-MAX_FILE = 20 * 1024 * 1024
+MAX_FILE = MAX_FILE_BYTES  # the same constant the API will use (R4, D30)
 
 
 def test_a_file_at_the_limit_is_accepted(user_a: Session) -> None:
