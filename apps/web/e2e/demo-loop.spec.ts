@@ -131,12 +131,56 @@ test.describe("demo loop: playback", () => {
     // It does not loop: after the one run (about 25 s) it is still showing the end state.
     await page.waitForTimeout(36_000);
     await expect(page.locator(quiet)).toHaveCSS("opacity", "1");
-    await expect(page.locator('[data-variant="quiet"] [data-demo="highlight"]')).toHaveCSS(
-      "opacity",
-      "1",
-    );
     await page.waitForTimeout(16_000); // a full extra loop's worth: it must not have restarted
     await expect(page.locator(quiet)).toHaveCSS("opacity", "1");
+  });
+});
+
+test.describe("demo loop: the highlighter is never faded (D27)", () => {
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [390, 1280]) {
+      test(`sign-in's quiet loop shows no yellow at all: ${theme} ${width}px`, async ({
+        browser,
+      }) => {
+        const context = await browser.newContext({
+          viewport: { width, height: 900 },
+          colorScheme: theme,
+          reducedMotion: "reduce", // the end state: the frame where the evidence beat would be
+        });
+        const page = await context.newPage();
+        await page.goto("/sign-in");
+        const loop = page.locator('[data-demo-loop][data-variant="quiet"]');
+        await expect(loop).toBeVisible();
+        // The quiet loop sits inside a faded wrapper, so any yellow inside it would be muddied.
+        const yellow = await loop.evaluate((root) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--highlighter)";
+          document.body.append(probe);
+          const highlighter = getComputedStyle(probe).color;
+          probe.remove();
+          return Array.from(root.querySelectorAll<HTMLElement>("*"))
+            .filter((el) => {
+              const style = getComputedStyle(el);
+              return style.backgroundColor === highlighter || style.color === highlighter;
+            })
+            .map((el) => el.outerHTML.slice(0, 80));
+        });
+        expect(yellow).toEqual([]);
+        // The answer itself is still there: the cut drops the evidence beat, not the demo.
+        await expect(loop.locator('[data-demo="sentence-2"]')).toBeVisible();
+        await context.close();
+      });
+    }
+  }
+
+  test("the home loop still has its evidence beat", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto("/");
+    const loop = page.locator('[data-demo-loop][data-variant="full"]');
+    await expect(loop.locator('[data-demo="highlight"]')).toHaveCSS("opacity", "1");
+    await expect(loop.locator('[data-demo="chip-1-on"]')).toHaveCSS("opacity", "1");
+    await context.close();
   });
 });
 
