@@ -52,8 +52,7 @@ service-role key, and D2 forbids anything that could bill.
 ## Finished in slice 0.5d (2026-12-02)
 - **Owner.** Likith Jayaram Gowda (D16) owns the Vercel, Supabase, Google Cloud and Cloudflare
   accounts and does every manual step. Done: the Turnstile secret and CAPTCHA, and the Vercel
-  variables. **Anonymous sign-ins (to be switched on after the CAPTCHA, D8) read back as OFF on
-  2026-12-02**, so the demo does not work yet. Earlier prompts named someone else; that was wrong.
+  variables. Anonymous sign-ins (read back as off first, then switched on and confirmed). Earlier prompts named someone else; that was wrong.
 - **Variables, Production only.** Config type: `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL`. Secret type:
   `TURNSTILE_SITE_KEY` (Vercel refused Config for it) and `CRON_SECRET`. A Secret is still readable
