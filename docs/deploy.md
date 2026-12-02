@@ -151,3 +151,30 @@ Then by hand:
 - [ ] `<site>/privacy` loads and the home page footer links to it (Google requires the home page to
       link the privacy policy).
 - [ ] Mobile Lighthouse on `<site>/` and `<site>/sign-in`.
+
+## Troubleshooting
+Problems met during the first deploy (2026-12-02), and what fixed them.
+
+- **The Turnstile widget says "Invalid sitekey".** `TURNSTILE_SITE_KEY` in Vercel holds the wrong
+  value, often the *secret* pasted into the site-key field. The site key is about 24 characters and
+  is meant to be public; the secret belongs only in Supabase (Authentication → Attack Protection).
+  Fix the variable and redeploy. **If a secret ever went into `TURNSTILE_SITE_KEY`, rotate the
+  Turnstile secret** in Cloudflare and enter the new one in Supabase, because the site key is
+  printed into the sign-in page for everyone.
+- **Google sign-in ends with "Unable to exchange external code".** Open the Supabase dashboard →
+  Logs → Auth logs, filter by **Auth** and **Error**, and look for the failing `/callback` entry.
+  `oauth2 ... invalid_client ... The provided client secret is invalid` means the Google client
+  secret saved in Supabase (Authentication → Sign In / Providers → Google) does not match the
+  Google client. In Google Cloud, add a fresh client secret, copy it with the **copy icon** (it
+  starts with `GOCSPX-`; selecting it by hand tends to miss a character or add a space), and paste
+  it into Supabase with nothing before or after it.
+- **A variable change has no effect.** Values are fixed at build time (every `NEXT_PUBLIC_` one is
+  built into the pages, and Secret ones are read at build and runtime of that deployment), so
+  **redeploy after any variable change** (`vercel deploy --prod`, or push to `main`).
+- **Where the logs live.** Auth: Supabase → Logs → Auth (filters: Auth, Error; search the path
+  `/callback` for sign-in problems or `/signup` for anonymous sessions). API and web: Vercel →
+  the project → Logs (filter by path, e.g. `/api/v1/cron/keep-alive`). `vercel logs` from the CLI
+  returned nothing in slice 0.5b, so use the dashboard.
+- **Anonymous sign-ins return `captcha_failed`.** That is correct for a request without a Turnstile
+  token (D8). If the page's own button fails, check the two bullets above and the Supabase CAPTCHA
+  setting.
