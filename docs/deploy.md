@@ -177,3 +177,8 @@ Problems met during the first deploy (2026-12-02), and what fixed them.
 - **Anonymous sign-ins return `captcha_failed`.** That is correct for a request without a Turnstile
   token (D8). If the page's own button fails, check the two bullets above and the Supabase CAPTCHA
   setting.
+- **A scripted browser cannot start the demo.** Turnstile shows an interactive "Verify you are human"
+  checkbox to automated browsers (Playwright and similar), so "Try the demo" stays disabled until a
+  person ticks the box. That is by design (D8), not a deploy fault: a headless run that stalls there
+  proves the widget loaded without error. Run the demo by hand on production, once, to save the
+  anonymous sign-in quota.
