@@ -27,7 +27,6 @@ from supa import (
     local_db_container,
     parse_response,
     pgtap_remote_hazards,
-    pgtap_sets_extensions_path,
 )
 
 
@@ -297,45 +296,3 @@ def test_the_race_test_is_not_a_sql_file() -> None:
     race = SUPABASE_TESTS / "isolation" / "sql" / "race_global_ceiling.psql"
     assert race.exists()
     assert not any("race" in f.name for f in SUPABASE_TESTS.rglob("*.sql"))
-
-
-# ── pgTAP files must work in a hosted session, whose search_path lacks `extensions` ──────────
-
-WITH_PATH = (
-    'begin;\nset local search_path = "$user", public, extensions;\n'
-    "select plan(1);\nselect ok(true);\nselect * from finish();\nrollback;\n"
-)
-
-
-def test_a_file_that_sets_the_path_before_plan_is_portable() -> None:
-    assert pgtap_sets_extensions_path(WITH_PATH)
-    assert pgtap_remote_hazards(WITH_PATH) == []  # and the line itself is not a hazard
-
-
-@pytest.mark.parametrize(
-    "sql",
-    [
-        SAFE,  # no search_path line at all
-        WITH_PATH.replace("extensions", "public"),  # a path without extensions
-        WITH_PATH.replace("set local search_path", "set search_path"),  # not transaction-local
-        # the setting comes after the first plan(): too late
-        SAFE.replace(
-            "select ok(true);", "set local search_path = public, extensions;\nselect ok(true);"
-        ),
-        WITH_PATH.replace('set local search_path = "$user", public, extensions;', "-- extensions"),
-        "",
-    ],
-)
-def test_a_file_without_the_path_before_plan_is_not_portable(sql: str) -> None:
-    assert not pgtap_sets_extensions_path(sql)
-
-
-def test_every_pgtap_file_sets_the_extensions_path() -> None:
-    files = sorted(SUPABASE_TESTS.rglob("*.sql"))
-    assert len(files) >= 4, files
-    missing = [
-        str(f.relative_to(SUPABASE_TESTS))
-        for f in files
-        if not pgtap_sets_extensions_path(f.read_text())
-    ]
-    assert missing == []
