@@ -47,6 +47,25 @@ service-role key, and D2 forbids anything that could bill.
   API (separate service, no such dependency) was healthy. Nothing in the web app degrades
   gracefully when a variable is missing.
 - The Vercel project deploys `main` to production on every push (GitHub integration).
+- The build runtime is **Node 26.x** (the project setting), not the 22 that CI uses.
+
+## Finished in slice 0.5d (2026-12-02)
+- **Owner.** Likith Jayaram Gowda (D16) owns the Vercel, Supabase, Google Cloud and Cloudflare
+  accounts and did every manual step: the Turnstile secret and CAPTCHA, anonymous sign-ins (after
+  the CAPTCHA, D8), and the Vercel variables. Earlier prompts named someone else; that was wrong.
+- **Variables, Production only.** Config type: `NEXT_PUBLIC_SUPABASE_URL`,
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL`. Secret type:
+  `TURNSTILE_SITE_KEY` (Vercel refused Config for it) and `CRON_SECRET`. A Secret is still readable
+  by the build and at runtime. No service-role key, no JWT secret, `LITLENS_API_DOCS` unset.
+- **Fail the build, not the request.** Rejected: letting each page degrade when a variable is
+  missing. Chosen: on `VERCEL_ENV=production`, `next.config.ts` throws, naming each missing or empty
+  variable, so a broken deploy never replaces a working one. Preview, local and CI skip it.
+- **Region `dub1`** in `vercel.json`, beside Supabase (West EU, Ireland); the function had been in
+  `iad1`, which put an Atlantic round trip into every database call.
+- **Hosted checks.** pgTAP is absent on the hosted project and we do not install it, so
+  `supabase/checks/hosted_structure.sql` (14 read-only assertions) is the hosted check. Every
+  hosted Supabase command uses `--remote` (and `--yes` where it changes something). Auth settings
+  are changed with a scratch config (`--workdir`), never by pushing the repo's `config.toml`.
 
 ## Not yet confirmed (as written before the first deploy)
 1. **`packages/core` sits outside the `api/` service root.** Vercel documents neither uv

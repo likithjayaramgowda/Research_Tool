@@ -1,6 +1,8 @@
 # Deploying LitLens (first deploy, slice 0.5)
 
-The steps that need the owner's own accounts. Everything in the repo is already in place
+The steps that need the owner's own accounts. **The owner is Likith Jayaram Gowda (D16): he owns
+the Vercel, Supabase, Google Cloud and Cloudflare accounts and does every manual dashboard step
+below.** An agent only runs the CLI parts, and never types or prints a secret value. Everything in the repo is already in place
 (`vercel.json`, the keep-alive endpoint, CI). Free tiers only, and no card anywhere (D2): if any
 screen asks for a card, stop.
 
@@ -23,7 +25,8 @@ vercel link                          # writes .vercel/project.json; both folders
 ```
 **Supabase CLI 3.2.0 targets the LOCAL stack unless you pass `--remote`** (`db push`, `db query`,
 `test db`, `config diff` all do), and hosted changes need `--yes` because the CLI cannot prompt in
-agent mode. Always spell out `--remote`, and read the `Target:` line it prints first.
+agent mode. **Every hosted command in this file carries `--remote` (and `--yes` where it changes
+something)**; read the `Target:` line it prints first.
 (`vercel link` in CLI 68 writes `.vercel/repo.json`, not `project.json`.)
 Secret values are typed into the Vercel and Supabase dashboards, never into a terminal or a chat.
 `vercel env ls` lists variable names only, which is how to check them without exposing values.
@@ -45,15 +48,16 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    select daily_ceiling from private.quota_settings;           -- 100 (seed.sql sets 1000000)
    select count(*) from auth.users;                            -- 0
    ```
-4. **`supabase test db --remote` does not work** (CLI 3.2.0, checked 2026-12-02): every file stops
-   at `select plan(n)` with "function plan(integer) does not exist" in the CLI's temporary login
-   session, although `create extension pgtap with schema extensions` works for the `postgres` role.
-   It is harmless (the files roll back, the guard test in CI proves that, and row counts were
-   identical before and after), but it proves nothing. Run the same 14 checks as read-only SQL:
+4. **`supabase test db --remote` does not work, because pgTAP is absent on the hosted project**
+   (CLI 3.2.0, checked 2026-12-02): every file stops at `select plan(n)` with "function plan(integer)
+   does not exist". It is harmless (the files roll back, the guard test in CI proves that, and row
+   counts were identical before and after), but it proves nothing. **Do not install pgTAP or any
+   other extension on the hosted database to make it work.** The hosted check is
+   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): the same 14
+   assertions as the pgTAP file, as one read-only SELECT:
    ```sh
    supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 14 rows, all ok = true
    ```
-   Adding `extensions` to the search_path did not fix the pgTAP run; the cause was not isolated.
    Whatever you run, take a row-count snapshot first and compare afterwards.
 
 ## 2. Google Cloud: the OAuth client
@@ -72,12 +76,15 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
 changes properties its file *declares*, so push a scratch config that declares just what you mean
 to change, preview it with `supabase config diff --remote --workdir <scratch>` first, and check
 afterwards that nothing else moved (done in slice 0.5b for the three non-secret settings below).
+The scratch folder has its own `supabase/config.toml` containing only the `[auth]` keys to change,
+and every call is `supabase config diff --remote --workdir <scratch>` then
+`supabase config push --remote --yes --workdir <scratch>`. Never run `config push` without `--workdir`.
 The CAPTCHA cannot be switched on this way: the CLI requires the Turnstile secret
-(`auth.captcha.secret`) whenever it is enabled, so that one is a dashboard step.
+(`auth.captcha.secret`) whenever it is enabled, so Likith did that one in the dashboard.
 **Order matters: enable the CAPTCHA first, anonymous sign-ins second.** Anonymous sign-ins
 without Turnstile would leave the demo open to bot sign-ups (D8).
-State on 2026-12-02: site URL, the redirect list and manual linking were set from the CLI;
-CAPTCHA and anonymous sign-ins were still off.
+State on 2026-12-02: site URL, the redirect list and manual linking were set from the CLI; Likith
+then enabled the CAPTCHA (Turnstile, real secret) and, after it, anonymous sign-ins in the dashboard.
 - URL configuration: Site URL `<site>`; one redirect URL, `<site>/auth/callback**` (the
   same pattern as local `config.toml`; `**` matches the `?next=` query).
 - Providers: Google on, with the client id and secret from step 2. Anonymous sign-ins on.
@@ -86,24 +93,37 @@ CAPTCHA and anonymous sign-ins were still off.
 
 ## 5. Vercel: the project
 - Import `likithjayaramgowda/Research_Tool`. Root Directory: the repo root. Framework preset:
-  Services (it reads `vercel.json`).
-- Environment variables (Production):
+  Services (it reads `vercel.json`). The build runs on **Node 26.x** (the project's Node setting;
+  CI uses 22 for lint and unit tests only).
+- **Every push to `main` deploys to production** (GitHub integration). There is no staging step, so
+  CI must be green before you push. Other branches get preview deployments.
+- **Region: `dub1` (Dublin)**, set by `"regions": ["dub1"]` in `vercel.json`, next to the Supabase
+  project (West EU, Ireland). Without it the functions ran in `iad1` (Washington). Confirm in the
+  deployment output (`vercel inspect <url>` lists the function region), not only in the file.
+- Environment variables, **Production only** (not Preview), set by Likith in the dashboard:
 
-  | Name | Value |
-  |---|---|
-  | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` |
-  | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the anon / publishable key |
-  | `NEXT_PUBLIC_SITE_URL` | `<site>` (no trailing slash) |
-  | `TURNSTILE_SITE_KEY` | the real site key from step 3 |
-  | `CRON_SECRET` | 32 random letters and digits: `openssl rand -hex 16` |
-  | `NEXT_PUBLIC_SUPPORT_EMAIL` | the contact email printed on `/privacy` (optional, but set it before the first build; without it the page offers only the GitHub issues link) |
+  | Name | Type | Value |
+  |---|---|---|
+  | `NEXT_PUBLIC_SUPABASE_URL` | Config | `https://<ref>.supabase.co` |
+  | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Config | the anon / publishable key |
+  | `NEXT_PUBLIC_SITE_URL` | Config | `<site>` (no trailing slash) |
+  | `NEXT_PUBLIC_SUPPORT_EMAIL` | Config | the contact email printed on `/privacy` |
+  | `TURNSTILE_SITE_KEY` | Secret | the real site key from step 3 |
+  | `CRON_SECRET` | Secret | 32 random letters and digits: `openssl rand -hex 16` |
 
-  **No service-role key and no JWT secret** (D22). **Leave `LITLENS_API_DOCS` unset**: the
-  API's `/api/docs`, `/api/redoc` and `/api/openapi.json` stay off unless it is exactly `1`. `NEXT_PUBLIC_` values are built into the
-  page, so after changing one, redeploy.
-- `NEXT_PUBLIC_` values are baked in at build time, so **set the variables, then redeploy**
-  (`vercel deploy --prod`, or push to `main`: this project deploys `main` to production
-  automatically). Check names with `vercel env ls` (it prints names only).
+  The types are intentional, so do not change them. `TURNSTILE_SITE_KEY` is Secret because Vercel
+  refused to save it as Config; a Secret is still readable by the build and at runtime, which is
+  all this app needs (the site key is public anyway once rendered into the sign-in page).
+  **No service-role key and no JWT secret** (D22). **Leave `LITLENS_API_DOCS` unset**: the API's
+  `/api/docs`, `/api/redoc` and `/api/openapi.json` stay off unless it is exactly `1`.
+- **The build checks the variables.** On a Vercel production build (`VERCEL_ENV=production`),
+  `apps/web/next.config.ts` calls `assertProductionEnv` (`apps/web/src/lib/required-env.ts`). If any
+  of the six names above is missing or empty the build fails, naming each one (never a value), and
+  the previous deployment stays live. Preview, local and CI builds skip it, because the variables
+  are Production only. Before this check, a missing variable shipped a site that returned 500 on
+  every page. `NEXT_PUBLIC_` values are baked in at build time, so **after changing one, redeploy**
+  (`vercel deploy --prod`, or push to `main`). Check names with `vercel env ls` (names only).
+  `NEXT_PUBLIC_SUPPORT_EMAIL` used to be optional; it is now required in production.
 - The first deploy gives you `<site>`. If it differs from what you used above, update
   `NEXT_PUBLIC_SITE_URL`, the Google origin, the Turnstile hostname and the Auth URLs, then
   redeploy.
