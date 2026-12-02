@@ -1,0 +1,74 @@
+-- Read-only structural checks for a HOSTED project: the same 14 assertions as
+-- supabase/tests/database/rls_structure.test.sql, written as one SELECT.
+--
+-- Why this exists: `supabase test db --remote` (CLI 3.2.0) fails against the hosted project in
+-- every file at `select plan(n)` ("function plan(integer) does not exist"), rolled back and
+-- harmless (slice 0.5b). This runs the same checks without pgTAP, and cannot change anything:
+--
+--   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql
+--
+-- Every row must have ok = true. It is not under supabase/tests on purpose (that folder is for
+-- files `supabase test db` runs, which must each be one rolled-back transaction).
+--
+-- Grants come from the catalog (pg_class.relacl), not information_schema.role_table_grants:
+-- that view only shows grants the CURRENT role may see, so as the read-only role it silently
+-- returns nothing and any "count = 0" check would pass vacuously.
+with api_grants as (
+  select n.nspname as schema, c.relname as rel, coalesce(r.rolname, 'PUBLIC') as grantee, a.privilege_type
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+   cross join lateral aclexplode(c.relacl) a
+    left join pg_roles r on r.oid = a.grantee
+   where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v', 'm', 'f')
+)
+select n, name, ok, actual from (values
+ (1, 'public has exactly the eleven LitLens tables',
+     (select count(*) from pg_tables where schemaname = 'public') = 11,
+     (select count(*)::text from pg_tables where schemaname = 'public')),
+ (2, 'every table in public has row level security enabled',
+     not exists (select 1 from pg_tables where schemaname = 'public' and not rowsecurity),
+     (select coalesce(string_agg(tablename, ','), 'none without RLS') from pg_tables where schemaname = 'public' and not rowsecurity)),
+ (3, 'papers has no policy yet (deny-all until written by hand)',
+     (select count(*) from pg_policies where schemaname = 'public' and tablename = 'papers') = 0,
+     (select count(*)::text from pg_policies where schemaname = 'public' and tablename = 'papers')),
+ (4, 'with no session, anon can only read eval_runs',
+     (select coalesce(array_agg(rel || ':' || privilege_type order by rel, privilege_type), '{}')
+        from api_grants where schema = 'public' and grantee = 'anon') = array['eval_runs:SELECT'],
+     (select coalesce(array_agg(rel || ':' || privilege_type order by rel, privilege_type), '{}')::text
+        from api_grants where schema = 'public' and grantee = 'anon')),
+ (5, 'no API role can TRUNCATE (TRUNCATE ignores RLS)',
+     (select count(*) from api_grants where schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type = 'TRUNCATE') = 0,
+     (select count(*)::text from api_grants where schema = 'public' and grantee in ('anon', 'authenticated') and privilege_type = 'TRUNCATE')),
+ (6, 'the papers bucket is private',
+     (select public from storage.buckets where id = 'papers') = false,
+     (select public::text from storage.buckets where id = 'papers')),
+ (7, 'exactly one demo collection exists',
+     (select count(*) from public.collections where is_demo) = 1,
+     (select count(*)::text from public.collections where is_demo)),
+ (8, 'the only SECURITY DEFINER functions in public are handle_new_user and record_usage (D22)',
+     (select array_agg(p.proname::text order by p.proname) from pg_proc p
+       where p.pronamespace = 'public'::regnamespace and p.prosecdef) = array['handle_new_user', 'record_usage'],
+     (select array_agg(p.proname::text order by p.proname)::text from pg_proc p
+       where p.pronamespace = 'public'::regnamespace and p.prosecdef)),
+ (9, 'record_usage runs with an empty search_path',
+     (select proconfig from pg_proc where oid = 'public.record_usage(text)'::regprocedure) = array['search_path=""'],
+     (select proconfig::text from pg_proc where oid = 'public.record_usage(text)'::regprocedure)),
+ (10, 'record_usage needs a session: authenticated may call it, anon may not',
+     not has_function_privilege('anon', 'public.record_usage(text)', 'execute')
+       and has_function_privilege('authenticated', 'public.record_usage(text)', 'execute'),
+     format('anon=%s authenticated=%s', has_function_privilege('anon', 'public.record_usage(text)', 'execute'),
+            has_function_privilege('authenticated', 'public.record_usage(text)', 'execute'))),
+ (11, 'API roles cannot call private.daily_allowance directly',
+     not has_function_privilege('authenticated', 'private.daily_allowance(text, boolean)', 'execute'),
+     has_function_privilege('authenticated', 'private.daily_allowance(text, boolean)', 'execute')::text),
+ (12, 'users cannot set profiles.last_active_at; only record_usage does (D9, D22)',
+     not has_column_privilege('authenticated', 'public.profiles', 'last_active_at', 'UPDATE'),
+     has_column_privilege('authenticated', 'public.profiles', 'last_active_at', 'UPDATE')::text),
+ (13, 'API roles have no privilege on any table in the private schema',
+     (select count(*) from api_grants where schema = 'private' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0,
+     (select count(*)::text from api_grants where schema = 'private' and grantee in ('anon', 'authenticated', 'PUBLIC'))),
+ (14, 'the global counter cannot exceed its ceiling, whatever code writes it',
+     exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling' and conrelid = 'private.usage_global'::regclass),
+     exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling')::text)
+) as t(n, name, ok, actual)
+order by n;

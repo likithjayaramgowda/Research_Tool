@@ -32,7 +32,23 @@ service-role key, and D2 forbids anything that could bill.
   Transformers or ONNX Runtime can be reached from `litlens-core` or `litlens-api`. Vercel's
   Python bundle limit is 500 MB.
 
-## Not yet confirmed (the first deploy must check)
+## Outcome of the first deploy (slice 0.5b, 2026-12-02)
+- **`packages/core` is found.** The Services build uses Python 3.12 (from `.python-version`) and
+  uv 0.13.5, "installing the dependencies of uv workspace member litlens-api only" from
+  `uv.lock`. A throwaway preview whose route imported `litlens_core` answered correctly from the
+  deployed function, so core is importable at runtime. Fallback (a) was not needed. The API
+  function is 6.68 MB. The project's Node setting is 26.x.
+- **The cron is registered** (`/api/v1/cron/keep-alive`, `0 6 * * *`). A manual `vercel crons
+  run` was triggered but its outcome could not be read (the CLI's log commands return nothing),
+  so the success path is **unverified**; it also cannot succeed until the project has its
+  Supabase variables.
+- **The web side returned 500 on every page** because the project had no environment variables:
+  the request proxy throws `NEXT_PUBLIC_SUPABASE_URL is not set` before any page renders. The
+  API (separate service, no such dependency) was healthy. Nothing in the web app degrades
+  gracefully when a variable is missing.
+- The Vercel project deploys `main` to production on every push (GitHub integration).
+
+## Not yet confirmed (as written before the first deploy)
 1. **`packages/core` sits outside the `api/` service root.** Vercel documents neither uv
    workspaces nor dependencies outside a service's root. If the build cannot find
    `litlens-core`, stop: the options (vendoring core into the API build, or one Python service

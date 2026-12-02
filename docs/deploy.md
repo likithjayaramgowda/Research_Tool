@@ -21,6 +21,10 @@ Then, from the repo root, link both to the **LitLens** project (not any other):
 supabase link --project-ref <ref>    # writes supabase/.temp/project-ref
 vercel link                          # writes .vercel/project.json; both folders are git-ignored
 ```
+**Supabase CLI 3.2.0 targets the LOCAL stack unless you pass `--remote`** (`db push`, `db query`,
+`test db`, `config diff` all do), and hosted changes need `--yes` because the CLI cannot prompt in
+agent mode. Always spell out `--remote`, and read the `Target:` line it prints first.
+(`vercel link` in CLI 68 writes `.vercel/repo.json`, not `project.json`.)
 Secret values are typed into the Vercel and Supabase dashboards, never into a terminal or a chat.
 `vercel env ls` lists variable names only, which is how to check them without exposing values.
 
@@ -32,8 +36,8 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    ```sh
    supabase login
    supabase link --project-ref <ref>
-   supabase db push --dry-run        # lists the 8 migrations, nothing else
-   supabase db push                  # NEVER add --include-seed: seed.sql has test users
+   supabase db push --remote --dry-run        # Target: Research_Tool; lists the 8 migrations
+   supabase db push --remote --yes            # NEVER add --include-seed: seed.sql has test users
    ```
 3. Check in the SQL editor that the seed did not run and the demo collection did:
    ```sql
@@ -41,12 +45,16 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    select daily_ceiling from private.quota_settings;           -- 100 (seed.sql sets 1000000)
    select count(*) from auth.users;                            -- 0
    ```
-4. Run the structural tests against the hosted project. Each file rolls back (CI checks this),
-   and the race test is not a `.sql` file, so it is not picked up:
+4. **`supabase test db --remote` does not work** (CLI 3.2.0, checked 2026-12-02): every file stops
+   at `select plan(n)` with "function plan(integer) does not exist" in the CLI's temporary login
+   session, although `create extension pgtap with schema extensions` works for the `postgres` role.
+   It is harmless (the files roll back, the guard test in CI proves that, and row counts were
+   identical before and after), but it proves nothing. Run the same 14 checks as read-only SQL:
    ```sh
-   supabase test db --remote
+   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 14 rows, all ok = true
    ```
-   Afterwards `select count(*) from auth.users;` must still be 0.
+   Adding `extensions` to the search_path did not fix the pgTAP run; the cause was not isolated.
+   Whatever you run, take a row-count snapshot first and compare afterwards.
 
 ## 2. Google Cloud: the OAuth client
 - OAuth consent screen: basic scopes only (`email`, `profile`, `openid`) (D6). Set the
@@ -58,7 +66,18 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
 ## 3. Cloudflare Turnstile: a real widget
 - Hostname: the domain of `<site>`. Keep the site key (public) and the secret.
 
-## 4. Supabase Auth settings (dashboard; `config.toml` only configures the local stack)
+## 4. Supabase Auth settings (`config.toml` only configures the local stack)
+**Never `supabase config push` the repo's `config.toml`**: it declares local test values
+(`site_url`, a placeholder Google client id) and would overwrite the real ones. `config push` only
+changes properties its file *declares*, so push a scratch config that declares just what you mean
+to change, preview it with `supabase config diff --remote --workdir <scratch>` first, and check
+afterwards that nothing else moved (done in slice 0.5b for the three non-secret settings below).
+The CAPTCHA cannot be switched on this way: the CLI requires the Turnstile secret
+(`auth.captcha.secret`) whenever it is enabled, so that one is a dashboard step.
+**Order matters: enable the CAPTCHA first, anonymous sign-ins second.** Anonymous sign-ins
+without Turnstile would leave the demo open to bot sign-ups (D8).
+State on 2026-12-02: site URL, the redirect list and manual linking were set from the CLI;
+CAPTCHA and anonymous sign-ins were still off.
 - URL configuration: Site URL `<site>`; one redirect URL, `<site>/auth/callback**` (the
   same pattern as local `config.toml`; `**` matches the `?next=` query).
 - Providers: Google on, with the client id and secret from step 2. Anonymous sign-ins on.
@@ -82,6 +101,9 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
   **No service-role key and no JWT secret** (D22). **Leave `LITLENS_API_DOCS` unset**: the
   API's `/api/docs`, `/api/redoc` and `/api/openapi.json` stay off unless it is exactly `1`. `NEXT_PUBLIC_` values are built into the
   page, so after changing one, redeploy.
+- `NEXT_PUBLIC_` values are baked in at build time, so **set the variables, then redeploy**
+  (`vercel deploy --prod`, or push to `main`: this project deploys `main` to production
+  automatically). Check names with `vercel env ls` (it prints names only).
 - The first deploy gives you `<site>`. If it differs from what you used above, update
   `NEXT_PUBLIC_SITE_URL`, the Google origin, the Turnstile hostname and the Auth URLs, then
   redeploy.
@@ -95,6 +117,8 @@ curl -s -o /dev/null -w "%{http_code}\n" <site>/api/v1/cron/keep-alive    # 401
 curl -s -H "Authorization: Bearer $CRON_SECRET" <site>/api/v1/cron/keep-alive  # {"status":"ok"}
 ```
 Then by hand:
+- [ ] The web pages load. **If every page returns 500, a `NEXT_PUBLIC_SUPABASE_*` variable is missing**
+      (the request proxy throws on every page); `vercel env ls` lists names only.
 - [ ] Google sign-in with a real account lands in the workspace.
 - [ ] "Try the demo" passes the real Turnstile and reaches the demo.
 - [ ] From a demo session, "Continue with Google" upgrades it (same user id; ADR 0012).
