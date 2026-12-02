@@ -74,7 +74,7 @@ Run from the repo root unless noted.
 | Database structure tests (pgTAP) | `supabase test db` |
 | Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
 | Lock check (workspace packages never from an index) | `uv run python scripts/check_lock_sources.py` |
-| The browser tests CI runs (auth, D27 loops, lens) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`) |
+| The browser tests CI runs (auth, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |
 | Deploy (owner's accounts) | see `docs/deploy.md`; never `supabase db push --include-seed` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 
