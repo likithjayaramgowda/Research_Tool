@@ -4,9 +4,6 @@
 -- These catch the thing they can't: a new table added later without RLS, or with the API roles'
 -- default privileges left wide open.
 begin;
--- Same search_path as the local postgres role, for this transaction only: a hosted session
--- lacks `extensions`, where pgTAP's plan() lives (found by the first --remote run, slice 0.5b).
-set local search_path = "$user", public, extensions;
 create extension if not exists pgtap with schema extensions;
 select plan(14);
 

@@ -139,25 +139,6 @@ def pgtap_remote_hazards(sql: str) -> list[str]:
     return problems
 
 
-_SEARCH_PATH_WITH_EXTENSIONS = re.compile(
-    r"^\s*set\s+local\s+search_path\s*=[^;]*\bextensions\b[^;]*;", re.IGNORECASE | re.MULTILINE
-)
-
-
-def pgtap_sets_extensions_path(sql: str) -> bool:
-    """True if the file puts `extensions` on the search_path before it first calls plan().
-
-    pgTAP's functions live in the `extensions` schema. The local `postgres` role has it on its
-    search_path, but a hosted session does not, so without this line `select plan(n)` fails
-    with "function plan(integer) does not exist" against the hosted project (slice 0.5b).
-    """
-    code = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
-    code = re.sub(r"--[^\n]*", "", code)
-    setting = _SEARCH_PATH_WITH_EXTENSIONS.search(code)
-    plan = re.search(r"\bplan\s*\(", code, re.IGNORECASE)
-    return bool(setting and plan and setting.start() < plan.start())
-
-
 def container_name(config_path: Path, service: str) -> str:
     """A local Supabase container's name, from project_id in supabase/config.toml.
 

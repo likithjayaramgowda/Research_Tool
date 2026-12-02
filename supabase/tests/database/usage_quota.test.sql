@@ -6,9 +6,6 @@
 -- claims that auth.uid() and auth.jwt() read. record_usage is SECURITY DEFINER, so it behaves the
 -- same whichever role calls it; who may call it is proven over HTTP in test_usage.py.
 begin;
--- Same search_path as the local postgres role, for this transaction only: a hosted session
--- lacks `extensions`, where pgTAP's plan() lives (found by the first --remote run, slice 0.5b).
-set local search_path = "$user", public, extensions;
 create extension if not exists pgtap with schema extensions;
 select plan(16);
 
