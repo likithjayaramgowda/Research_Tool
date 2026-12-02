@@ -10,6 +10,9 @@
 -- users), so the profile trigger must look for the name on the identity. These tests replay
 -- those exact statements; the real Google round trip cannot run in CI.
 begin;
+-- Same search_path as the local postgres role, for this transaction only: a hosted session
+-- lacks `extensions`, where pgTAP's plan() lives (found by the first --remote run, slice 0.5b).
+set local search_path = "$user", public, extensions;
 create extension if not exists pgtap with schema extensions;
 select plan(9);
 
