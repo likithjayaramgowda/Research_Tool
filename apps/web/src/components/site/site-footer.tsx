@@ -1,6 +1,10 @@
 import Link from "next/link";
 
-/** The footer: who built it, where the code is, and a way back to "How it works". */
+/**
+ * The footer: who built it, where the code is, a way back to "How it works", and the privacy
+ * policy (Google requires the home page to link it). Used by the marketing pages; the workspace
+ * shell has no footer.
+ */
 export function SiteFooter() {
   return (
     <footer className="border-rule mt-24 border-t">
@@ -14,6 +18,9 @@ export function SiteFooter() {
         </a>
         <Link href="/#how-it-works" className="rounded-md underline underline-offset-4">
           How it works
+        </Link>
+        <Link href="/privacy" className="rounded-md underline underline-offset-4">
+          Privacy policy
         </Link>
       </div>
     </footer>
