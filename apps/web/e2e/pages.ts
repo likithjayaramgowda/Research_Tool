@@ -24,6 +24,7 @@ export const PAGES: {
     ready: '[data-testid="demo-sign-in"]:enabled',
   },
   { name: "design", path: "/design", state: NO_SESSION },
+  { name: "privacy", path: "/privacy", state: NO_SESSION },
 ];
 
 export const THEMES = ["light", "dark"] as const;

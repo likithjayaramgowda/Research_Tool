@@ -77,6 +77,7 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
   | `NEXT_PUBLIC_SITE_URL` | `<site>` (no trailing slash) |
   | `TURNSTILE_SITE_KEY` | the real site key from step 3 |
   | `CRON_SECRET` | 32 random letters and digits: `openssl rand -hex 16` |
+  | `NEXT_PUBLIC_SUPPORT_EMAIL` | the contact email printed on `/privacy` (optional, but set it before the first build; without it the page offers only the GitHub issues link) |
 
   **No service-role key and no JWT secret** (D22). **Leave `LITLENS_API_DOCS` unset**: the
   API's `/api/docs`, `/api/redoc` and `/api/openapi.json` stay off unless it is exactly `1`. `NEXT_PUBLIC_` values are built into the
@@ -100,4 +101,6 @@ Then by hand:
 - [ ] Vercel → Settings → Cron Jobs → Run on the keep-alive: the log shows 200. A Next.js 404
       means the cron did not go through the rewrite (ADR 0013, point 2).
 - [ ] Next day: the scheduled run shows 200 too.
+- [ ] `<site>/privacy` loads and the home page footer links to it (Google requires the home page to
+      link the privacy policy).
 - [ ] Mobile Lighthouse on `<site>/` and `<site>/sign-in`.
