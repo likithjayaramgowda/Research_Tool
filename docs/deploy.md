@@ -84,7 +84,10 @@ The CAPTCHA cannot be switched on this way: the CLI requires the Turnstile secre
 **Order matters: enable the CAPTCHA first, anonymous sign-ins second.** Anonymous sign-ins
 without Turnstile would leave the demo open to bot sign-ups (D8).
 State on 2026-12-02: site URL, the redirect list and manual linking were set from the CLI; Likith
-then enabled the CAPTCHA (Turnstile, real secret) and, after it, anonymous sign-ins in the dashboard.
+enabled the CAPTCHA (Turnstile, real secret) in the dashboard. **Read back on 2026-12-02 (slice 0.5d):
+anonymous sign-ins were still OFF on the hosted project** (`enable_anonymous_sign_ins` false in
+`supabase config diff --remote`, `external.anonymous_users: false` in `/auth/v1/settings`), so the
+demo cannot start until Likith switches them on (Authentication → Sign In / Providers → Anonymous).
 - URL configuration: Site URL `<site>`; one redirect URL, `<site>/auth/callback**` (the
   same pattern as local `config.toml`; `**` matches the `?next=` query).
 - Providers: Google on, with the client id and secret from step 2. Anonymous sign-ins on.
