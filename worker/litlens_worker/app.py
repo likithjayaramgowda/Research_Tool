@@ -67,6 +67,8 @@ parse_image = _with_source(
         extra_index_url=TORCH_INDEX,
         extra_options="--index-strategy unsafe-best-match",
     )
+    # Hugging Face's Xet transfer stalled on these files (2026-12-04); plain HTTPS does not.
+    .env({"HF_HUB_DISABLE_XET": "1"})
     .run_commands(f"docling-tools models download layout tableformer -o {MODELS_PATH}")
     .env({"HF_HUB_OFFLINE": "1"})
 )
