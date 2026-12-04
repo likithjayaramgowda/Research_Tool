@@ -20,6 +20,7 @@ ErrorCode = (
         "anonymous_not_allowed",
         "paper_not_found",
         "file_missing",
+        "file_larger_than_declared",
         "supabase_unavailable",
         "not_configured",
     ]
@@ -36,6 +37,10 @@ ERRORS: dict[str, tuple[int, str]] = {
     "storage_limit_reached": (409, "This file would take your library over 50 MB."),
     "paper_not_found": (404, "There is no such paper in your library."),
     "file_missing": (409, "The file has not arrived in storage."),
+    "file_larger_than_declared": (
+        413,
+        "The stored file is larger than the upload said it would be, so it was removed.",
+    ),
     "supabase_unavailable": (502, "The library could not be reached. Try again."),
     "not_configured": (503, "Uploads are not configured."),
 }

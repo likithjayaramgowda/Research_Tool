@@ -72,16 +72,21 @@ Rejected: file first. A failure would leave a paper on screen whose file is gone
 - **Limits checked only in the API:** raceable, and skippable through PostgREST.
 
 ## Consequences and known gaps
-- **The declared size is the browser's word.** The 50 MiB total is counted from it, so a
-  deliberate user can store up to 30 files of 20 MiB. The worker (1.2) must compare it with the
-  stored object (decisions open item 13).
+- **The declared size is the browser's word.** The 50 MiB total is counted from it. *Narrowed in
+  slice 1.2 (open item 13):* the complete step compares it with the stored object and removes an
+  oversized file, the status trigger refuses the step for anyone who skips the API, and the worker
+  checks the downloaded bytes again. What remains: a user who skips the API can park an oversized
+  file in a paper left "uploading" until their next library load sweeps it, and one who never
+  returns leaves it there, up to 30 files of 20 MiB.
 - **A signed URL outlives its row.** Storage checks the policy when the URL is issued, not when it
   is used, so for two hours a URL for a deleted paper still accepts a file. It becomes a stray and
   is removed on the user's next visit. A user who never returns leaves it; the worker should sweep.
 - **A queued job may point at a deleted paper.** The worker must read the row and not trust the
   message.
-- **Abandoned `uploading` rows count against the limits** until the user deletes them (the browser
-  removes the row itself when a transfer fails). Clean-up of old ones belongs to slice 2.7.
+- **Abandoned `uploading` rows count against the limits** until removed (the browser removes the
+  row itself when a transfer fails). *Since slice 1.2 (open item 14)* the sweep removes the user's
+  rows still `uploading` 2 h 10 min after they were created, with any file, and the database dates
+  a user's new row itself so the sweep cannot be dodged.
 - **The screen states the 30-day deletion (D9)** although that clean-up is not built until 2.7.
 - Two simultaneous first-ever uploads can create two collections. The limits are counted per
   student, so this changes nothing a user can see.

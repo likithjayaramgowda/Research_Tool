@@ -5,7 +5,7 @@
 -- default privileges left wide open.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(20);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
@@ -157,6 +157,16 @@ select is(
      from pg_class c where c.oid = 'pgmq.q_parse_jobs'::regclass),
   'rls=t anon=f delete=f read=f',
   'the parse queue: row security on, nothing for anon, users cannot read, change or delete jobs'
+);
+
+-- Slice 1.2: the declared size is checked against the stored one, and a new paper's date is the
+-- database's (so the sweep of unfinished uploads cannot be dodged).
+select ok(
+  (select prosrc like '%file_larger_than_declared%' from pg_proc
+    where oid = 'private.guard_paper_status()'::regprocedure)
+  and exists (select 1 from pg_trigger where tgrelid = 'public.papers'::regclass
+               and tgname = 'papers_stamp_new' and tgenabled = 'O'),
+  'the status guard compares sizes, and new papers are dated by the database'
 );
 
 select * from finish();

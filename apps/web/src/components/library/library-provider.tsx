@@ -76,8 +76,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, [read]);
 
   useEffect(() => {
-    // Remove anything an interrupted delete left in Storage. Nothing depends on it succeeding.
-    void api.cleanup().catch(() => {});
+    // Remove what an interrupted delete or an abandoned upload left behind. Nothing depends on
+    // it succeeding; if it removed a paper, read the library again so the row goes too.
+    void api
+      .cleanup()
+      .then((removed) => (removed ? read() : null))
+      .catch(() => {});
     void Promise.resolve().then(read);
   }, [api, read]);
 

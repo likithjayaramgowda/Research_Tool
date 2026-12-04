@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from supa import Session, Settings, local_db_container
 
 from app.main import app
+from app.supabase import Connection, UserSupabase
 from litlens_core.limits import MAX_FILE_BYTES, MAX_PAPERS
 
 SUPABASE_DIR = Path(__file__).resolve().parents[2]
@@ -269,7 +270,7 @@ def test_cleanup_finds_a_file_left_without_a_paper(
     assert user.download(BUCKET, gone_path)[0] == 200
 
     response = api.post("/api/v1/uploads/cleanup", headers=auth(user))
-    assert response.json() == {"removed": 1}
+    assert response.json() == {"removed": 1, "expired": 0}
     assert user.download(BUCKET, gone_path)[0] != 200
     assert user.download(BUCKET, keep_path)[0] == 200
     assert len(user.select("papers", {"id": keep}).rows) == 1
@@ -279,3 +280,123 @@ def test_nobody_deletes_a_demo_paper_through_the_api(api: TestClient, user_a: Se
     response = api.delete(f"/api/v1/papers/{ids.DEMO.paper}", headers=auth(user_a))
     assert response.status_code == 404
     assert len(user_a.select("papers", {"id": ids.DEMO.paper}).rows) == 1
+
+
+# ── the declared size can lie (open item 13) ────────────────────────────────────────────────
+BIGGER = PDF + b" and more than was declared"
+
+
+def lying_upload(api: TestClient, session: Session) -> tuple[str, str]:
+    """Declare the small file's size, then send a bigger one. Returns paper id and path."""
+    body = intent(api, session, size=len(PDF))[1]
+    assert session.put_signed(body["upload_url"], BIGGER) == 200  # Storage cannot know
+    return body["paper_id"], f"{session.user_id}/{body['paper_id']}.pdf"
+
+
+def test_completing_a_lying_upload_is_refused_and_removes_it(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    user = make_user()
+    paper, path = lying_upload(api, user)
+    status, answer = finish(api, user, paper)
+    assert (status, answer["detail"]["code"]) == (413, "file_larger_than_declared")
+    assert user.select("papers", {"id": paper}).rows == []
+    assert user.download(BUCKET, path)[0] != 200
+    assert queued_jobs(paper) == 0
+
+
+def test_skipping_the_api_does_not_get_a_lying_upload_queued(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    """The direct REST call with the user's own token: the database itself refuses the step."""
+    user = make_user()
+    paper, path = lying_upload(api, user)
+    result = user.update("papers", {"id": paper}, {"status": "uploaded"})
+    assert (result.status, result.code) == (403, "42501")
+    assert user.select("papers", {"id": paper}).rows[0]["status"] == "uploading"
+    assert queued_jobs(paper) == 0
+    assert user.download(BUCKET, path) == (200, BIGGER)  # left for the sweep
+
+
+def test_an_honest_direct_step_still_works(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    """So the refusal above is the size, not the route."""
+    user = make_user()
+    body = intent(api, user, size=len(PDF))[1]
+    assert user.put_signed(body["upload_url"], PDF) == 200
+    assert user.update("papers", {"id": body["paper_id"]}, {"status": "uploaded"}).affected == 1
+    assert queued_jobs(body["paper_id"]) == 1
+
+
+# ── unfinished uploads (open item 14) ───────────────────────────────────────────────────────
+def age(paper: str, interval: str) -> None:
+    """Make a paper look this old. Only the database's owner can: see the next test."""
+    wanted = uuid.UUID(paper)
+    assert interval.replace(" ", "").isalnum()
+    query = (
+        f"update public.papers set created_at = now() - interval '{interval}' where id = '{wanted}'"
+    )
+    container = local_db_container(SUPABASE_DIR / "config.toml")
+    subprocess.run(
+        ["docker", "exec", container, "psql", "-U", "postgres", "-X", "-q", "-c", query],
+        capture_output=True,
+        check=True,
+    )
+
+
+def test_a_user_cannot_date_a_paper_to_dodge_the_sweep(make_user: Callable[[], Session]) -> None:
+    user = make_user()
+    collection = str(uuid.uuid4())
+    user.insert("collections", {"id": collection, "owner_id": user.user_id, "name": "one"})
+    paper = str(uuid.uuid4())
+    row = {
+        "id": paper,
+        "collection_id": collection,
+        "storage_path": f"{user.user_id}/{paper}.pdf",
+        "original_filename": "x.pdf",
+        "file_size_bytes": 1,
+        "created_at": "2099-01-01T00:00:00Z",
+    }
+    assert user.insert("papers", row).status == 201
+    assert not user.select("papers", {"id": paper}).rows[0]["created_at"].startswith("2099")
+
+
+def test_the_sweep_removes_only_uploads_that_can_no_longer_finish(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    user = make_user()
+    abandoned, abandoned_path = lying_upload(api, user)  # a file arrived, never completed
+    empty = intent(api, user)[1]["paper_id"]  # no file ever arrived
+    recent = intent(api, user)[1]["paper_id"]
+    done, done_path = uploaded(api, user)
+    for paper, interval in [
+        (abandoned, "3 hours"),
+        (empty, "3 hours"),
+        (recent, "1 hour"),
+        (done, "3 days"),
+    ]:
+        age(paper, interval)
+
+    response = api.post("/api/v1/uploads/cleanup", headers=auth(user))
+    assert response.json() == {"removed": 1, "expired": 2}
+    assert {r["id"] for r in own_papers(user)} == {recent, done}
+    assert user.download(BUCKET, abandoned_path)[0] != 200
+    assert user.download(BUCKET, done_path) == (200, PDF)
+
+
+def test_the_expiry_delete_leaves_a_completed_paper_alone(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    """As when a paper is completed between the sweep reading it and deleting it."""
+    user = make_user()
+    done, _ = uploaded(api, user)
+    waiting = intent(api, user)[1]["paper_id"]
+    assert user.access_token is not None
+    connection = Connection(user.base_url)
+    try:
+        db = UserSupabase(user.base_url, user.anon_key, user.access_token, connection.send)
+        assert db.delete_unfinished([done, waiting]) == 1
+    finally:
+        connection.close()
+    assert {r["id"] for r in own_papers(user)} == {done}
