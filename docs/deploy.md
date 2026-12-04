@@ -64,6 +64,8 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
 - OAuth consent screen: basic scopes only (`email`, `profile`, `openid`) (D6). Set the
   publishing status to **In production**; in "Testing", only listed test users can sign in,
   and D1 says any Google account can.
+  The app was published on 2026-12-04 ("In production"). **Brand verification is not done:**
+  Google says the home page domain isn't verified to the owner.
 - Web client. Authorised JavaScript origin: `<site>`. Authorised redirect URI:
   `https://<ref>.supabase.co/auth/v1/callback`.
 
@@ -144,12 +146,26 @@ Then by hand:
 - [ ] Google sign-in with a real account lands in the workspace.
 - [ ] "Try the demo" passes the real Turnstile and reaches the demo.
 - [ ] From a demo session, "Continue with Google" upgrades it (same user id; ADR 0012).
-- [ ] Vercel → Settings → Cron Jobs → Run on the keep-alive: the log shows 200. A Next.js 404
-      means the cron did not go through the rewrite (ADR 0013, point 2).
-- [ ] Next day: the scheduled run shows 200 too.
+- [ ] The cron is registered: `vercel crons ls` lists `/api/v1/cron/keep-alive`, `0 6 * * *`.
+      (The owner's dashboard has no Cron Jobs page for this project.)
+- [ ] Trigger it once: `vercel crons run /api/v1/cron/keep-alive`, then check the run (see "Check a
+      cron run" below).
+- [ ] Next day: check the scheduled run the same way.
 - [ ] `<site>/privacy` loads and the home page footer links to it (Google requires the home page to
       link the privacy policy).
 - [ ] Mobile Lighthouse on `<site>/` and `<site>/sign-in`.
+
+## Check a cron run
+- **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means
+  the run went through the rewrite, passed the secret check and reached the database.
+- **Vercel → the project → Logs**, once the keep-alive's logging (added 2026-12-04) is live: an INFO
+  line `keep-alive ok: eval_runs read took <n> ms`, or a WARNING `keep-alive refused: secret check
+  failed`. Neither line contains the secret or the header. A 503 or 502 writes neither line.
+- **Logs are kept only briefly:** about 1 hour on Vercel Hobby and about 1 day on Supabase Free.
+  Check soon after the run (06:00 UTC, ±59 minutes).
+- **Confirmed working:** the scheduled run on 2026-12-04 at 06:55:56 UTC reached Supabase with
+  status 200 (from AWS Dublin, publishable key). Registration was confirmed by `vercel crons ls`
+  and the Vercel API.
 
 ## Troubleshooting
 Problems met during the first deploy (2026-12-02), and what fixed them.
