@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { draft } from "@/lib/copy";
 
 interface UploadDropzoneProps {
-  /** Called with the chosen PDFs. This slice is UI only, so the default does nothing. */
+  /** Called with whatever was chosen or dropped, so a file that is refused can say why. */
   onFiles?: (files: File[]) => void;
   /** Shows an error message in the alert colour. */
   error?: string;
@@ -17,7 +17,7 @@ interface UploadDropzoneProps {
   className?: string;
 }
 
-/** Drag PDFs onto it, or press the button. UI only: nothing is uploaded yet. */
+/** Drag PDFs onto it, or press the button. Without `onFiles` it is only a picture of one. */
 export function UploadDropzone({
   onFiles,
   error,
@@ -31,7 +31,7 @@ export function UploadDropzone({
 
   const handle = (list: FileList | null) => {
     if (!list || disabled) return;
-    onFiles?.(Array.from(list).filter((f) => f.type === "application/pdf"));
+    onFiles?.(Array.from(list));
   };
 
   return (
@@ -55,10 +55,11 @@ export function UploadDropzone({
       )}
     >
       <p className="font-heading text-base font-semibold">Drop PDF files here</p>
-      {/* The numbers are R4 and must stay right: 30 papers and 50 MB in all, 20 MB per file. */}
-      <p id={hintId} className="text-graphite text-sm">
-        {draft("Up to 30 papers and 50 MB in all, 20 MB per file.")}
-      </p>
+      {/* The numbers are R4 and D9 and must stay right. */}
+      <div id={hintId} className="text-graphite flex flex-col gap-1 text-sm">
+        <p>{draft("PDFs only. Up to 30 papers and 50 MB in all, 20 MB per file.")}</p>
+        <p>{draft("Uploads from accounts inactive for 30 days are deleted.")}</p>
+      </div>
       <input
         ref={input}
         type="file"

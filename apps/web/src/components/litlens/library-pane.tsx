@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useId } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { useLibrary } from "@/components/library/library-provider";
+import { OwnLibrary } from "@/components/library/own-library";
 import { buttonVariants } from "@/components/ui/button";
 import { LIBRARY_PATH, signInPathFor } from "@/lib/auth/paths";
 import { papers as samplePapers } from "@/lib/fixtures";
@@ -15,7 +17,7 @@ import { UploadDropzone } from "./upload-dropzone";
 import { draft } from "@/lib/copy";
 
 interface LibraryPaneProps {
-  /** The papers in the workspace. Defaults to the sample data; empty shows the empty state. */
+  /** Sample papers to show where there is no real library (the demo and /design). */
   papers?: Paper[];
   selectedId: string | null;
   onSelect: (paperId: string) => void;
@@ -26,7 +28,13 @@ interface LibraryPaneProps {
   renderHeading?: (id: string) => React.ReactNode;
 }
 
-/** The left pane: the papers in the workspace, and a place to add more. */
+/**
+ * The left pane: the papers in the workspace, and a place to add more.
+ *
+ * In a signed-in user's workspace (inside a LibraryProvider) these are their own papers and
+ * uploads work. Everywhere else it shows sample data, and uploading is switched off: the demo is
+ * shared by everyone, so it is never somewhere to upload to (D31).
+ */
 export function LibraryPane({
   papers = samplePapers,
   selectedId,
@@ -34,7 +42,11 @@ export function LibraryPane({
   renderHeading,
 }: LibraryPaneProps) {
   const headingId = useId();
-  const demoSession = useSession()?.viewer.isAnonymous ?? false;
+  const session = useSession();
+  const library = useLibrary();
+  const demoSession = session?.viewer.isAnonymous ?? false;
+  // A signed-in user looking at the demo: uploads belong in their own library.
+  const signedInElsewhere = !library && session !== null && !demoSession;
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -45,7 +57,9 @@ export function LibraryPane({
             Library
           </h2>
         )}
-        {papers.length === 0 ? (
+        {library ? (
+          <OwnLibrary library={library} selectedId={selectedId} onSelect={onSelect} />
+        ) : papers.length === 0 ? (
           <div className="sheet flex flex-col gap-4 p-4">
             <DemoLoop variant="compact" />
             <EmptyState
@@ -69,8 +83,9 @@ export function LibraryPane({
       <UploadDropzone
         // D8: uploading needs a Google account. A demo session sees the upload area, so it is
         // clear the feature exists, but it is switched off with the reason and the way in.
-        disabled={demoSession}
-        gate={demoSession ? <UploadGate /> : undefined}
+        onFiles={library?.add}
+        disabled={demoSession || signedInElsewhere}
+        gate={demoSession ? <UploadGate /> : signedInElsewhere ? <LibraryLink /> : undefined}
       />
     </div>
   );
@@ -87,6 +102,20 @@ function UploadGate() {
       </p>
       <Link href={signInPathFor(LIBRARY_PATH)} className={buttonVariants({ variant: "outline" })}>
         Sign in with Google
+      </Link>
+    </div>
+  );
+}
+
+/** In place of "Choose files" on the demo for a signed-in user. */
+function LibraryLink() {
+  return (
+    <div className="flex flex-col items-start gap-3" data-testid="upload-elsewhere">
+      <p className="text-sm">
+        {draft("The demo library is shared by everyone, so nothing is uploaded here.")}
+      </p>
+      <Link href={LIBRARY_PATH} className={buttonVariants({ variant: "outline" })}>
+        {draft("Go to your library")}
       </Link>
     </div>
   );

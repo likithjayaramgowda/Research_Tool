@@ -1,0 +1,170 @@
+"use client";
+
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { useSession } from "@/components/auth/session-provider";
+import { browserClient } from "@/lib/supabase/client";
+import { supabaseAnonKey } from "@/lib/supabase/env";
+import { putFile, toUploadError, uploadApi } from "@/lib/uploads/api";
+import type { UploadErrorCode } from "@/lib/uploads/messages";
+import { type LibraryPaper, listOwnPapers } from "@/lib/uploads/papers";
+import { checkUpload, declaredType } from "@/lib/uploads/validate";
+
+/** A file this tab is sending, or failed to send. Finished ones leave the list. */
+export interface Upload {
+  key: string;
+  name: string;
+  paperId: string | null;
+  /** Bytes sent, 0 to 100. */
+  percent: number;
+  state: "waiting" | "sending" | "failed";
+  error?: UploadErrorCode;
+}
+
+interface Library {
+  /** Null until the first read has answered. */
+  papers: LibraryPaper[] | null;
+  loadFailed: boolean;
+  uploads: Upload[];
+  reload: () => Promise<void>;
+  add: (files: File[]) => void;
+  dismiss: (key: string) => void;
+  /** Throws an UploadError if the paper could not be deleted. */
+  remove: (paperId: string) => Promise<void>;
+}
+
+const LibraryContext = createContext<Library | null>(null);
+
+/** The signed-in visitor's real library, or null where the page shows sample data. */
+export function useLibrary(): Library | null {
+  return use(LibraryContext);
+}
+
+async function accessToken(): Promise<string | null> {
+  const { data } = await browserClient().auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+/**
+ * Holds the library above both places that show it (the side pane and the phone drawer), so
+ * closing the drawer does not lose an upload in progress.
+ */
+export function LibraryProvider({ children }: { children: React.ReactNode }) {
+  const userId = useSession()?.viewer.userId;
+  const [papers, setPapers] = useState<LibraryPaper[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const api = useMemo(() => uploadApi(accessToken), []);
+  // Files go one at a time, so each is checked against a library that includes the one before.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const read = useCallback(async () => {
+    if (!userId) return null;
+    try {
+      const found = await listOwnPapers(browserClient(), userId);
+      setPapers(found);
+      setLoadFailed(false);
+      return found;
+    } catch {
+      setLoadFailed(true);
+      return null;
+    }
+  }, [userId]);
+
+  const reload = useCallback(async () => {
+    await read();
+  }, [read]);
+
+  useEffect(() => {
+    // Remove anything an interrupted delete left in Storage. Nothing depends on it succeeding.
+    void api.cleanup().catch(() => {});
+    void Promise.resolve().then(read);
+  }, [api, read]);
+
+  const change = useCallback((key: string, values: Partial<Upload>) => {
+    setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...values } : u)));
+  }, []);
+
+  const send = useCallback(
+    async (key: string, file: File) => {
+      let paperId: string | null = null;
+      let stored = false;
+      try {
+        const held = (await read()) ?? [];
+        const problem = checkUpload(
+          file,
+          held.map((paper) => paper.size),
+        );
+        if (problem) return change(key, { state: "failed", error: problem });
+        const intent = await api.intent({
+          name: file.name,
+          size: file.size,
+          type: declaredType(file),
+        });
+        paperId = intent.paperId;
+        change(key, { state: "sending", paperId });
+        await putFile(intent.uploadUrl, file, supabaseAnonKey(), (percent) =>
+          change(key, { percent }),
+        );
+        stored = true;
+        await api.complete(paperId);
+        await read();
+        setUploads((list) => list.filter((u) => u.key !== key));
+      } catch (error) {
+        // A paper whose file never arrived would only take up room: remove it.
+        if (paperId && !stored) await api.remove(paperId).catch(() => {});
+        change(key, { state: "failed", error: toUploadError(error).code, paperId: null });
+        await read();
+      }
+    },
+    [api, change, read],
+  );
+
+  const add = useCallback(
+    (files: File[]) => {
+      for (const file of files) {
+        const key = crypto.randomUUID();
+        setUploads((list) => [
+          ...list,
+          { key, name: file.name, paperId: null, percent: 0, state: "waiting" },
+        ]);
+        queue.current = queue.current.then(() => send(key, file));
+      }
+    },
+    [send],
+  );
+
+  const dismiss = useCallback((key: string) => {
+    setUploads((list) => list.filter((u) => u.key !== key));
+  }, []);
+
+  const remove = useCallback(
+    async (paperId: string) => {
+      try {
+        await api.remove(paperId);
+      } catch (error) {
+        const failure = toUploadError(error);
+        // Already gone (another tab, say) is what was asked for.
+        if (failure.code !== "paper_not_found") throw failure;
+      } finally {
+        await read();
+      }
+    },
+    [api, read],
+  );
+
+  // Leaving the page would stop a transfer part-way: ask first.
+  const busy = uploads.some((u) => u.state !== "failed");
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+
+  return (
+    <LibraryContext value={{ papers, loadFailed, uploads, reload, add, dismiss, remove }}>
+      {children}
+    </LibraryContext>
+  );
+}

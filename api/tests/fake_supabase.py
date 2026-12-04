@@ -38,6 +38,11 @@ class FakeSupabase:
     sign: Reply = field(
         default_factory=lambda: Reply(200, {"url": "/object/upload/sign/papers/x?token=t"})
     )
+    #: Names in the user's Storage folder, and what a removal reports (None: all asked for).
+    files: list[str] = field(default_factory=list[str])
+    removal: Reply | None = None
+    #: What a row delete returns: the deleted rows.
+    deleted: Reply = field(default_factory=lambda: Reply(200, [{"id": "deleted"}]))
     #: Storage's answer about whether a file exists.
     info: Reply = field(default_factory=lambda: Reply(200, {"size": 1}))
     #: What the status step returns: the changed rows.
@@ -75,7 +80,11 @@ class FakeSupabase:
             case ("POST", "/rest/v1/papers"):
                 return self.insert
             case ("DELETE", "/rest/v1/papers"):
-                return Reply(200, [{"id": "deleted"}])
+                return self.deleted
+            case ("POST", "/storage/v1/object/list/papers"):
+                return Reply(200, [{"name": name, "id": "i"} for name in self.files])
+            case ("DELETE", "/storage/v1/object/papers"):
+                return self.removal or Reply(200, [{"name": p} for p in call.body["prefixes"]])
             case ("POST", path) if path.startswith("/storage/v1/object/upload/sign/"):
                 return self.sign
             case _:

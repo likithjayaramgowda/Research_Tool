@@ -1,0 +1,36 @@
+import { draft } from "@/lib/copy";
+
+/**
+ * The sentence shown for each refusal. The codes come from the API (api/app/errors.py); the last
+ * two are the browser's own, for steps that never reach it.
+ */
+const MESSAGES = {
+  invalid_file_name: draft("The file name is empty or too long."),
+  not_a_pdf: draft("Only PDF files can be uploaded."),
+  file_empty: draft("This file is empty."),
+  file_too_large: draft("This file is larger than 20 MB."),
+  paper_limit_reached: draft(
+    "Your library already holds 30 papers. Delete one to make room for another.",
+  ),
+  storage_limit_reached: draft(
+    "This file would take your library over 50 MB. Delete a paper to make room.",
+  ),
+  not_signed_in: draft("Your session has ended. Sign in again."),
+  anonymous_not_allowed: draft("Uploading needs a Google account."),
+  paper_not_found: draft("This paper is no longer in your library."),
+  file_missing: draft("The file did not arrive. Try uploading it again."),
+  supabase_unavailable: draft("The library could not be reached. Try again."),
+  not_configured: draft("Uploads are not set up on this site."),
+  upload_failed: draft("The file could not be sent to storage. Try again."),
+  network: draft("The server could not be reached. Check your connection and try again."),
+} as const;
+
+export type UploadErrorCode = keyof typeof MESSAGES;
+
+export function isUploadErrorCode(code: unknown): code is UploadErrorCode {
+  return typeof code === "string" && Object.hasOwn(MESSAGES, code);
+}
+
+export function uploadMessage(code: UploadErrorCode): string {
+  return MESSAGES[code];
+}

@@ -13,7 +13,7 @@ export default function Page() {
   return (
     <Suspense fallback={<WorkspaceLoading />}>
       <WorkspaceGate access="session" path="/demo">
-        <AppShell />
+        <AppShell workspace="demo" />
       </WorkspaceGate>
     </Suspense>
   );

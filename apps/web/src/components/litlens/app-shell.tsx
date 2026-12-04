@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { AccountMenu } from "@/components/auth/account-menu";
 import { CitationStyleSelect } from "@/components/citation/citation-style-select";
+import { LibraryProvider } from "@/components/library/library-provider";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,19 +15,26 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { draft } from "@/lib/copy";
 import { papers, passages } from "@/lib/fixtures";
 import { ConversationPane } from "./conversation-pane";
 import { LensProvider } from "./lens";
 import { LibraryPane } from "./library-pane";
 import { SourceSheet } from "./source-sheet";
 
+interface AppShellProps {
+  /** "library": the signed-in user's own papers. "demo": sample data throughout. */
+  workspace: "library" | "demo";
+}
+
 /**
  * The reading desk: Library on the left, Conversation in the middle, Source sheet on the right.
  * Below 1024px the library becomes a drawer and the source becomes a bottom sheet, which opens
  * by itself when a citation is chosen.
  */
-export function AppShell() {
-  const [selectedPaper, setSelectedPaper] = useState<string | null>("p1");
+export function AppShell({ workspace }: AppShellProps) {
+  const own = workspace === "library";
+  const [selectedPaper, setSelectedPaper] = useState<string | null>(own ? null : "p1");
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
 
@@ -37,7 +45,7 @@ export function AppShell() {
     if (!window.matchMedia("(min-width: 1024px)").matches) setSourceOpen(true);
   };
 
-  return (
+  const desk = (
     <LensProvider>
       <div className="flex h-dvh flex-col">
         <header className="border-rule flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
@@ -45,7 +53,9 @@ export function AppShell() {
             <Link href="/" className="font-heading rounded-md text-lg font-semibold">
               LitLens
             </Link>
-            <span className="text-graphite text-xs">Sample data</span>
+            <span className="text-graphite text-xs">
+              {own ? draft("Answers are sample data") : "Sample data"}
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -126,4 +136,5 @@ export function AppShell() {
       </Sheet>
     </LensProvider>
   );
+  return own ? <LibraryProvider>{desk}</LibraryProvider> : desk;
 }

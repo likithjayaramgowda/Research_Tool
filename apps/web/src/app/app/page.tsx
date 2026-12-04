@@ -3,17 +3,18 @@ import { Suspense } from "react";
 
 import { WorkspaceGate, WorkspaceLoading } from "@/components/auth/workspace-gate";
 import { AppShell } from "@/components/litlens/app-shell";
+import { draft } from "@/lib/copy";
 
 export const metadata: Metadata = {
   title: "Your workspace, LitLens",
-  description: "A reading desk for your papers, shown here with sample data.",
+  description: draft("Your papers on a reading desk. Answers are still sample data."),
 };
 
 export default function Page() {
   return (
     <Suspense fallback={<WorkspaceLoading />}>
       <WorkspaceGate access="user" path="/app">
-        <AppShell />
+        <AppShell workspace="library" />
       </WorkspaceGate>
     </Suspense>
   );
