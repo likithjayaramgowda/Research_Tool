@@ -66,15 +66,15 @@ Run from the repo root unless noted.
 | Web format | `pnpm --dir apps/web format` |
 | Everything (hooks) | `uv run pre-commit run --all-files` |
 | Run API (port 8000) | `uv run uvicorn app.main:app --app-dir api --reload` |
-| Run web (port 3000) | `pnpm --dir apps/web dev` |
-| Web unit tests (citation formats) | `pnpm --dir apps/web test:unit` |
-| Web e2e: lens, theme, axe, screenshots, sign-in | `pnpm --dir apps/web test:e2e` (needs `supabase start`; builds first; screenshots go to `docs/screenshots/`) |
+| Run web (port 3000) | `pnpm --dir apps/web dev` (it sends `/api` to port 8000; uploads need the API running with the two `NEXT_PUBLIC_SUPABASE_*` values: `set -a; . apps/web/.env.local; set +a` first) |
+| Web unit tests (citation formats, upload checks) | `pnpm --dir apps/web test:unit` |
+| Web e2e: lens, theme, axe, screenshots, sign-in, uploads | `pnpm --dir apps/web test:e2e` (needs `supabase start` and `uv`; builds first and starts the API; screenshots go to `docs/screenshots/`) |
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
 | Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
 | Lock check (workspace packages never from an index) | `uv run python scripts/check_lock_sources.py` |
-| The browser tests CI runs (auth, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |
+| The browser tests CI runs (auth, uploads, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |
 | Deploy (owner's accounts) | see `docs/deploy.md`; never `supabase db push --include-seed` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 
