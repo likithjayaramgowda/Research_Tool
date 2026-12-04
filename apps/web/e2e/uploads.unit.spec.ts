@@ -29,8 +29,8 @@ test("the browser's limits equal the server's", () => {
 
 test("every refusal code the API can send has a sentence", () => {
   const source = read("api/app/errors.py");
-  const codes = [...source.matchAll(/^ {4}"([a-z_]+)": \(\d{3},/gm)].map((m) => m[1]);
-  expect(codes.length).toBeGreaterThanOrEqual(12);
+  const codes = [...source.matchAll(/^ {4}"([a-z_]+)": \(\s*\d{3},/gm)].map((m) => m[1]);
+  expect(codes.length).toBeGreaterThanOrEqual(13);
   for (const code of codes) {
     expect(isUploadErrorCode(code), code).toBe(true);
     if (isUploadErrorCode(code)) expect(uploadMessage(code).length).toBeGreaterThan(10);

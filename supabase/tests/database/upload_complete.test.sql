@@ -15,9 +15,9 @@ insert into public.papers (id, collection_id, storage_path, original_filename, f
   ('d1000000-0000-0000-0000-000000000003', 'dc000000-0000-0000-0000-000000000001', 'd0000000-0000-0000-0000-000000000001/ready.pdf', 'ready.pdf', 1, 'ready'),
   ('d1000000-0000-0000-0000-000000000004', 'dc000000-0000-0000-0000-000000000002', 'd0000000-0000-0000-0000-000000000002/theirs.pdf', 'theirs.pdf', 1, 'uploaded'),
   ('d1000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000de', 'demo/queue.pdf', 'queue.pdf', 1, 'uploaded');
-insert into storage.objects (bucket_id, name) values
-  ('papers', 'd0000000-0000-0000-0000-000000000001/here.pdf'),
-  ('papers', 'd0000000-0000-0000-0000-000000000001/ready.pdf');
+insert into storage.objects (bucket_id, name, metadata) values
+  ('papers', 'd0000000-0000-0000-0000-000000000001/here.pdf', '{"size": 1}'),
+  ('papers', 'd0000000-0000-0000-0000-000000000001/ready.pdf', '{"size": 1}');
 delete from pgmq.q_parse_jobs;
 
 create function pg_temp.sign_in(uid text) returns void language sql as $$

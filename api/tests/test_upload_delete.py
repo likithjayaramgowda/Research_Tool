@@ -1,5 +1,6 @@
 """DELETE /api/v1/papers/{id} and the sweep of files with no paper."""
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.supabase import Reply
+from app.uploads import UNFINISHED_AFTER, unfinished
 
 client = TestClient(app)
 AUTH = {"Authorization": "Bearer a.b.c"}
@@ -86,12 +88,14 @@ def test_cleanup_removes_only_files_without_a_paper(supabase: FakeSupabase) -> N
     supabase.papers = [_paper()]
     supabase.files = [f"{PAPER}.pdf", "stray.pdf"]
     response = client.post(CLEANUP, headers=AUTH)
-    assert response.json() == {"removed": 1}
+    assert response.json() == {"removed": 1, "expired": 0}
     assert _removed(supabase) == [[f"{USER}/stray.pdf"]]
     (listing,) = supabase.made("POST", "/storage/v1/object/list/")
     assert listing.body["prefix"] == USER  # only ever the caller's own folder
     order = [c.path for c in supabase.calls]
-    assert order.index("/storage/v1/object/list/papers") < order.index("/rest/v1/papers")
+    # The rows that decide what is wanted are read after the files were listed.
+    last_read = max(i for i, path in enumerate(order) if path == "/rest/v1/papers")
+    assert order.index("/storage/v1/object/list/papers") < last_read
 
 
 @pytest.mark.parametrize("files", [[], [f"{PAPER}.pdf"]], ids=["empty", "all-wanted"])
@@ -100,7 +104,7 @@ def test_cleanup_with_nothing_stray_removes_nothing(
 ) -> None:
     supabase.papers = [_paper()]
     supabase.files = files
-    assert client.post(CLEANUP, headers=AUTH).json() == {"removed": 0}
+    assert client.post(CLEANUP, headers=AUTH).json() == {"removed": 0, "expired": 0}
     assert _removed(supabase) == []
 
 
@@ -134,3 +138,49 @@ def test_a_delete_also_sweeps_older_strays(supabase: FakeSupabase) -> None:
     supabase.files = ["stray.pdf"]
     assert client.delete(URL, headers=AUTH).status_code == 200
     assert _removed(supabase) == [[PATH], [f"{USER}/stray.pdf"]]
+
+
+def _waiting(paper_id: str, age: timedelta, status: str = "uploading") -> dict[str, Any]:
+    return {
+        "id": paper_id,
+        "storage_path": f"{USER}/{paper_id}.pdf",
+        "status": status,
+        "file_size_bytes": 1,
+        "created_at": (datetime.now(UTC) - age).isoformat(),
+    }
+
+
+def test_only_old_uploads_still_waiting_count_as_unfinished() -> None:
+    now = datetime(2026, 12, 4, 12, tzinfo=UTC)
+
+    def row(paper_id: str, age: timedelta, status: str = "uploading") -> dict[str, Any]:
+        return {"id": paper_id, "status": status, "created_at": (now - age).isoformat()}
+
+    second = timedelta(seconds=1)
+    papers = [
+        row("just-inside", UNFINISHED_AFTER),
+        row("just-past", UNFINISHED_AFTER + second),
+        row("new", timedelta(0)),
+        row("old-but-uploaded", timedelta(days=3), "uploaded"),
+        row("old-but-ready", timedelta(days=3), "ready"),
+    ]
+    assert unfinished(papers, now) == ["just-past"]
+    assert timedelta(hours=2) < UNFINISHED_AFTER < timedelta(hours=3)
+
+
+def test_cleanup_drops_unfinished_uploads_and_then_their_files(supabase: FakeSupabase) -> None:
+    old = _waiting("old", timedelta(hours=3))
+    new = _waiting("new", timedelta(minutes=5))
+    supabase.paper_reads = [[old, new], [new]]
+    supabase.files = ["old.pdf", "new.pdf"]
+    supabase.deleted = Reply(200, [{"id": "old"}])
+    assert client.post(CLEANUP, headers=AUTH).json() == {"removed": 1, "expired": 1}
+    (delete,) = supabase.made("DELETE", "/rest/v1/papers")
+    # Still waiting is part of the delete itself, so a paper completed meanwhile survives.
+    assert delete.query == {"id": "in.(old)", "status": "eq.uploading"}
+    assert _removed(supabase) == [[f"{USER}/old.pdf"]]
+
+
+def test_an_unfinished_upload_with_no_file_is_still_dropped(supabase: FakeSupabase) -> None:
+    supabase.paper_reads = [[_waiting("old", timedelta(hours=3))]]
+    assert client.post(CLEANUP, headers=AUTH).json() == {"removed": 0, "expired": 1}

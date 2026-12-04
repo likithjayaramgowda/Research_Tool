@@ -19,6 +19,9 @@ const MESSAGES = {
   anonymous_not_allowed: draft("Uploading needs a Google account."),
   paper_not_found: draft("This paper is no longer in your library."),
   file_missing: draft("The file did not arrive. Try uploading it again."),
+  file_larger_than_declared: draft(
+    "The file that arrived was larger than expected, so it was removed. Try uploading it again.",
+  ),
   supabase_unavailable: draft("The library could not be reached. Try again."),
   not_configured: draft("Uploads are not set up on this site."),
   upload_failed: draft("The file could not be sent to storage. Try again."),

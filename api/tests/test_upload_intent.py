@@ -25,7 +25,12 @@ def _code(response: object) -> str:
 
 def _held(count: int, size: int = 1) -> list[dict[str, object]]:
     return [
-        {"id": str(i), "file_size_bytes": size, "storage_path": f"{USER}/{i}.pdf"}
+        {
+            "id": str(i),
+            "file_size_bytes": size,
+            "storage_path": f"{USER}/{i}.pdf",
+            "status": "uploaded",
+        }
         for i in range(count)
     ]
 
@@ -63,8 +68,8 @@ def test_only_the_users_own_collection_and_papers_are_asked_for(supabase: FakeSu
     client.post(INTENT, json=FILE, headers=AUTH)
     (collections,) = supabase.made("GET", "/rest/v1/collections")
     assert collections.query["owner_id"] == f"eq.{USER}"  # never the ownerless demo
-    (papers,) = supabase.made("GET", "/rest/v1/papers")
-    assert papers.query["collections.owner_id"] == f"eq.{USER}"
+    reads = supabase.made("GET", "/rest/v1/papers")
+    assert reads and all(r.query["collections.owner_id"] == f"eq.{USER}" for r in reads)
 
 
 def test_a_first_upload_creates_the_library(supabase: FakeSupabase) -> None:

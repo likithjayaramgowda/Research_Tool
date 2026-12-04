@@ -17,7 +17,7 @@ PATH = f"{USER}/{PAPER}.pdf"
 
 
 def _paper(status: str = "uploading") -> dict[str, Any]:
-    return {"id": PAPER, "storage_path": PATH, "status": status}
+    return {"id": PAPER, "storage_path": PATH, "status": status, "file_size_bytes": 10}
 
 
 def _code(response: Any) -> str:
@@ -106,3 +106,31 @@ def test_anonymous_sessions_are_refused(supabase: FakeSupabase) -> None:
     supabase.user = Reply(200, {"id": USER, "is_anonymous": True})
     response = client.post(URL, headers=AUTH)
     assert (response.status_code, _code(response)) == (403, "anonymous_not_allowed")
+
+
+@pytest.mark.parametrize(("stored", "accepted"), [(1, True), (10, True), (11, False)])
+def test_the_stored_file_may_not_be_larger_than_declared(
+    supabase: FakeSupabase, stored: int, accepted: bool
+) -> None:
+    supabase.papers = [_paper()]
+    supabase.info = Reply(200, {"size": stored})
+    response = client.post(URL, headers=AUTH)
+    assert (response.status_code == 200) is accepted
+    assert bool(supabase.made("PATCH", "/rest/v1/papers")) is accepted
+    if accepted:
+        assert supabase.made("DELETE", "/") == []
+    else:
+        assert (response.status_code, _code(response)) == (413, "file_larger_than_declared")
+        changes = [(c.method, c.path) for c in supabase.calls if c.method == "DELETE"]
+        assert changes == [("DELETE", "/rest/v1/papers"), ("DELETE", "/storage/v1/object/papers")]
+        (removal,) = supabase.made("DELETE", "/storage/v1/object/papers")
+        assert removal.body == {"prefixes": [PATH]}
+
+
+@pytest.mark.parametrize("info", [Reply(200, {}), Reply(200, {"size": "10"})])
+def test_a_file_of_unknown_size_is_not_accepted(supabase: FakeSupabase, info: Reply) -> None:
+    supabase.papers = [_paper()]
+    supabase.info = info
+    response = client.post(URL, headers=AUTH)
+    assert (response.status_code, _code(response)) == (502, "supabase_unavailable")
+    assert supabase.made("PATCH", "/rest/v1/papers") == []

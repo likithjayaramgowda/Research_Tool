@@ -7,20 +7,23 @@ URL for that one file.
 Deleting goes row first, then file. A paper the user can see therefore never points at a file
 that is gone. If the second step fails, a file is left with no row; such a file is always
 rubbish (Storage accepts one only for an existing paper), so `sweep` removes it the next time
-this user loads their library, uploads or deletes.
+this user loads their library, uploads or deletes. The same sweep drops uploads that were never
+finished (open item 14), and completing an upload refuses a file bigger than the browser said it
+was (open item 13); the database refuses that too, for anyone who skips this API.
 """
 
 from __future__ import annotations
 
 import contextlib
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.errors import api_error
 from app.session import CurrentUser, SignedIn
-from app.supabase import SupabaseError, error_message
+from app.supabase import Row, SupabaseError, UserSupabase, error_message
 from litlens_core.uploads import LibraryProblem, check_file, check_library
 
 router = APIRouter()
@@ -45,18 +48,44 @@ _DATABASE_REFUSALS: dict[str, LibraryProblem] = {
 }
 
 
-def sweep(caller: SignedIn) -> int:
-    """Remove the caller's files that no paper of theirs points at. Returns how many."""
+#: A signed upload URL works for two hours (Supabase's fixed lifetime). A paper still waiting for
+#: its file after that can never get it. The extra ten minutes is room for a transfer that began
+#: just inside the two hours, and for this machine's clock differing from the database's.
+UNFINISHED_AFTER = timedelta(hours=2, minutes=10)
+
+
+class Swept(BaseModel):
+    #: Files removed from Storage.
+    removed: int
+    #: Unfinished uploads whose papers were removed.
+    expired: int
+
+
+def unfinished(papers: list[Row], now: datetime) -> list[str]:
+    """The ids of papers still waiting for a file that can no longer arrive."""
+    return [
+        str(row["id"])
+        for row in papers
+        if row["status"] == "uploading"
+        and now - datetime.fromisoformat(str(row["created_at"])) > UNFINISHED_AFTER
+    ]
+
+
+def sweep(caller: SignedIn) -> Swept:
+    """Drop the caller's unfinished uploads, then every file of theirs that no paper points at."""
+    db = caller.db
+    stale = unfinished(db.own_papers(caller.user_id), datetime.now(UTC))
+    # Rows first, as in `delete`: their files are then strays, and are removed just below.
+    expired = db.delete_unfinished(stale) if stale else 0
     # Files first, rows second: a file is only ever stored after its row exists, so every file in
     # this listing that has a paper will find it in the rows read afterwards.
-    files = caller.db.list_files(caller.user_id)
+    files = db.list_files(caller.user_id)
     if not files:
-        return 0
-    wanted = {str(row["storage_path"]) for row in caller.db.own_papers(caller.user_id)}
+        return Swept(removed=0, expired=expired)
+    wanted = {str(row["storage_path"]) for row in db.own_papers(caller.user_id)}
     strays = [path for path in files if path not in wanted]
-    if not strays:
-        return 0
-    return len(caller.db.remove_files(strays))
+    removed = len(db.remove_files(strays)) if strays else 0
+    return Swept(removed=removed, expired=expired)
 
 
 def sweep_quietly(caller: SignedIn) -> None:
@@ -114,6 +143,12 @@ class PaperStatus(BaseModel):
     status: str
 
 
+def discard(db: UserSupabase, paper_id: str, path: str) -> None:
+    """Remove a refused upload: its row, then its file."""
+    db.delete_paper(paper_id)
+    db.remove_files([path])
+
+
 def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
     db = caller.db
     paper = db.own_paper(caller.user_id, paper_id)
@@ -122,8 +157,14 @@ def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
     if paper["status"] != "uploading":
         # Already completed, or further along: saying so again is harmless.
         return PaperStatus(paper_id=paper_id, status=str(paper["status"]))
-    if not db.file_exists(str(paper["storage_path"])):
+    path = str(paper["storage_path"])
+    stored = db.file_size(path)
+    if stored is None:
         raise api_error("file_missing")
+    if stored > int(paper["file_size_bytes"]):
+        # The limits were counted from the declared size, so this file cannot be kept.
+        discard(db, paper_id, path)
+        raise api_error("file_larger_than_declared")
     # The database checks the file again and queues the parse job in the same transaction.
     if db.mark_uploaded(paper_id):
         return PaperStatus(paper_id=paper_id, status="uploaded")
@@ -147,10 +188,6 @@ class Deleted(BaseModel):
     paper_id: str
     #: False if the paper is gone but its file could not be removed yet (it will be swept).
     file_removed: bool
-
-
-class Swept(BaseModel):
-    removed: int
 
 
 def delete(caller: SignedIn, paper_id: str) -> Deleted:
@@ -179,9 +216,9 @@ def delete_paper(paper_id: uuid.UUID, caller: CurrentUser) -> Deleted:
 
 @router.post("/uploads/cleanup")
 def upload_cleanup(caller: CurrentUser) -> Swept:
-    """Remove files left behind by an interrupted delete or upload."""
+    """Remove what an interrupted delete or an unfinished upload left behind."""
     try:
-        return Swept(removed=sweep(caller))
+        return sweep(caller)
     except SupabaseError as error:
         raise api_error("supabase_unavailable") from error
 

@@ -120,6 +120,13 @@ select n, name, ok, actual from (values
         from pg_class c where c.oid = to_regclass('pgmq.q_parse_jobs')),
      (select format('rls=%s policies=%s', c.relrowsecurity,
         (select count(*) from pg_policies where schemaname = 'pgmq' and tablename = 'q_parse_jobs'))
-        from pg_class c where c.oid = to_regclass('pgmq.q_parse_jobs')))
+        from pg_class c where c.oid = to_regclass('pgmq.q_parse_jobs'))),
+ (20, 'the status guard compares sizes, and new papers are dated by the database',
+     (select prosrc like '%file_larger_than_declared%' and not prosecdef from pg_proc
+       where oid = to_regprocedure('private.guard_paper_status()'))
+     and exists (select 1 from pg_trigger where tgrelid = 'public.papers'::regclass
+                  and tgname = 'papers_stamp_new' and tgenabled = 'O'),
+     (select coalesce(string_agg(tgname, ',' order by tgname), 'none') from pg_trigger
+       where tgrelid = 'public.papers'::regclass and not tgisinternal))
 ) as t(n, name, ok, actual)
 order by n;

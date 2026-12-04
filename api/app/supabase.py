@@ -143,7 +143,9 @@ class UserSupabase:
         """The user's own papers: never the demo's, though RLS lets them read those too."""
         query = urlencode(
             {
-                "select": "id,storage_path,file_size_bytes,status,collections!inner(owner_id)",
+                "select": (
+                    "id,storage_path,file_size_bytes,status,created_at,collections!inner(owner_id)"
+                ),
                 "collections.owner_id": f"eq.{user_id}",
             }
         )
@@ -153,7 +155,7 @@ class UserSupabase:
         """One paper in the user's own library; None for anyone else's and for the demo's."""
         query = urlencode(
             {
-                "select": "id,storage_path,status,collections!inner(owner_id)",
+                "select": "id,storage_path,status,file_size_bytes,collections!inner(owner_id)",
                 "collections.owner_id": f"eq.{user_id}",
                 "id": f"eq.{paper_id}",
             }
@@ -183,6 +185,18 @@ class UserSupabase:
         )
         return _rows(reply)
 
+    def delete_unfinished(self, paper_ids: list[str]) -> int:
+        """Delete these papers if they are STILL waiting for their file. Returns how many.
+
+        The status filter is part of the delete itself, so a paper completed in the meantime
+        is left alone.
+        """
+        query = urlencode({"id": f"in.({','.join(paper_ids)})", "status": "eq.uploading"})
+        reply = self._call(
+            "DELETE", f"/rest/v1/papers?{query}", headers={"Prefer": "return=representation"}
+        )
+        return len(_rows(reply))
+
     # ── storage ─────────────────────────────────────────────────────────────────────────────
     def signed_upload_url(self, path: str) -> str:
         """A one-time URL (two hours) the browser can PUT this one file to."""
@@ -192,15 +206,22 @@ class UserSupabase:
             raise SupabaseError(f"storage would not sign an upload: {reply.status}")
         return f"{self._url}/storage/v1{relative}"
 
-    def file_exists(self, path: str) -> bool:
-        """Whether the object is stored, as far as this user's token can see."""
+    def file_size(self, path: str) -> int | None:
+        """The real size of a stored object, as Storage measured it; None if it is not there."""
         reply = self._call("GET", f"/storage/v1/object/info/authenticated/{BUCKET}/{quote(path)}")
         if reply.status == 200:
-            return True
+            size = _object(reply.body).get("size")
+            if not isinstance(size, int):
+                raise SupabaseError("storage described a file without a size")
+            return size
         # Storage answers a missing object with HTTP 400 and "404" in the body.
         if reply.status == 404 or str(_object(reply.body).get("statusCode")) == "404":
-            return False
+            return None
         raise SupabaseError(f"storage would not describe the file: {reply.status}")
+
+    def file_exists(self, path: str) -> bool:
+        """Whether the object is stored, as far as this user's token can see."""
+        return self.file_size(path) is not None
 
     def list_files(self, user_id: str) -> list[str]:
         """The paths of every file in the user's own folder."""

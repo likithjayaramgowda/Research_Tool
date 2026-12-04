@@ -28,7 +28,8 @@ export interface Api {
   intent(file: { name: string; size: number; type: string }): Promise<Intent>;
   complete(paperId: string): Promise<void>;
   remove(paperId: string): Promise<void>;
-  cleanup(): Promise<void>;
+  /** Tidies the library; true if any paper was removed by doing so. */
+  cleanup(): Promise<boolean>;
 }
 
 export interface Intent {
@@ -68,7 +69,8 @@ export function uploadApi(accessToken: () => Promise<string | null>): Api {
       await call("DELETE", `/papers/${encodeURIComponent(paperId)}`);
     },
     async cleanup() {
-      await call("POST", "/uploads/cleanup");
+      const answer = (await call("POST", "/uploads/cleanup")) as { expired?: number } | null;
+      return (answer?.expired ?? 0) > 0;
     },
   };
 }
