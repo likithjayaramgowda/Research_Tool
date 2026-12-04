@@ -1,4 +1,4 @@
--- Read-only structural checks for a HOSTED project: the same 14 assertions as
+-- Read-only structural checks for a HOSTED project: the same assertions as
 -- supabase/tests/database/rls_structure.test.sql, written as one SELECT.
 --
 -- Why this exists: `supabase test db --remote` (CLI 3.2.0) fails against the hosted project in
@@ -28,9 +28,18 @@ select n, name, ok, actual from (values
  (2, 'every table in public has row level security enabled',
      not exists (select 1 from pg_tables where schemaname = 'public' and not rowsecurity),
      (select coalesce(string_agg(tablename, ','), 'none without RLS') from pg_tables where schemaname = 'public' and not rowsecurity)),
- (3, 'papers has no policy yet (deny-all until written by hand)',
-     (select count(*) from pg_policies where schemaname = 'public' and tablename = 'papers') = 0,
-     (select count(*)::text from pg_policies where schemaname = 'public' and tablename = 'papers')),
+ (3, 'papers has exactly the D31 policies and the insert guard, all going through signed_in_uid()',
+     (select array_agg(format('%s|%s|%s|%s', policyname, cmd, permissive, array_to_string(roles, ',')) order by policyname)
+        from pg_policies where schemaname = 'public' and tablename = 'papers'
+         and coalesce(qual, '') || coalesce(with_check, '') like '%signed_in_uid()%')
+     = array[
+       'papers: add to own collection|INSERT|PERMISSIVE|authenticated',
+       'papers: delete own|DELETE|PERMISSIVE|authenticated',
+       'papers: new rows start empty|INSERT|RESTRICTIVE|authenticated',
+       'papers: see own and demo|SELECT|PERMISSIVE|authenticated',
+       'papers: update own|UPDATE|PERMISSIVE|authenticated'],
+     (select coalesce(string_agg(policyname || ' ' || cmd, '; ' order by policyname), 'no policies')
+        from pg_policies where schemaname = 'public' and tablename = 'papers')),
  (4, 'with no session, anon can only read eval_runs',
      (select coalesce(array_agg(rel || ':' || privilege_type order by rel, privilege_type), '{}')
         from api_grants where schema = 'public' and grantee = 'anon') = array['eval_runs:SELECT'],
@@ -69,6 +78,15 @@ select n, name, ok, actual from (values
      (select count(*)::text from api_grants where schema = 'private' and grantee in ('anon', 'authenticated', 'PUBLIC'))),
  (14, 'the global counter cannot exceed its ceiling, whatever code writes it',
      exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling' and conrelid = 'private.usage_global'::regclass),
-     exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling')::text)
+     exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling')::text),
+ (15, 'the only column of papers a user may update is title (D31)',
+     not has_table_privilege('authenticated', 'public.papers', 'UPDATE')
+       and not has_any_column_privilege('anon', 'public.papers', 'UPDATE')
+       and (select array_agg(attname::text order by attname::text) from pg_attribute
+             where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
+               and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')) = array['title'],
+     (select coalesce(string_agg(attname::text, ',' order by attname::text), 'none') from pg_attribute
+       where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
+         and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')))
 ) as t(n, name, ok, actual)
 order by n;

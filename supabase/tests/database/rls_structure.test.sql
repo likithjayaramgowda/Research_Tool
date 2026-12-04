@@ -5,7 +5,7 @@
 -- default privileges left wide open.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
@@ -20,10 +20,31 @@ select is(
   'every table in public has row level security enabled'
 );
 
+-- D31: the four hand-written rules, plus the restrictive guard on new rows. All for signed-in
+-- sessions only; every write rule asks signed_in_uid(), which is NULL for anonymous sessions.
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'papers'),
-  0,
-  'papers has no policy yet (deny-all until it is written by hand in slice 0.3)'
+  (select array_agg(format('%s|%s|%s|%s', policyname, cmd, permissive, array_to_string(roles, ',')) order by policyname)
+     from pg_policies where schemaname = 'public' and tablename = 'papers'
+      and coalesce(qual, '') || coalesce(with_check, '') like '%signed_in_uid()%'),
+  array[
+    'papers: add to own collection|INSERT|PERMISSIVE|authenticated',
+    'papers: delete own|DELETE|PERMISSIVE|authenticated',
+    'papers: new rows start empty|INSERT|RESTRICTIVE|authenticated',
+    'papers: see own and demo|SELECT|PERMISSIVE|authenticated',
+    'papers: update own|UPDATE|PERMISSIVE|authenticated'
+  ],
+  'papers has exactly the D31 policies and the insert guard, all going through signed_in_uid()'
+);
+
+select is(
+  (select format('table=%s authenticated=%s anon=%s',
+     has_table_privilege('authenticated', 'public.papers', 'UPDATE'),
+     (select string_agg(attname::text, ',' order by attname::text) from pg_attribute
+       where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
+         and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')),
+     has_any_column_privilege('anon', 'public.papers', 'UPDATE'))),
+  'table=f authenticated=title anon=f',
+  'the only column of papers a user may update is title (D31)'
 );
 
 select is(

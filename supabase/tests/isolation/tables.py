@@ -26,10 +26,11 @@ def _user(owned: ids.Owned) -> str:
     return owned.user
 
 
-# Every table a user owns rows in, except papers (deny-all this slice; see test_papers.py).
+# Every table a user owns rows in.
 OWNED = [
     Table("profiles", lambda o: {"id": _user(o)}, {"display_name": "changed"}),
     Table("collections", lambda o: {"id": o.collection}, {"name": "changed"}),
+    Table("papers", lambda o: {"id": o.paper}, {"title": "changed"}),
     Table("chunks", lambda o: {"id": o.chunk}, {"text": "changed"}),
     Table("paper_cards", lambda o: {"id": o.paper_card}, {"question": "changed"}),
     Table("relevance", lambda o: {"id": o.relevance}, {"reason": "changed"}),
