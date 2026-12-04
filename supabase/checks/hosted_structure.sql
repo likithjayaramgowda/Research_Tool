@@ -127,6 +127,25 @@ select n, name, ok, actual from (values
      and exists (select 1 from pg_trigger where tgrelid = 'public.papers'::regclass
                   and tgname = 'papers_stamp_new' and tgenabled = 'O'),
      (select coalesce(string_agg(tgname, ',' order by tgname), 'none') from pg_trigger
-       where tgrelid = 'public.papers'::regclass and not tgisinternal))
+       where tgrelid = 'public.papers'::regclass and not tgisinternal)),
+ (21, 'the worker''s functions: five, for the service role only, none security definer (D22)',
+     (select count(*) = 5 and not bool_or(p.prosecdef)
+         and not bool_or(has_function_privilege('anon', p.oid, 'execute'))
+         and not bool_or(has_function_privilege('authenticated', p.oid, 'execute'))
+         and bool_and(has_function_privilege('service_role', p.oid, 'execute'))
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and (p.proname like 'parse\_jobs\_%' or p.proname = 'replace_chunks')),
+     (select coalesce(string_agg(p.proname, ',' order by p.proname), 'none')
+        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and (p.proname like 'parse\_jobs\_%' or p.proname = 'replace_chunks'))),
+ (22, 'Realtime publishes only papers, and only inserts and updates',
+     (select pubinsert and pubupdate and not pubdelete and not pubtruncate and not puballtables
+        from pg_publication where pubname = 'supabase_realtime')
+     and (select array_agg(schemaname || '.' || tablename) from pg_publication_tables
+           where pubname = 'supabase_realtime') = array['public.papers'],
+     (select format('delete=%s truncate=%s tables=%s', pubdelete, pubtruncate,
+        (select coalesce(string_agg(schemaname || '.' || tablename, ','), 'none')
+           from pg_publication_tables where pubname = 'supabase_realtime'))
+        from pg_publication where pubname = 'supabase_realtime'))
 ) as t(n, name, ok, actual)
 order by n;

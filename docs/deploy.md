@@ -53,10 +53,10 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    does not exist". It is harmless (the files roll back, the guard test in CI proves that, and row
    counts were identical before and after), but it proves nothing. **Do not install pgTAP or any
    other extension on the hosted database to make it work.** The hosted check is
-   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): 20
+   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): 22
    structural assertions mirroring the pgTAP files, as one read-only SELECT:
    ```sh
-   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 20 rows, all ok = true
+   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 22 rows, all ok = true
    ```
    Whatever you run, take a row-count snapshot first and compare afterwards.
 
