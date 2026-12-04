@@ -104,7 +104,10 @@ class Pipeline:
         except RefusedError as refusal:
             if refusal.reason == "file_larger_than_declared":
                 self.store.remove_file(str(paper["storage_path"]))
-            self.store.update_paper(paper_id, {"status": "failed", "error": refusal.reason})
+            if not self.store.update_paper(paper_id, {"status": "failed", "error": refusal.reason}):
+                # A deletion removes the file too, so it can first look like a missing file.
+                log.info("paper %s was deleted while being processed", paper_id)
+                return Outcome("gone")
             log.info("paper %s refused: %s", paper_id, refusal.reason)
             return Outcome("failed", refusal.reason)
 
