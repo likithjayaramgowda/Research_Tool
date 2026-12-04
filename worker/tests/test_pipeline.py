@@ -128,6 +128,17 @@ def test_refusals_say_why_and_parse_nothing(data: bytes, reason: str) -> None:
     assert store.data is not None  # kept: the student can see and delete it
 
 
+def test_a_deletion_that_first_looks_like_a_missing_file_is_a_deletion() -> None:
+    class DeletedBeforeDownload(FakeStore):
+        def download(self, path: str) -> bytes | None:
+            self.delete()
+            return None
+
+    store = DeletedBeforeDownload()
+    outcome = pipeline(store).process(PAPER)
+    assert (outcome.result, outcome.reason) == ("gone", None)
+
+
 def test_a_missing_file_is_said() -> None:
     store = FakeStore(data=None)
     assert pipeline(store).process(PAPER).reason == "file_missing"
