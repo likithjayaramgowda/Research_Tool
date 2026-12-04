@@ -1,7 +1,7 @@
 # 13. Deployment shape and the keep-alive cron
 
 Date: 2026-12-01
-Status: Accepted (slice 0.5); the first deploy has not yet confirmed two points marked below
+Status: Accepted (slice 0.5); both points left open at the first deploy are confirmed (see below)
 
 ## Context
 D26 puts the web app and the API in one Vercel project using Vercel Services, so both are on one
@@ -67,7 +67,21 @@ service-role key, and D2 forbids anything that could bill.
   hosted Supabase command uses `--remote` (and `--yes` where it changes something). Auth settings
   are changed with a scratch config (`--workdir`), never by pushing the repo's `config.toml`.
 
-## Not yet confirmed (as written before the first deploy)
+## Cron confirmed, and Google published (2026-12-04)
+- **The keep-alive cron works.** The scheduled run on 2026-12-04 at 06:55:56 UTC reached Supabase
+  with status 200 (from AWS Dublin, publishable key), so it goes through the rewrite to the `api`
+  service. Registration was confirmed by `vercel crons ls` and the Vercel API.
+- **Where to check.** `vercel crons ls` for registration (the owner's dashboard has no Cron Jobs
+  page for this project). For a run: Supabase → Logs → API Gateway, filtered to pathname
+  `eval_runs` (a GET with status 200), or Vercel Logs once the keep-alive's logging is live.
+- **The endpoint now logs** one INFO line on success, with the `eval_runs` read time in ms, and one
+  WARNING when the secret check fails. Neither contains the Authorization header or the secret.
+- **Log retention is short:** about 1 hour on Vercel Hobby and about 1 day on Supabase Free.
+- **The Google OAuth app was published** on 2026-12-04 ("In production"). Brand verification is not
+  done: Google says the home page domain isn't verified to the owner.
+- Still unproven: that one anon-key read a day is enough activity to stop Supabase pausing.
+
+## Not yet confirmed (as written before the first deploy; both since confirmed)
 1. **`packages/core` sits outside the `api/` service root.** Vercel documents neither uv
    workspaces nor dependencies outside a service's root. If the build cannot find
    `litlens-core`, stop: the options (vendoring core into the API build, or one Python service
@@ -75,8 +89,8 @@ service-role key, and D2 forbids anything that could bill.
    (checked 2026-12-01), so a resolver that wrongly looks there fails rather than installing
    a stranger's package. We do not register the name; the lock check below closes the real risk.
 2. **Whether the cron request goes through the rewrites to the `api` service.** Vercel's cron
-   docs describe a GET to the deployment URL and say nothing about Services. Check the first
-   run in the Cron Jobs log: 200 means it worked, a Next.js 404 means it did not.
+   docs describe a GET to the deployment URL and say nothing about Services. Confirmed on
+   2026-12-04: it does (see above).
 
 ## Hardening added in slice 0.5b
 - **The API's docs are off by default.** FastAPI's interactive docs and OpenAPI schema list every
