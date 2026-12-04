@@ -1,0 +1,78 @@
+"""A pretend Supabase for the API's unit tests: records every call and answers from a table.
+
+The real thing (policies, triggers, Storage) is exercised by supabase/tests/isolation/
+test_upload_api.py, which runs the same API against a local Supabase.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from app.supabase import Reply, SupabaseError
+
+URL = "https://example.supabase.co"
+ANON_KEY = "anon-public-key"
+USER = "11111111-1111-1111-1111-111111111111"
+COLLECTION = "22222222-2222-2222-2222-222222222222"
+
+
+@dataclass
+class Call:
+    method: str
+    path: str
+    query: dict[str, str]
+    headers: dict[str, str]
+    body: Any
+
+
+@dataclass
+class FakeSupabase:
+    user: Reply = field(default_factory=lambda: Reply(200, {"id": USER, "is_anonymous": False}))
+    collections: list[dict[str, Any]] = field(default_factory=lambda: [{"id": COLLECTION}])
+    papers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    insert: Reply = field(default_factory=lambda: Reply(201))
+    sign: Reply = field(
+        default_factory=lambda: Reply(200, {"url": "/object/upload/sign/papers/x?token=t"})
+    )
+    #: Paths (without query) that fail as if the network had dropped.
+    unreachable: set[str] = field(default_factory=set[str])
+    calls: list[Call] = field(default_factory=list[Call])
+    closed: int = 0
+
+    def send(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
+        parts = urlsplit(path)
+        query = {key: values[0] for key, values in parse_qs(parts.query).items()}
+        call = Call(method, parts.path, query, dict(headers), json.loads(body) if body else None)
+        self.calls.append(call)
+        if parts.path in self.unreachable:
+            raise SupabaseError("unreachable")
+        return self.answer(call)
+
+    def answer(self, call: Call) -> Reply:
+        match (call.method, call.path):
+            case ("GET", "/auth/v1/user"):
+                return self.user
+            case ("GET", "/rest/v1/collections"):
+                return Reply(200, self.collections)
+            case ("POST", "/rest/v1/collections"):
+                return Reply(201, [{"id": COLLECTION}])
+            case ("GET", "/rest/v1/papers"):
+                return Reply(200, self.papers)
+            case ("POST", "/rest/v1/papers"):
+                return self.insert
+            case ("DELETE", "/rest/v1/papers"):
+                return Reply(200, [{"id": "deleted"}])
+            case ("POST", path) if path.startswith("/storage/v1/object/upload/sign/"):
+                return self.sign
+            case _:
+                raise AssertionError(f"unexpected call {call.method} {call.path}")
+
+    def made(self, method: str, path: str) -> list[Call]:
+        return [c for c in self.calls if c.method == method and c.path.startswith(path)]
+
+    def close(self) -> None:
+        self.closed += 1

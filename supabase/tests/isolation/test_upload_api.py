@@ -1,0 +1,182 @@
+"""The upload endpoints against a real local Supabase, with real sessions.
+
+api/tests covers every branch with a pretend Supabase. These prove the parts only the real one
+can: that the user's token is enough to sign an upload (no service-role key), that the limits
+hold when intents race, and that the file really arrives and really goes.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+import ids
+import pytest
+from fastapi.testclient import TestClient
+from supa import Session, Settings
+
+from app.main import app
+from litlens_core.limits import MAX_FILE_BYTES, MAX_PAPERS
+
+BUCKET = "papers"
+PDF = b"%PDF-1.4 a small test paper"
+
+
+@pytest.fixture
+def api(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("NEXT_PUBLIC_SUPABASE_URL", settings.url)
+    monkeypatch.setenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", settings.anon_key)
+    return TestClient(app)
+
+
+def auth(session: Session) -> dict[str, str]:
+    return {"Authorization": f"Bearer {session.access_token}"}
+
+
+def file_body(size: int = len(PDF), name: str = "paper.pdf") -> dict[str, Any]:
+    return {"file_name": name, "size": size, "content_type": "application/pdf"}
+
+
+def intent(api: TestClient, session: Session, **kwargs: Any) -> tuple[int, dict[str, Any]]:
+    response = api.post("/api/v1/uploads/intent", json=file_body(**kwargs), headers=auth(session))
+    return response.status_code, response.json()
+
+
+def own_papers(session: Session) -> list[dict[str, Any]]:
+    return [r for r in session.select("papers").rows if r["collection_id"] != ids.DEMO_COLLECTION]
+
+
+@pytest.fixture(scope="module")
+def student(make_user: Callable[[], Session]) -> Session:
+    """A brand-new user: no library yet, empty limits."""
+    return make_user()
+
+
+def test_a_new_users_intent_creates_library_and_row_and_the_url_takes_the_file(
+    api: TestClient, student: Session
+) -> None:
+    status, body = intent(api, student, name="First.pdf")
+    assert status == 201, body
+    (row,) = student.select("papers", {"id": body["paper_id"]}).rows
+    assert (row["status"], row["file_size_bytes"], row["original_filename"]) == (
+        "uploading",
+        len(PDF),
+        "First.pdf",
+    )
+    assert row["storage_path"] == f"{student.user_id}/{body['paper_id']}.pdf"
+    (collection,) = [
+        r for r in student.select("collections").rows if r["owner_id"] == student.user_id
+    ]
+    assert row["collection_id"] == collection["id"]
+
+    assert student.put_signed(body["upload_url"], PDF) == 200
+    assert student.download(BUCKET, row["storage_path"]) == (200, PDF)
+
+    # A second upload goes into the same library.
+    second = intent(api, student, name="Second.pdf")[1]["paper_id"]
+    (other,) = student.select("papers", {"id": second}).rows
+    assert other["collection_id"] == collection["id"]
+
+
+def test_an_anonymous_session_is_refused_and_writes_nothing(api: TestClient, anon: Session) -> None:
+    status, body = intent(api, anon)
+    assert (status, body["detail"]["code"]) == (403, "anonymous_not_allowed")
+    assert {r["collection_id"] for r in anon.select("papers").rows} == {ids.DEMO_COLLECTION}
+
+
+def test_a_forged_token_is_refused(api: TestClient) -> None:
+    response = api.post(
+        "/api/v1/uploads/intent", json=file_body(), headers={"Authorization": "Bearer a.b.c"}
+    )
+    assert (response.status_code, response.json()["detail"]["code"]) == (401, "not_signed_in")
+
+
+def test_an_oversized_file_is_refused(api: TestClient, student: Session) -> None:
+    status, body = intent(api, student, size=MAX_FILE_BYTES + 1)
+    assert (status, body["detail"]["code"]) == (413, "file_too_large")
+
+
+def test_the_total_size_limit_across_uploads(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    user = make_user()
+    for _ in range(2):
+        assert intent(api, user, size=MAX_FILE_BYTES)[0] == 201
+    status, body = intent(api, user, size=MAX_FILE_BYTES)  # 60 MiB would be too much
+    assert (status, body["detail"]["code"]) == (409, "storage_limit_reached")
+    assert intent(api, user, size=10 * 1024 * 1024)[0] == 201  # exactly 50 MiB is allowed
+    assert len(own_papers(user)) == 3
+
+
+def test_a_direct_insert_cannot_skip_the_limits(
+    make_user: Callable[[], Session],
+) -> None:
+    """Without the API at all: the database refuses the same way."""
+    user = make_user()
+    collection = str(uuid.uuid4())
+    assert (
+        user.insert(
+            "collections", {"id": collection, "owner_id": user.user_id, "name": "one"}
+        ).status
+        == 201
+    )
+    second = str(uuid.uuid4())
+    assert (
+        user.insert("collections", {"id": second, "owner_id": user.user_id, "name": "two"}).status
+        == 201
+    )
+
+    def add(into: str) -> tuple[int, str | None]:
+        paper = str(uuid.uuid4())
+        result = user.insert(
+            "papers",
+            {
+                "id": paper,
+                "collection_id": into,
+                "storage_path": f"{user.user_id}/{paper}.pdf",
+                "original_filename": "x.pdf",
+                "file_size_bytes": 20 * 1024 * 1024,
+            },
+        )
+        return result.status, result.code
+
+    assert add(collection)[0] == 201
+    assert add(second)[0] == 201
+    # A second collection does not give a second allowance: the limit is per student.
+    assert add(second) == (409, "PT409")
+
+
+def test_intents_racing_for_the_last_two_places(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    user = make_user()
+    first = intent(api, user)[1]
+    assert "paper_id" in first
+    (row,) = user.select("papers", {"id": first["paper_id"]}).rows
+    for _ in range(MAX_PAPERS - 3):
+        paper = str(uuid.uuid4())
+        assert (
+            user.insert(
+                "papers",
+                {
+                    "id": paper,
+                    "collection_id": row["collection_id"],
+                    "storage_path": f"{user.user_id}/{paper}.pdf",
+                    "original_filename": "x.pdf",
+                    "file_size_bytes": 1,
+                },
+            ).status
+            == 201
+        )
+    assert len(own_papers(user)) == MAX_PAPERS - 2
+
+    def attempt(_: int) -> tuple[int, dict[str, Any]]:
+        return intent(api, user)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt, range(8)))
+    assert sorted(status for status, _ in results) == [201, 201] + [409] * 6, results
+    assert {b["detail"]["code"] for s, b in results if s == 409} == {"paper_limit_reached"}
+    assert len(own_papers(user)) == MAX_PAPERS

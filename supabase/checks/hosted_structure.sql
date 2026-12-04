@@ -87,6 +87,22 @@ select n, name, ok, actual from (values
                and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')) = array['title'],
      (select coalesce(string_agg(attname::text, ',' order by attname::text), 'none') from pg_attribute
        where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
-         and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')))
+         and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE'))),
+ (16, 'the upload limits trigger is on, and is not security definer (D22)',
+     exists (select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+              where t.tgrelid = 'public.papers'::regclass and t.tgname = 'papers_enforce_upload_limits'
+                and t.tgenabled = 'O' and not p.prosecdef),
+     (select coalesce(string_agg(tgname, ','), 'none') from pg_trigger where tgrelid = 'public.papers'::regclass and not tgisinternal)),
+ (17, 'Storage: read, delete, and upload only for a waiting paper; nothing replaces a file',
+     (select array_agg(format('%s|%s', policyname, cmd) order by policyname)
+        from pg_policies where schemaname = 'storage' and tablename = 'objects')
+     = array[
+       'papers bucket: delete from own folder|DELETE',
+       'papers bucket: read own folder or demo|SELECT',
+       'papers bucket: upload for a waiting paper|INSERT']
+     and (select with_check like '%uploading%' from pg_policies
+           where schemaname = 'storage' and policyname = 'papers bucket: upload for a waiting paper'),
+     (select coalesce(string_agg(policyname || ' ' || cmd, '; ' order by policyname), 'none')
+        from pg_policies where schemaname = 'storage' and tablename = 'objects'))
 ) as t(n, name, ok, actual)
 order by n;

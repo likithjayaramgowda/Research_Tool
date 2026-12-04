@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
 
-from app import keep_alive
+from app import keep_alive, uploads
 
 router = APIRouter(prefix="/api/v1")
 
@@ -43,6 +43,9 @@ def cron_keep_alive(
         raise HTTPException(status_code=502, detail=f"Supabase answered with status {status}.")
     keep_alive.log.info("keep-alive ok: eval_runs read took %d ms", elapsed_ms)
     return {"status": "ok"}
+
+
+router.include_router(uploads.router)
 
 
 DOCS_ENV = "LITLENS_API_DOCS"
