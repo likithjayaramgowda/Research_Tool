@@ -1,7 +1,13 @@
 """The daily keep-alive (R12): who may call it, what it queries, and how it fails."""
 
+import io
+import logging
+import subprocess
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -186,3 +192,103 @@ def test_endpoint_reports_a_database_that_did_not_answer(
     response = client.get("/api/v1/cron/keep-alive", headers={"Authorization": f"Bearer {SECRET}"})
     assert response.status_code == 502
     assert response.json() == {"detail": detail}
+
+
+# ── logging ───────────────────────────────────────────────────────────────────────────────
+
+# What a caller sends: shaped like a secret, so finding it in a log line is unambiguous.
+SENT = "sentTokenThatMustNotBeLogged"
+URL = "/api/v1/cron/keep-alive"
+
+
+def _lines(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str]]:
+    return [(r.levelname, r.getMessage()) for r in caplog.records if r.name == keep_alive.log.name]
+
+
+def _everything_logged(caplog: pytest.LogCaptureFixture) -> str:
+    """Every captured record from every logger, including its unformatted fields."""
+    return caplog.text + "".join(repr(vars(record)) for record in caplog.records)
+
+
+def test_success_logs_one_info_line_with_the_read_time(
+    env: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    ticks = iter([10.0, 10.1234])
+    # Replace main's `time` only: patching time.perf_counter itself would hit the test client.
+    env.setattr("app.main.time", SimpleNamespace(perf_counter=lambda: next(ticks)))
+    _stub_ping(env, 200)
+    response = client.get(URL, headers={"Authorization": f"Bearer {SECRET}"})
+    assert response.status_code == 200
+    assert _lines(caplog) == [("INFO", "keep-alive ok: eval_runs read took 123 ms")]
+    assert SECRET not in _everything_logged(caplog)
+    assert "Bearer" not in _everything_logged(caplog)
+
+
+@pytest.mark.parametrize(
+    ("secret", "header"),
+    [
+        pytest.param(SECRET, f"Bearer {SENT}", id="wrong-secret"),
+        pytest.param(SECRET, f"Bearer {SECRET}x", id="nearly-right-secret"),
+        pytest.param("", f"Bearer {SENT}", id="empty-secret"),
+        pytest.param("", "Bearer ", id="empty-secret-bare-header"),
+        pytest.param(None, f"Bearer {SENT}", id="unset-secret"),
+        pytest.param(None, f"Bearer {SECRET}", id="unset-secret-real-value-sent"),
+    ],
+)
+def test_a_failed_secret_check_logs_one_warning_without_the_secret_or_header(
+    env: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    secret: str | None,
+    header: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    if secret is None:
+        env.delenv("CRON_SECRET")
+    else:
+        env.setenv("CRON_SECRET", secret)
+    _stub_ping(env, 200)
+    response = client.get(URL, headers={"Authorization": header})
+    assert response.status_code == 401
+    assert _lines(caplog) == [("WARNING", "keep-alive refused: secret check failed")]
+    logged = _everything_logged(caplog)
+    for forbidden in (SECRET, SENT, "Bearer"):
+        assert forbidden not in logged
+
+
+@pytest.mark.parametrize("status", [None, 500])
+def test_a_failed_read_logs_no_success_line(
+    env: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, status: int | None
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    _stub_ping(env, status)
+    client.get(URL, headers={"Authorization": f"Bearer {SECRET}"})
+    assert _lines(caplog) == []
+
+
+def test_ensure_info_is_emitted_adds_a_handler_only_when_there_is_none() -> None:
+    lonely = logging.Logger("lonely")  # not in the logging tree, so it has no ancestors
+    keep_alive.ensure_info_is_emitted(lonely)
+    assert lonely.level == logging.INFO
+    assert len(lonely.handlers) == 1
+
+    parent = logging.Logger("parent")
+    parent.addHandler(logging.StreamHandler(io.StringIO()))
+    child = logging.Logger("child")
+    child.parent = parent
+    keep_alive.ensure_info_is_emitted(child)
+    assert child.level == logging.INFO
+    assert child.handlers == []  # the platform's handler is enough; a second would print twice
+
+
+def test_the_info_line_comes_out_of_a_process_that_configured_no_logging() -> None:
+    """caplog configures logging itself, so only a fresh interpreter can prove this."""
+    code = "from app import keep_alive; keep_alive.log.info('visible')"
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parents[1],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout == "visible\n"

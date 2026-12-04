@@ -9,12 +9,17 @@ The only secret here is CRON_SECRET. Vercel sends it as `Authorization: Bearer <
 on every cron call, so nobody else can make the API hit the database on our behalf. If it is
 unset, every call is refused (fail closed).
 
+Two log lines make it visible in Vercel Logs: one INFO line when the read works, one WARNING
+when the secret check fails. Neither ever contains the Authorization header or the secret.
+
 This is pause prevention only. The 30-day clean-up and other guardrails arrive in slice 2.7.
 """
 
 from __future__ import annotations
 
 import hmac
+import logging
+import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -26,6 +31,22 @@ ANON_KEY_ENV = "NEXT_PUBLIC_SUPABASE_ANON_KEY"
 CRON_SECRET_ENV = "CRON_SECRET"
 
 TIMEOUT_SECONDS = 10.0
+
+
+def ensure_info_is_emitted(target: logging.Logger) -> None:
+    """Make `target`'s INFO lines come out, wherever the app runs.
+
+    Python drops INFO records unless something configures logging. Vercel's runtime puts a
+    handler on the root logger before importing the app, so there we only set the level. Local
+    uvicorn configures no root handler, so there we add one that writes to stdout.
+    """
+    target.setLevel(logging.INFO)
+    if not target.hasHandlers():
+        target.addHandler(logging.StreamHandler(sys.stdout))
+
+
+log = logging.getLogger("litlens.keep_alive")
+ensure_info_is_emitted(log)
 
 
 @dataclass(frozen=True)
