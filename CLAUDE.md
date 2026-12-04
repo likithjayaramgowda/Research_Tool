@@ -41,9 +41,11 @@ only and red means errors only.
 ```
 apps/web/         Next.js app (own pnpm project; Vercel root directory)
 api/              FastAPI app (app/main.py), tests in api/tests
-worker/           Modal app (litlens_worker/app.py), tests in worker/tests
+worker/           Paper processing (litlens_worker/; app.py is the thin Modal wrapper), tests in
+                  worker/tests, local-Supabase tests in worker/integration
 packages/core/    Shared pure-Python package litlens_core (limits.py holds the R4 upload limits)
-supabase/         Migrations, seed.sql (local test data), tests/ (pgTAP + isolation), config
+supabase/         Migrations, functions/embed, seed.sql (local test data), tests/ (pgTAP +
+                  isolation), config
 scripts/          Repo scripts (bundle-guard.sh)
 vercel.json       One Vercel project, two services: /api to FastAPI, everything else to Next.js
 evals/            Evaluation harness for answer quality (placeholder)
@@ -56,7 +58,7 @@ Run from the repo root unless noted.
 
 | Task | Command |
 |---|---|
-| Setup Python | `uv sync --all-packages` |
+| Setup Python | `uv sync --all-packages` (add `--extra parse` for Docling; then use `uv run --no-sync` or the next sync removes it) |
 | Setup web | `pnpm --dir apps/web install` |
 | Install git hooks | `uv run pre-commit install` |
 | Python tests | `uv run pytest` |
@@ -69,12 +71,15 @@ Run from the repo root unless noted.
 | Run web (port 3000) | `pnpm --dir apps/web dev` (it sends `/api` to port 8000; uploads need the API running with the two `NEXT_PUBLIC_SUPABASE_*` values: `set -a; . apps/web/.env.local; set +a` first) |
 | Web unit tests (citation formats, upload checks) | `pnpm --dir apps/web test:unit` |
 | Web e2e: lens, theme, axe, screenshots, sign-in, uploads | `pnpm --dir apps/web test:e2e` (needs `supabase start` and `uv`; builds first and starts the API; screenshots go to `docs/screenshots/`) |
+| Process uploaded papers on this machine | `uv run python -m litlens_worker.local --watch` (local Supabase only) |
+| Worker tests against local Supabase | `uv run pytest worker/integration` (uses the local service key; refuses other hosts) |
+| Deploy the worker (owner) | `uv run modal deploy -m litlens_worker.app` (docs/deploy.md section 7) |
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
 | Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
 | Lock check (workspace packages never from an index) | `uv run python scripts/check_lock_sources.py` |
-| The browser tests CI runs (auth, uploads, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |
+| The browser tests CI runs (auth, uploads, processing, Realtime, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |
 | Deploy (owner's accounts) | see `docs/deploy.md`; never `supabase db push --include-seed` |
 | RLS and storage isolation tests | `uv run pytest supabase/tests/isolation` (needs Supabase running; refuses to run if a service-role key is in the environment) |
 

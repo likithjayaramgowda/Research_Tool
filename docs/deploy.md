@@ -39,7 +39,7 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    ```sh
    supabase login
    supabase link --project-ref <ref>
-   supabase db push --remote --dry-run        # Target: Research_Tool; lists the migrations not yet applied (12 on a new project)
+   supabase db push --remote --dry-run        # Target: Research_Tool; lists the migrations not yet applied (14 on a new project)
    supabase db push --remote --yes            # NEVER add --include-seed: seed.sql has test users
    ```
 3. Check in the SQL editor that the seed did not run and the demo collection did:
@@ -144,8 +144,9 @@ Then by hand:
 - [ ] The web pages load. **If every page returns 500, a `NEXT_PUBLIC_SUPABASE_*` variable is missing**
       (the request proxy throws on every page); `vercel env ls` lists names only.
 - [ ] Google sign-in with a real account lands in the workspace.
-- [ ] In the workspace: upload a small PDF, see "Uploaded, waiting to be processed", delete it, and
-      confirm in Supabase that the `papers` row and the Storage object are both gone. A non-PDF and a
+- [ ] In the workspace: upload a small PDF, see "Uploaded, waiting to be processed" (with the
+      worker deployed, the stages move on to "Ready"), delete it, and confirm in Supabase that the
+      `papers` row, its `chunks` and the Storage object are all gone. A non-PDF and a
       file over 20 MB are refused.
 - [ ] "Try the demo" passes the real Turnstile and reaches the demo.
 - [ ] From a demo session, "Continue with Google" upgrades it (same user id; ADR 0012).
@@ -157,6 +158,84 @@ Then by hand:
 - [ ] `<site>/privacy` loads and the home page footer links to it (Google requires the home page to
       link the privacy policy).
 - [ ] Mobile Lighthouse on `<site>/` and `<site>/sign-in`.
+
+## 7. The worker on Modal (slices 1.2 to 1.4, ADR 0015)
+
+**Not done yet.** Modal's billing guide says "you must have a payment method on file in order to
+use Modal" (read 2026-12-04). **D2 forbids a card: if Modal asks for one, at any step, stop.**
+Without the worker, uploads still work and papers wait at "Uploaded, waiting to be processed".
+
+The migrations (section 1, D32) go first. Then the `embed` function, which does not need Modal:
+```sh
+supabase functions deploy embed --project-ref <ref>      # config.toml sets verify_jwt = false:
+                                                         # the function checks the secret key itself
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<ref>.supabase.co/functions/v1/embed   # 401
+```
+
+Then Modal, from the repository root:
+
+1. Sign up at modal.com (Starter plan). **Stop if it asks for a card.** Note the free credit it
+   shows (open item 1).
+2. `uv run modal token new` (opens the browser, saves a token in `~/.modal.toml`).
+3. In the Modal dashboard, Secrets, create a secret named exactly **`litlens-supabase`** with two
+   keys, `SUPABASE_URL` (`https://<ref>.supabase.co`) and `SUPABASE_SERVICE_ROLE_KEY` (Supabase →
+   Project Settings → API keys: the `service_role` or secret key). Type it in the dashboard. From a
+   terminal instead, so the key never lands in shell history:
+   ```sh
+   read -rsp "Service role key: " K && echo && \
+     uv run modal secret create litlens-supabase SUPABASE_URL=https://<ref>.supabase.co \
+     SUPABASE_SERVICE_ROLE_KEY="$K"; unset K
+   ```
+   This key goes **nowhere else**: not Vercel, not the repo, not a chat (D22).
+4. If the plan offers a spending limit (Usage and Billing), set it as low as it allows.
+5. Deploy: `uv run modal deploy -m litlens_worker.app`. The first build takes several minutes. It
+   prints the URL of `wake`.
+6. Create a **proxy auth token** (workspace Settings → Proxy Auth Tokens). It gives a token id and
+   a secret. Check the door is shut: `curl -s -o /dev/null -w "%{http_code}\n" -X POST <wake url>`
+   must print 401.
+7. In Vercel, Production only, add `WORKER_WAKE_URL` (the `wake` URL), `WORKER_WAKE_KEY` (token id)
+   and `WORKER_WAKE_SECRET` (token secret, as Secret), then redeploy.
+
+Redeploy the worker (step 5) whenever `worker/` or `packages/core/` changes: a push to `main` does
+**not** deploy it. After a dependency change, regenerate `worker/modal-requirements.txt`:
+```sh
+uv export --package litlens-worker --extra parse --no-dev --no-emit-workspace --no-hashes \
+  --no-header --no-annotate --locked > worker/modal-requirements.txt
+```
+
+## 8. Checking a paper on production
+In the Supabase SQL editor:
+```sql
+select id, original_filename, status, progress, error, page_count, title, year, doi
+  from public.papers order by created_at desc limit 10;
+
+select kind, is_reference, count(*), min(page_start), max(page_end),
+       embedding_model, chunker_version, count(embedding) as with_vector
+  from public.chunks where paper_id = '<paper id>'
+ group by kind, is_reference, embedding_model, chunker_version;
+
+select ordinal, section, kind, page_start, left(text, 120), bboxes -> 0
+  from public.chunks where paper_id = '<paper id>' order by ordinal limit 20;
+
+select msg_id, read_ct, vt, message ->> 'paper_id' from pgmq.q_parse_jobs;   -- waiting or held jobs
+```
+Run a paper again (it replaces its chunks):
+`select pgmq.send('parse_jobs', jsonb_build_object('paper_id', '<paper id>'));`
+
+Logs: Modal dashboard → the app `litlens-worker` → the function. Lines name paper ids, stages,
+counts and error types, never text or keys. The API logs `wake failed` or `wake answered <n>` in
+Vercel if the poke did not get through.
+
+| Symptom | Look at |
+|---|---|
+| Stays "Uploaded" over 10 minutes | Is the app deployed? Backstop runs in Modal; the queue row; the secret's name |
+| Starts only after minutes | The three `WORKER_WAKE_*` values (the backstop is covering for the poke) |
+| Stuck on one stage | A killed container: the job returns after 20 minutes |
+| `processing_failed` | The function's logs: the error type for each attempt |
+
+**On a laptop instead** (local Supabase only; it refuses any other host):
+`uv run python -m litlens_worker.local --watch`. For Docling, first
+`uv sync --all-packages --extra parse`.
 
 ## Check a cron run
 - **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means

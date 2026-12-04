@@ -54,6 +54,13 @@ Form-field outlines use full graphite (5.8:1). Dividers use graphite at 35% and 
 | 6px (`rounded-lg` and up) | Sheets, dialogs, menus |
 | Pill | Citation chips and nothing else |
 
+## Processing in the library
+
+A paper's row says its stage in words (reading the pages, splitting into passages, indexing the
+passages), with a percentage and a bar that jumps to each value without animation (D19). Ready has
+a tick. A failure says why in a sentence, in alert red with an icon; delete stays available.
+Wording is in `lib/uploads/processing.ts`, all `draft()`.
+
 ## The lens
 
 Choosing a citation chip brings its source into focus.
