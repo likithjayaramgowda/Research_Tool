@@ -29,7 +29,7 @@ litlens-core = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["packages/core/tests", "api/tests", "worker/tests", "scripts/tests"]
-pythonpath = ["packages/core/src", "api", "worker", "scripts"]
+pythonpath = ["packages/core/src", "api", "api/tests", "worker", "scripts"]
 
 [tool.ruff]
 line-length = 100
@@ -50,6 +50,6 @@ include = ["api", "worker", "packages", "supabase/tests", "scripts"]
 exclude = ["**/.venv", "**/node_modules"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-extraPaths = ["api", "worker", "packages/core/src", "supabase/tests/isolation", "scripts"]
+extraPaths = ["api", "api/tests", "worker", "packages/core/src", "supabase/tests/isolation", "scripts"]
 venvPath = "."
 venv = ".venv"

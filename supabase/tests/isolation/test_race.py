@@ -1,4 +1,4 @@
-"""Racing the global ceiling (D24): twenty simultaneous questions against a ceiling of five.
+"""Races: the global ceiling (D24), and the upload limits (R4, slice 1.1).
 
 Check-and-count must happen in one statement, or simultaneous requests can both take the last
 unit, and no test that calls one at a time can tell. The race itself is SQL
@@ -25,7 +25,10 @@ SUPABASE_DIR = Path(__file__).resolve().parents[2]
 RACE_SQL = Path(__file__).parent / "sql" / "race_global_ceiling.psql"
 
 
-def _run_race(container: str) -> dict[str, Any]:
+UPLOAD_RACE_SQL = Path(__file__).parent / "sql" / "race_upload_limits.psql"
+
+
+def _run_race(container: str, script: Path = RACE_SQL) -> dict[str, Any]:
     run = subprocess.run(
         [
             "docker",
@@ -43,7 +46,7 @@ def _run_race(container: str) -> dict[str, Any]:
             "-f",
             "-",
         ],
-        input=RACE_SQL.read_text(),
+        input=script.read_text(),
         capture_output=True,
         text=True,
         check=False,
@@ -63,4 +66,19 @@ def test_twenty_simultaneous_questions_respect_a_ceiling_of_five(settings: Setti
         "global_weighted": 5,  # the global counter is exact
         "personal_questions": 5,  # only those who got through were charged
         "leftover_racers": 0,  # and the committed setup was undone
+    }
+
+
+def test_simultaneous_uploads_cannot_pass_the_paper_or_size_limit(settings: Settings) -> None:
+    """R4: ten inserts at once for a student with room for two (see the SQL for the setup)."""
+    container = local_db_container(SUPABASE_DIR / "config.toml")
+    assert _run_race(container, UPLOAD_RACE_SQL) == {
+        "counter_added": 2,
+        "counter_refused": 8,
+        "counter_holds": 30,
+        "filler_added": 2,
+        "filler_refused": 8,
+        "filler_bytes": 50 * 1024 * 1024,
+        "other_errors": [],
+        "leftover_racers": 0,
     }

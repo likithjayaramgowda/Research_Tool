@@ -143,3 +143,21 @@ def test_comments_that_mention_the_column_are_ignored(tmp_path: Path) -> None:
 
 def test_the_papers_bucket_limit_in_the_migrations_equals_the_core_constant() -> None:
     assert papers_bucket_limit(MIGRATIONS) == limits.MAX_FILE_BYTES
+
+
+def _sql_constant(sql: str, name: str) -> int:
+    found = re.findall(rf"^\s*{name}\s+constant\s+\w+\s*:=\s*({_NUMBER});", sql, re.MULTILINE)
+    assert found, f"no constant {name} in the migrations"
+    return evaluate(found[-1])  # the last definition wins
+
+
+def test_the_upload_limits_trigger_uses_the_core_constants() -> None:
+    """The database trigger repeats two limits in SQL; they must not drift from these."""
+    sql = "\n".join(p.read_text() for p in sorted(MIGRATIONS.glob("*.sql")))
+    assert _sql_constant(sql, "max_papers") == limits.MAX_PAPERS
+    assert _sql_constant(sql, "max_student_bytes") == limits.MAX_STUDENT_BYTES
+
+
+def test_sql_constants_are_read_and_the_last_wins() -> None:
+    sql = "  max_papers constant integer := 3;\n  max_papers  constant integer := 2 * 5;\n"
+    assert _sql_constant(sql, "max_papers") == 10

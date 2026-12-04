@@ -386,6 +386,18 @@ class Session:
         )
         return response.status_code
 
+    def sign_upload(self, bucket: str, path: str) -> tuple[int, str]:
+        """Ask for a one-time upload URL; returns the status and the URL (or "")."""
+        response = self._http.post(f"/storage/v1/object/upload/sign/{bucket}/{path}", json={})
+        if response.status_code != 200:
+            return response.status_code, ""
+        return 200, f"{self.base_url}/storage/v1{response.json()['url']}"
+
+    def put_signed(self, url: str, data: bytes) -> int:
+        """Upload through a signed URL as a browser does: no session, just the URL's token."""
+        headers = {"apikey": self.anon_key, "Content-Type": "application/pdf"}
+        return httpx2.put(url, content=data, headers=headers, timeout=30).status_code
+
     def download(self, bucket: str, path: str) -> tuple[int, bytes]:
         response = self._http.get(f"/storage/v1/object/{bucket}/{path}")
         return response.status_code, response.content

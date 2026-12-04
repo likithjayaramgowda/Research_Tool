@@ -293,6 +293,9 @@ def test_every_sql_file_under_supabase_tests_is_safe_for_remote() -> None:
 
 def test_the_race_test_is_not_a_sql_file() -> None:
     """The race test commits on purpose, so it must never be picked up by `supabase test db`."""
-    race = SUPABASE_TESTS / "isolation" / "sql" / "race_global_ceiling.psql"
-    assert race.exists()
+    races = sorted((SUPABASE_TESTS / "isolation" / "sql").glob("race_*.psql"))
+    assert [race.name for race in races] == [
+        "race_global_ceiling.psql",
+        "race_upload_limits.psql",
+    ]
     assert not any("race" in f.name for f in SUPABASE_TESTS.rglob("*.sql"))

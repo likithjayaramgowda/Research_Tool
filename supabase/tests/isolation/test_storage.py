@@ -6,27 +6,43 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+import ids
 import pytest
 from supa import Session
+from test_papers import paper_row
 
 from litlens_core.limits import MAX_FILE_BYTES
 
 BUCKET = "papers"
 
 
+COLLECTIONS = {ids.A_USER: ids.A.collection, ids.B_USER: ids.B.collection}
+
+
 @dataclass(frozen=True)
 class Upload:
     path: str
     data: bytes
+    paper: str
+
+
+def _waiting(session: Session) -> Upload:
+    """A paper row waiting for its file, as the upload intent creates it. Nothing uploaded yet."""
+    row = paper_row(session, COLLECTIONS[session.user_id])
+    assert session.insert("papers", row).status == 201
+    data = f"%PDF-1.4 test file {uuid.uuid4()}".encode()
+    return Upload(path=row["storage_path"], data=data, paper=row["id"])
 
 
 def _upload(session: Session) -> Upload:
-    upload = Upload(
-        path=f"{session.user_id}/{uuid.uuid4()}.pdf",
-        data=f"%PDF-1.4 test file {uuid.uuid4()}".encode(),
-    )
+    upload = _waiting(session)
     assert session.upload(BUCKET, upload.path, upload.data) == 200
     return upload
+
+
+def _discard(session: Session, upload: Upload) -> None:
+    session.remove(BUCKET, [upload.path])
+    session.delete("papers", {"id": upload.paper})
 
 
 @pytest.fixture(scope="module")
@@ -34,14 +50,14 @@ def file_a(user_a: Session) -> Iterator[Upload]:
     """A uploads into their own folder (this exercises the upload policy as well)."""
     upload = _upload(user_a)
     yield upload
-    user_a.remove(BUCKET, [upload.path])
+    _discard(user_a, upload)
 
 
 @pytest.fixture(scope="module")
 def file_b(user_b: Session) -> Iterator[Upload]:
     upload = _upload(user_b)
     yield upload
-    user_b.remove(BUCKET, [upload.path])
+    _discard(user_b, upload)
 
 
 def _folder(upload: Upload) -> str:
@@ -62,11 +78,53 @@ def test_owner_deletes_own_file(user_a: Session) -> None:
     upload = _upload(user_a)
     assert user_a.remove(BUCKET, [upload.path]) == [upload.path]
     assert user_a.download(BUCKET, upload.path)[0] != 200
+    _discard(user_a, upload)
 
 
 def test_bucket_accepts_only_pdfs(user_a: Session) -> None:
-    path = f"{user_a.user_id}/{uuid.uuid4()}.txt"
-    assert user_a.upload(BUCKET, path, b"hello", content_type="text/plain") != 200
+    waiting = _waiting(user_a)
+    assert user_a.upload(BUCKET, waiting.path, b"hello", content_type="text/plain") != 200
+    _discard(user_a, waiting)
+
+
+# ── only for a waiting paper ───────────────────────────────────────────────────────────────
+def test_a_file_without_a_paper_is_refused(user_a: Session) -> None:
+    """Otherwise the 50 MB limit would mean nothing: files could be added with no row."""
+    path = f"{user_a.user_id}/{uuid.uuid4()}.pdf"
+    assert user_a.upload(BUCKET, path, b"%PDF-1.4 x") != 200
+    assert user_a.sign_upload(BUCKET, path)[0] != 200
+
+
+def test_a_paper_past_waiting_accepts_no_file(user_a: Session) -> None:
+    """Seed paper A is 'ready' and has no stored object, so only its status can refuse."""
+    path = f"{ids.A_USER}/a.pdf"
+    assert user_a.upload(BUCKET, path, b"%PDF-1.4 x") != 200
+    assert user_a.sign_upload(BUCKET, path)[0] != 200
+
+
+def test_a_stored_file_cannot_be_overwritten(user_a: Session, file_a: Upload) -> None:
+    assert user_a.upload(BUCKET, file_a.path, b"%PDF-1.4 swapped", upsert=True) != 200
+    assert user_a.upload(BUCKET, file_a.path, b"%PDF-1.4 swapped") != 200
+    assert user_a.download(BUCKET, file_a.path) == (200, file_a.data)
+
+
+def test_a_signed_url_takes_the_waiting_papers_file_once(user_a: Session) -> None:
+    waiting = _waiting(user_a)
+    status, url = user_a.sign_upload(BUCKET, waiting.path)
+    assert status == 200
+    assert user_a.put_signed(url, waiting.data) == 200
+    assert user_a.put_signed(url, b"%PDF-1.4 again") != 200
+    assert user_a.download(BUCKET, waiting.path) == (200, waiting.data)
+    _discard(user_a, waiting)
+
+
+def test_nobody_else_can_get_a_url_for_a_users_waiting_paper(
+    user_a: Session, user_b: Session, anon: Session
+) -> None:
+    waiting = _waiting(user_a)
+    assert user_b.sign_upload(BUCKET, waiting.path)[0] != 200
+    assert anon.sign_upload(BUCKET, waiting.path)[0] != 200
+    _discard(user_a, waiting)
 
 
 def test_bucket_is_private(nobody: Session, file_a: Upload) -> None:
@@ -87,9 +145,10 @@ def test_cannot_list_another_users_folder(user_a: Session, file_b: Upload) -> No
 def test_cannot_upload_into_another_users_folder(
     user_a: Session, user_b: Session, file_b: Upload
 ) -> None:
-    planted = f"{_folder(file_b)}/{uuid.uuid4()}.pdf"
-    assert user_a.upload(BUCKET, planted, b"%PDF-1.4 planted") != 200
-    assert planted.split("/", 1)[1] not in user_b.list_folder(BUCKET, _folder(file_b))[1]
+    waiting = _waiting(user_b)  # even B's own waiting paper does not let A put the file there
+    assert user_a.upload(BUCKET, waiting.path, b"%PDF-1.4 planted") != 200
+    assert waiting.path.split("/", 1)[1] not in user_b.list_folder(BUCKET, _folder(file_b))[1]
+    _discard(user_b, waiting)
 
 
 def test_cannot_overwrite_another_users_file(
@@ -139,13 +198,14 @@ MAX_FILE = MAX_FILE_BYTES  # the same constant the API will use (R4, D30)
 
 
 def test_a_file_at_the_limit_is_accepted(user_a: Session) -> None:
-    path = f"{user_a.user_id}/{uuid.uuid4()}.pdf"
-    assert user_a.upload(BUCKET, path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 9)) == 200
-    user_a.remove(BUCKET, [path])
+    waiting = _waiting(user_a)
+    assert user_a.upload(BUCKET, waiting.path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 9)) == 200
+    _discard(user_a, waiting)
 
 
 def test_a_file_over_the_limit_is_refused(user_a: Session) -> None:
-    path = f"{user_a.user_id}/{uuid.uuid4()}.pdf"
-    status = user_a.upload(BUCKET, path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 8))
+    waiting = _waiting(user_a)
+    status = user_a.upload(BUCKET, waiting.path, b"%PDF-1.4 " + b"0" * (MAX_FILE - 8))
     assert status in (400, 413), status
-    assert path.split("/", 1)[1] not in user_a.list_folder(BUCKET, user_a.user_id)[1]
+    assert waiting.path.split("/", 1)[1] not in user_a.list_folder(BUCKET, user_a.user_id)[1]
+    _discard(user_a, waiting)

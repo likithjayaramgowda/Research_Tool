@@ -1,0 +1,124 @@
+-- Racing the upload limits (R4, slice 1.1). Run ONLY by test_race.py, never directly.
+--
+-- .psql, not .sql, for the same reason as race_global_ceiling.psql: it commits, and
+-- `supabase test db` must never pick it up.
+--
+-- Two students, ten simultaneous inserts each, through the same role and claims the API uses:
+--   counter  holds 28 papers: exactly 2 more may be added (30);
+--   filler   holds 40 MiB:    exactly 2 more of 5 MiB may be added (50 MiB, inclusive).
+-- Each racer keeps its transaction open for a moment after inserting, so all of them overlap.
+-- Without the per-student lock every one would count the same starting state and succeed.
+\set ON_ERROR_STOP on
+begin;
+
+do $$
+begin
+  if not exists (select 1 from auth.users where email = 'user-a@litlens.test') then
+    raise exception 'refusing to race: this is not a seeded local test database';
+  end if;
+end $$;
+
+create extension if not exists dblink with schema extensions;
+select set_config('race.db_host', :'db_host', true) is not null as host_set \g /dev/null
+
+create function pg_temp.dsn() returns text language sql stable as $$
+  select format('host=%s port=5432 dbname=postgres user=postgres password=postgres',
+                current_setting('race.db_host'))
+$$;
+
+create function pg_temp.clean_up() returns void language plpgsql as $$
+begin
+  perform extensions.dblink_exec('admin',
+    'delete from auth.users where id::text like ''f1000000-0000-0000-0000-%''');
+end;
+$$;
+
+create temp table outcomes (student text, ok boolean, message text);
+create temp table held (student text, papers integer, bytes bigint);
+
+do $$
+declare
+  who     record;
+  conn    text;
+  claims  text;
+begin
+  perform extensions.dblink_connect('admin', pg_temp.dsn());
+  perform pg_temp.clean_up();
+  begin
+    perform extensions.dblink_exec('admin', $sql$
+      insert into auth.users (id, is_anonymous) values
+        ('f1000000-0000-0000-0000-000000000001', false),
+        ('f1000000-0000-0000-0000-000000000002', false);
+      insert into public.collections (id, owner_id, name) values
+        ('f1c00000-0000-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000001', 'counter'),
+        ('f1c00000-0000-0000-0000-000000000002', 'f1000000-0000-0000-0000-000000000002', 'filler');
+      insert into public.papers (collection_id, storage_path, original_filename, file_size_bytes)
+        select 'f1c00000-0000-0000-0000-000000000001', 'race/count-' || n, 'x.pdf', 1
+          from generate_series(1, 28) n;
+      insert into public.papers (collection_id, storage_path, original_filename, file_size_bytes)
+        select 'f1c00000-0000-0000-0000-000000000002', 'race/bytes-' || n, 'x.pdf', 20 * 1024 * 1024
+          from generate_series(1, 2) n;
+    $sql$);
+
+    for who in
+      select * from (values
+        ('counter', 'f1000000-0000-0000-0000-000000000001', 'f1c00000-0000-0000-0000-000000000001', 1::bigint),
+        ('filler',  'f1000000-0000-0000-0000-000000000002', 'f1c00000-0000-0000-0000-000000000002', 5 * 1024 * 1024::bigint)
+      ) as s(name, uid, collection, size)
+    loop
+      claims := json_build_object('sub', who.uid, 'role', 'authenticated', 'is_anonymous', false)::text;
+      for n in 1..10 loop
+        conn := who.name || n;
+        perform extensions.dblink_connect(conn, pg_temp.dsn());
+        perform extensions.dblink_exec(conn, format('set %I = %L', 'request.jwt.claims', claims));
+        perform extensions.dblink_exec(conn, 'set role authenticated');
+      end loop;
+      for n in 1..10 loop
+        perform extensions.dblink_send_query(who.name || n, format($q$
+          do $do$
+          declare paper uuid := gen_random_uuid();
+          begin
+            insert into public.papers (id, collection_id, storage_path, original_filename, file_size_bytes)
+            values (paper, %L, %L || paper || '.pdf', 'race.pdf', %s);
+            perform pg_sleep(0.3);
+          end $do$
+        $q$, who.collection, who.uid || '/', who.size));
+      end loop;
+      for n in 1..10 loop
+        conn := who.name || n;
+        begin
+          perform * from extensions.dblink_get_result(conn) as t(r text);
+          insert into outcomes values (who.name, true, null);
+        exception when others then
+          insert into outcomes values (who.name, false, sqlerrm);
+        end;
+        perform * from extensions.dblink_get_result(conn, false) as t(r text);
+        perform extensions.dblink_disconnect(conn);
+      end loop;
+      insert into held
+        select who.name, count(*), sum(file_size_bytes) from public.papers
+         where collection_id = who.collection::uuid;
+    end loop;
+  exception when others then
+    perform pg_temp.clean_up();
+    raise;
+  end;
+  perform pg_temp.clean_up();
+  perform extensions.dblink_disconnect('admin');
+end $$;
+
+select json_build_object(
+  'counter_added', (select count(*) from outcomes where student = 'counter' and ok),
+  'counter_refused', (select count(*) from outcomes
+                       where student = 'counter' and message like '%paper_limit_reached%'),
+  'counter_holds', (select papers from held where student = 'counter'),
+  'filler_added', (select count(*) from outcomes where student = 'filler' and ok),
+  'filler_refused', (select count(*) from outcomes
+                      where student = 'filler' and message like '%storage_limit_reached%'),
+  'filler_bytes', (select bytes from held where student = 'filler'),
+  'other_errors', (select coalesce(json_agg(message), '[]') from outcomes
+                    where not ok and message !~ '(paper|storage)_limit_reached'),
+  'leftover_racers', (select count(*) from auth.users where id::text like 'f1000000-%')
+);
+
+rollback;

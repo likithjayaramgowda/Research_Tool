@@ -5,7 +5,7 @@
 -- default privileges left wide open.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(17);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
@@ -118,6 +118,26 @@ select ok(
            where conname = 'usage_global_within_ceiling'
              and conrelid = 'private.usage_global'::regclass),
   'the global counter cannot exceed its ceiling, whatever code writes it'
+);
+
+-- Slice 1.1: the upload limits cannot be raced or skipped, and Storage takes a file only for a
+-- paper waiting for it.
+select is(
+  (select format('%s|%s', t.tgenabled, p.prosecdef) from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+    where t.tgrelid = 'public.papers'::regclass and t.tgname = 'papers_enforce_upload_limits'),
+  'O|f',
+  'the upload limits trigger is on, and is not security definer (D22)'
+);
+
+select is(
+  (select array_agg(format('%s|%s', policyname, cmd) order by policyname)
+     from pg_policies where schemaname = 'storage' and tablename = 'objects'),
+  array[
+    'papers bucket: delete from own folder|DELETE',
+    'papers bucket: read own folder or demo|SELECT',
+    'papers bucket: upload for a waiting paper|INSERT'
+  ],
+  'Storage lets a session read, delete, and upload for a waiting paper; nothing replaces a file'
 );
 
 select * from finish();

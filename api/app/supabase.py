@@ -1,0 +1,170 @@
+"""Calls to Supabase made AS THE USER: the public anon key plus the user's own token.
+
+There is no service-role key here and there must never be one (D22, D28). Every call is checked
+by Supabase Auth, row-level security and the Storage policies exactly as if the browser had made
+it. The API adds limits, readable errors and ordering; it adds no privilege.
+
+Standard library only (no new dependency in the Vercel bundle). One HTTPS connection is opened
+per API request and reused for that request's calls, because each new one costs a few hundred
+milliseconds (decisions log, capacity estimates).
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, cast
+from urllib.parse import quote, urlencode, urlsplit
+
+BUCKET = "papers"
+TIMEOUT_SECONDS = 15.0
+Row = dict[str, Any]
+
+
+class SupabaseError(Exception):
+    """Supabase could not be reached, or answered in a way the API has no meaning for."""
+
+
+@dataclass(frozen=True)
+class Reply:
+    status: int
+    #: The decoded JSON body, or None if there was none (or it was not JSON).
+    body: object = None
+
+
+#: method, path with query, headers, body -> reply
+Send = Callable[[str, str, Mapping[str, str], bytes | None], Reply]
+
+
+class Connection:
+    """One keep-alive connection to the Supabase project."""
+
+    def __init__(self, url: str) -> None:
+        parts = urlsplit(url)
+        kind = (
+            http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+        )
+        self._http = kind(parts.netloc, timeout=TIMEOUT_SECONDS)
+
+    def send(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
+        try:
+            self._http.request(method, path, body=body, headers=dict(headers))
+            response = self._http.getresponse()
+            raw = response.read()  # always drain, or the connection cannot be reused
+        except (OSError, http.client.HTTPException) as error:
+            self._http.close()
+            raise SupabaseError(type(error).__name__) from error
+        try:
+            decoded: object = json.loads(raw) if raw else None
+        except ValueError:
+            decoded = None
+        return Reply(response.status, decoded)
+
+    def close(self) -> None:
+        self._http.close()
+
+
+def _rows(reply: Reply) -> list[Row]:
+    body: Any = reply.body
+    if not 200 <= reply.status < 300 or not isinstance(reply.body, list):
+        raise SupabaseError(f"expected rows, got status {reply.status}")
+    return cast(list[Row], body)
+
+
+def _object(body: object) -> Row:
+    return cast(Row, body) if isinstance(body, dict) else {}
+
+
+def error_message(reply: Reply) -> str:
+    """The `message` of a PostgREST error body, or an empty string."""
+    return str(_object(reply.body).get("message") or "")
+
+
+@dataclass(frozen=True)
+class User:
+    id: str
+    is_anonymous: bool
+
+
+class UserSupabase:
+    """The few calls the upload flow needs, each with this user's own token."""
+
+    def __init__(self, url: str, anon_key: str, token: str, send: Send) -> None:
+        self._url = url
+        self._headers = {"apikey": anon_key, "Authorization": f"Bearer {token}"}
+        self._send = send
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        json_body: object = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> Reply:
+        sent = {**self._headers, "Accept": "application/json", **(headers or {})}
+        body: bytes | None = None
+        if json_body is not None:
+            sent["Content-Type"] = "application/json"
+            body = json.dumps(json_body).encode()
+        return self._send(method, path, sent, body)
+
+    # ── auth ────────────────────────────────────────────────────────────────────────────────
+    def user(self) -> User | None:
+        """Who this token belongs to, as Supabase Auth sees it; None if it is not valid."""
+        reply = self._call("GET", "/auth/v1/user")
+        if reply.status in (401, 403):
+            return None
+        found = _object(reply.body)
+        if reply.status != 200 or not isinstance(found.get("id"), str):
+            raise SupabaseError(f"auth answered {reply.status}")
+        return User(id=found["id"], is_anonymous=found.get("is_anonymous") is not False)
+
+    # ── tables ──────────────────────────────────────────────────────────────────────────────
+    def own_collection(self, user_id: str) -> str | None:
+        """The user's oldest collection. v1 has one library per student."""
+        query = urlencode(
+            {"select": "id", "owner_id": f"eq.{user_id}", "order": "created_at,id", "limit": "1"}
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/collections?{query}"))
+        return str(rows[0]["id"]) if rows else None
+
+    def create_collection(self, user_id: str) -> str:
+        reply = self._call(
+            "POST",
+            "/rest/v1/collections",
+            {"owner_id": user_id, "name": "My library"},
+            {"Prefer": "return=representation"},
+        )
+        return str(_rows(reply)[0]["id"])
+
+    def own_papers(self, user_id: str) -> list[Row]:
+        """The user's own papers: never the demo's, though RLS lets them read those too."""
+        query = urlencode(
+            {
+                "select": "id,storage_path,file_size_bytes,status,collections!inner(owner_id)",
+                "collections.owner_id": f"eq.{user_id}",
+            }
+        )
+        return _rows(self._call("GET", f"/rest/v1/papers?{query}"))
+
+    def insert_paper(self, row: Row) -> Reply:
+        return self._call("POST", "/rest/v1/papers", row, {"Prefer": "return=minimal"})
+
+    def delete_paper(self, paper_id: str) -> list[Row]:
+        """The deleted rows: empty if there was nothing this user may delete."""
+        query = urlencode({"id": f"eq.{paper_id}"})
+        reply = self._call(
+            "DELETE", f"/rest/v1/papers?{query}", headers={"Prefer": "return=representation"}
+        )
+        return _rows(reply)
+
+    # ── storage ─────────────────────────────────────────────────────────────────────────────
+    def signed_upload_url(self, path: str) -> str:
+        """A one-time URL (two hours) the browser can PUT this one file to."""
+        reply = self._call("POST", f"/storage/v1/object/upload/sign/{BUCKET}/{quote(path)}", {})
+        relative = _object(reply.body).get("url")
+        if reply.status != 200 or not isinstance(relative, str):
+            raise SupabaseError(f"storage would not sign an upload: {reply.status}")
+        return f"{self._url}/storage/v1{relative}"
