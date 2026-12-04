@@ -8,6 +8,19 @@ authors = [{ name = "Likith Jayaram Gowda" }]
 dependencies = [
     "litlens-core",
     "modal>=1.0",
+    # Light: installed everywhere, so tests and the fallback parser need no ML libraries.
+    "httpx2>=2.16.2",
+    "pypdfium2>=5.15,<6",
+    "tokenizers>=0.23,<1",
+]
+
+# Heavy: Docling and PyTorch (CPU). Only the Modal image and `uv sync --all-packages --extra parse`
+# install these; CI does not, and the bundle guard keeps them out of core and the API.
+[project.optional-dependencies]
+parse = [
+    "docling>=2.156,<3",
+    "torch>=2.6",
+    "torchvision>=0.21",
 ]
 
 [tool.uv.sources]

@@ -6,7 +6,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^worker/litlens_worker/data/ # the tokenizer is kept byte for byte
       - id: end-of-file-fixer
+        exclude: ^worker/litlens_worker/data/
       - id: check-yaml
         exclude: ^apps/web/pnpm-lock\.yaml$
       - id: check-toml

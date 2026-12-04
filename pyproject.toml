@@ -26,10 +26,19 @@ members = ["api", "worker", "packages/core"]
 
 [tool.uv.sources]
 litlens-core = { workspace = true }
+# CPU-only PyTorch: the default PyPI wheel for Linux drags in gigabytes of CUDA libraries that
+# neither the laptop nor the Modal CPU container can use.
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["packages/core/tests", "api/tests", "worker/tests", "scripts/tests"]
-pythonpath = ["packages/core/src", "api", "api/tests", "worker", "scripts"]
+pythonpath = ["packages/core/src", "api", "api/tests", "worker", "worker/tests", "scripts"]
 
 [tool.ruff]
 line-length = 100
@@ -40,7 +49,7 @@ extend-exclude = ["apps"]
 select = ["E", "F", "I", "UP", "B", "SIM", "N", "ANN"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "litlens_core", "litlens_worker", "check_lock_sources"]
+known-first-party = ["app", "litlens_core", "litlens_worker", "check_lock_sources", "pdfs", "fakes"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["ANN"]
@@ -50,6 +59,6 @@ include = ["api", "worker", "packages", "supabase/tests", "scripts"]
 exclude = ["**/.venv", "**/node_modules"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-extraPaths = ["api", "api/tests", "worker", "packages/core/src", "supabase/tests/isolation", "scripts"]
+extraPaths = ["api", "api/tests", "worker", "worker/tests", "worker/integration", "packages/core/src", "supabase/tests/isolation", "scripts"]
 venvPath = "."
 venv = ".venv"
