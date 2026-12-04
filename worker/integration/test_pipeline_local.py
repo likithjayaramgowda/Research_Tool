@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import cast
+from uuid import UUID
 
 import httpx2
 import pytest
 from student import Student
+from supa import local_db_container
 
 import pdfs
 from litlens_worker.embedder import EdgeEmbedder
@@ -17,6 +21,7 @@ from litlens_worker.pipeline import Embedder, Outcome, Pipeline
 from litlens_worker.store import Row, SupabaseStore
 
 Worker = tuple[SupabaseStore, Pipeline]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def chunks_of(store: SupabaseStore, paper: str) -> list[Row]:
@@ -28,10 +33,18 @@ def chunks_of(store: SupabaseStore, paper: str) -> list[Row]:
     return cast(list[Row], response.json())
 
 
-def jobs_for(store: SupabaseStore, paper: str) -> bool:
-    """Whether a job for this paper is still queued and visible."""
-    job = store.read(0, paper)
-    return job is not None
+def jobs_for(paper: str) -> int:
+    """How many jobs for this paper are in the queue, hidden ones included. Asked of the database
+    itself: reading the queue would only ever show the visible ones."""
+    query = f"select count(*) from pgmq.q_parse_jobs where message ->> 'paper_id' = '{UUID(paper)}'"
+    container = local_db_container(ROOT / "supabase" / "config.toml")
+    found = subprocess.run(
+        ["docker", "exec", container, "psql", "-U", "postgres", "-X", "-At", "-c", query],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return int(found.stdout)
 
 
 def run(worker: Worker, paper: str) -> list[Outcome]:
@@ -61,7 +74,7 @@ def test_a_normal_paper_becomes_ready_with_chunks_and_vectors(
     assert {c["section"] for c in chunks if c["is_reference"]} == {"References"}
     # The owner reads their own chunks through RLS.
     assert len(student.session.select("chunks", {"paper_id": paper}).rows) == len(chunks)
-    assert not jobs_for(worker[0], paper)
+    assert not jobs_for(paper)
 
 
 def test_a_job_run_twice_leaves_one_set_of_chunks(student: Student, worker: Worker) -> None:
@@ -86,7 +99,7 @@ def test_refused_papers_fail_readably_and_can_be_deleted(
     assert (outcome.result, outcome.reason) == ("failed", reason)
     row = student.paper(paper)
     assert (row["status"], row["error"]) == ("failed", reason)
-    assert chunks_of(worker[0], paper) == [] and not jobs_for(worker[0], paper)
+    assert chunks_of(worker[0], paper) == [] and not jobs_for(paper)
     student.delete(paper)
     assert student.session.select("papers", {"id": paper}).rows == []
 
@@ -115,14 +128,15 @@ def test_a_paper_deleted_mid_run_leaves_no_chunks(student: Student, worker: Work
     assert outcome.result == "gone"
     assert chunks_of(store, paper) == []
     assert student.session.select("papers", {"id": paper}).rows == []
-    assert not jobs_for(store, paper)
+    assert not jobs_for(paper)
 
 
 def test_a_deleted_papers_job_is_skipped(student: Student, worker: Worker) -> None:
     paper = student.upload(pdfs.normal(), "Deleted before.pdf")
     student.delete(paper)
+    assert jobs_for(paper) == 1  # deleting a paper does not delete its job
     assert [o.result for o in run(worker, paper)] == ["gone"]
-    assert chunks_of(worker[0], paper) == [] and not jobs_for(worker[0], paper)
+    assert chunks_of(worker[0], paper) == [] and not jobs_for(paper)
 
 
 def test_chunks_cannot_be_saved_for_a_paper_that_is_gone(student: Student, worker: Worker) -> None:
@@ -171,7 +185,7 @@ def test_three_failures_end_in_a_readable_failed(student: Student, worker: Worke
             store.retry(job.msg_id, 0)  # rather than wait out the real delay
     row = student.paper(paper)
     assert (row["status"], row["error"]) == ("failed", "processing_failed")
-    assert chunks_of(store, paper) == [] and not jobs_for(store, paper)
+    assert chunks_of(store, paper) == [] and not jobs_for(paper)
 
 
 def test_a_file_swapped_for_a_larger_one_is_refused_and_removed(
