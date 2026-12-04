@@ -123,7 +123,7 @@ jobs:
     # Both of Cloudflare's published test SITE keys are used: the always-pass one for the main
     # server and the always-fail one for a second server on the same build. (The always-fail
     # SECRET is the captcha-fail job above.) The real Google round trip cannot run in CI.
-    name: Web e2e (sign-in, sessions, uploads, demo loop, lens)
+    name: Web e2e and worker (sign-in, uploads, processing, demo loop, lens)
     runs-on: ubuntu-latest
     env:
       SUPABASE_AUTH_CAPTCHA_SECRET: 1x0000000000000000000000000000000AA
@@ -154,21 +154,24 @@ jobs:
       - name: Install Python 3.12 and the API (uploads go through the real API)
         working-directory: .
         run: uv sync --all-packages --locked
-      - name: Start Supabase (database, auth, REST, storage)
+      - name: Start Supabase (database, auth, REST, storage, Realtime, the embed function)
         working-directory: .
         run: >-
           supabase start
-          -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          -x imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
       - name: Hand the local anon key (public) to the web build
         working-directory: .
         run: >-
           supabase status -o env
           | sed -n 's/^ANON_KEY="\(.*\)"$/NEXT_PUBLIC_SUPABASE_ANON_KEY=\1/p' >> "$GITHUB_ENV"
+      - name: Worker pipeline against local Supabase (queue, storage, embeddings; no Docling)
+        working-directory: .
+        run: uv run pytest worker/integration -v
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
-      - name: Sign-in, session, upload, demo-loop (D27) and lens tests (builds first)
+      - name: Sign-in, session, upload, processing, Realtime, demo-loop (D27) and lens tests
         # The `auth-` specs plus every test tagged @ci: the highlighter checks (D27) and the
         # workspace lens. See the test:e2e:ci script.
         run: pnpm test:e2e:ci
