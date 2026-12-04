@@ -1,9 +1,10 @@
 "use client";
 
-import { CircleAlertIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogClose,
@@ -16,17 +17,10 @@ import {
 import { draft } from "@/lib/copy";
 import { toUploadError } from "@/lib/uploads/api";
 import { type UploadErrorCode, uploadMessage } from "@/lib/uploads/messages";
-import type { LibraryPaper, LibraryStatus } from "@/lib/uploads/papers";
+import type { LibraryPaper } from "@/lib/uploads/papers";
+import { failureReason, isBeingProcessed, STATUS_TEXT } from "@/lib/uploads/processing";
 import { formatSize } from "@/lib/uploads/validate";
 import { cn } from "@/lib/utils";
-
-const STATUS_TEXT: Record<LibraryStatus, string> = {
-  uploading: draft("Upload not finished. Delete it and upload the file again."),
-  uploaded: draft("Uploaded, waiting to be processed"),
-  reading: draft("Reading"),
-  ready: draft("Ready"),
-  failed: draft("This file could not be read."),
-};
 
 interface LibraryPaperRowProps {
   paper: LibraryPaper;
@@ -38,34 +32,53 @@ interface LibraryPaperRowProps {
 /** One of the visitor's own papers, with a way to delete it. */
 export function LibraryPaperRow({ paper, selected, onSelect, onDelete }: LibraryPaperRowProps) {
   const name = paper.title ?? paper.fileName;
+  const processing = isBeingProcessed(paper.status);
+  const status = STATUS_TEXT[paper.status];
   return (
     <li
       data-testid="library-paper"
+      data-status={paper.status}
       className={cn(
         "border-rule flex items-start gap-2 border-b py-3 last:border-b-0",
         selected && "bg-accent -mx-3 rounded-md px-3",
       )}
     >
-      <button
-        type="button"
-        onClick={() => onSelect(paper.id)}
-        aria-current={selected ? "true" : undefined}
-        className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left"
-      >
-        <span className="font-heading text-sm leading-snug font-semibold break-words">{name}</span>
-        <span className="text-graphite text-xs">{formatSize(paper.size)}</span>
-        <span
-          className={cn(
-            "mt-1 flex items-start gap-2 text-xs font-semibold",
-            paper.status === "failed" && "text-alert",
-          )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => onSelect(paper.id)}
+          aria-current={selected ? "true" : undefined}
+          className="flex flex-col gap-1 rounded-md text-left"
         >
-          {paper.status === "failed" && (
-            <CircleAlertIcon className="text-alert size-4 shrink-0" aria-hidden />
-          )}
-          {STATUS_TEXT[paper.status]}
-        </span>
-      </button>
+          <span className="font-heading text-sm leading-snug font-semibold break-words">
+            {name}
+          </span>
+          <span className="text-graphite text-xs">{formatSize(paper.size)}</span>
+          <span
+            className={cn(
+              "mt-1 flex items-start gap-2 text-xs font-semibold",
+              paper.status === "failed" && "text-alert",
+            )}
+          >
+            {paper.status === "ready" && (
+              <CheckIcon className="text-graphite size-4 shrink-0" aria-hidden />
+            )}
+            {paper.status === "failed" && (
+              <CircleAlertIcon className="text-alert size-4 shrink-0" aria-hidden />
+            )}
+            {paper.status === "failed" ? failureReason(paper.error) : status}
+            {processing && <span className="text-graphite tabular-nums">{paper.progress}%</span>}
+          </span>
+        </button>
+        {processing && (
+          // The bar jumps to each new value: nothing moves by itself on a reading surface (D19).
+          <Progress
+            value={paper.progress}
+            aria-label={`${status}: ${name}`}
+            className="w-full **:data-[slot=progress-indicator]:transition-none"
+          />
+        )}
+      </div>
       <DeleteButton name={name} onDelete={() => onDelete(paper.id)} />
     </li>
   );

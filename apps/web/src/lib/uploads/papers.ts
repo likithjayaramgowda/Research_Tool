@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type LibraryStatus = "uploading" | "uploaded" | "reading" | "ready" | "failed";
+export type LibraryStatus =
+  "uploading" | "uploaded" | "reading" | "parsing" | "chunking" | "embedding" | "ready" | "failed";
 
 /** One of the visitor's own papers, as the library lists it. */
 export interface LibraryPaper {
@@ -9,6 +10,10 @@ export interface LibraryPaper {
   title: string | null;
   status: LibraryStatus;
   size: number;
+  /** 0 to 100 through the stages. */
+  progress: number;
+  /** Why it failed, as a code (processing.ts has the sentences). */
+  error: string | null;
 }
 
 /**
@@ -23,7 +28,9 @@ export async function listOwnPapers(
 ): Promise<LibraryPaper[]> {
   const { data, error } = await client
     .from("papers")
-    .select("id, original_filename, title, status, file_size_bytes, collections!inner(owner_id)")
+    .select(
+      "id, original_filename, title, status, progress, error, file_size_bytes, collections!inner(owner_id)",
+    )
     .eq("collections.owner_id", userId)
     .order("created_at")
     .order("id");
@@ -34,5 +41,7 @@ export async function listOwnPapers(
     title: (row.title as string | null) || null,
     status: row.status as LibraryStatus,
     size: Number(row.file_size_bytes),
+    progress: Number(row.progress ?? 0),
+    error: (row.error as string | null) || null,
   }));
 }
