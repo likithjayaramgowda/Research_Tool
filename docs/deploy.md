@@ -39,7 +39,7 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    ```sh
    supabase login
    supabase link --project-ref <ref>
-   supabase db push --remote --dry-run        # Target: Research_Tool; lists the 8 migrations
+   supabase db push --remote --dry-run        # Target: Research_Tool; lists the migrations not yet applied (12 on a new project)
    supabase db push --remote --yes            # NEVER add --include-seed: seed.sql has test users
    ```
 3. Check in the SQL editor that the seed did not run and the demo collection did:
@@ -53,10 +53,10 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    does not exist". It is harmless (the files roll back, the guard test in CI proves that, and row
    counts were identical before and after), but it proves nothing. **Do not install pgTAP or any
    other extension on the hosted database to make it work.** The hosted check is
-   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): the same 14
-   assertions as the pgTAP file, as one read-only SELECT:
+   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): 19
+   structural assertions mirroring the pgTAP files, as one read-only SELECT:
    ```sh
-   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 14 rows, all ok = true
+   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 19 rows, all ok = true
    ```
    Whatever you run, take a row-count snapshot first and compare afterwards.
 
@@ -144,6 +144,9 @@ Then by hand:
 - [ ] The web pages load. **If every page returns 500, a `NEXT_PUBLIC_SUPABASE_*` variable is missing**
       (the request proxy throws on every page); `vercel env ls` lists names only.
 - [ ] Google sign-in with a real account lands in the workspace.
+- [ ] In the workspace: upload a small PDF, see "Uploaded, waiting to be processed", delete it, and
+      confirm in Supabase that the `papers` row and the Storage object are both gone. A non-PDF and a
+      file over 20 MB are refused.
 - [ ] "Try the demo" passes the real Turnstile and reaches the demo.
 - [ ] From a demo session, "Continue with Google" upgrades it (same user id; ADR 0012).
 - [ ] The cron is registered: `vercel crons ls` lists `/api/v1/cron/keep-alive`, `0 6 * * *`.
