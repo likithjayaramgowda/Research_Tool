@@ -167,7 +167,9 @@ def test_owner_changes_own_title(user_a: Session, own_paper: dict[str, str]) -> 
     "change",
     [
         {"status": "ready"},
+        {"status": "reading"},
         {"status": "failed"},
+        {"status": "uploaded"},  # allowed only once the file is there: see test_upload_api.py
         {"progress": 100},
         {"storage_path": f"{ids.B_USER}/stolen.pdf"},
         {"collection_id": ids.A.collection},
@@ -179,7 +181,9 @@ def test_owner_changes_own_title(user_a: Session, own_paper: dict[str, str]) -> 
     ],
     ids=[
         "ready",
+        "reading",
         "failed",
+        "uploaded-without-file",
         "progress",
         "path",
         "collection-own",

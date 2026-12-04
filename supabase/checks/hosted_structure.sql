@@ -79,12 +79,12 @@ select n, name, ok, actual from (values
  (14, 'the global counter cannot exceed its ceiling, whatever code writes it',
      exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling' and conrelid = 'private.usage_global'::regclass),
      exists (select 1 from pg_constraint where conname = 'usage_global_within_ceiling')::text),
- (15, 'the only column of papers a user may update is title (D31)',
+ (15, 'a user may update only title, and status through the guarded step (D31 as amended)',
      not has_table_privilege('authenticated', 'public.papers', 'UPDATE')
        and not has_any_column_privilege('anon', 'public.papers', 'UPDATE')
        and (select array_agg(attname::text order by attname::text) from pg_attribute
              where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
-               and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')) = array['title'],
+               and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')) = array['status', 'title'],
      (select coalesce(string_agg(attname::text, ',' order by attname::text), 'none') from pg_attribute
        where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
          and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE'))),
@@ -103,6 +103,23 @@ select n, name, ok, actual from (values
      and (select with_check like '%uploading%' from pg_policies
            where schemaname = 'storage' and policyname = 'papers bucket: upload for a waiting paper'),
      (select coalesce(string_agg(policyname || ' ' || cmd, '; ' order by policyname), 'none')
-        from pg_policies where schemaname = 'storage' and tablename = 'objects'))
+        from pg_policies where schemaname = 'storage' and tablename = 'objects')),
+ (18, 'the status guard and the parse-job trigger are on, and neither is security definer',
+     (select array_agg(format('%s|%s|%s', t.tgname, t.tgenabled, p.prosecdef) order by t.tgname)
+        from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+       where t.tgrelid = 'public.papers'::regclass and t.tgname in ('papers_guard_status', 'papers_queue_parse_job'))
+     = array['papers_guard_status|O|f', 'papers_queue_parse_job|O|f'],
+     (select coalesce(string_agg(tgname, ',' order by tgname), 'none') from pg_trigger
+       where tgrelid = 'public.papers'::regclass and not tgisinternal)),
+ (19, 'the parse queue: row security on, nothing for anon, users cannot read, change or delete jobs',
+     (select c.relrowsecurity
+         and not has_schema_privilege('anon', 'pgmq', 'usage')
+         and not has_table_privilege('authenticated', c.oid, 'DELETE')
+         and not has_table_privilege('authenticated', c.oid, 'UPDATE')
+         and not has_column_privilege('authenticated', c.oid, 'message', 'SELECT')
+        from pg_class c where c.oid = to_regclass('pgmq.q_parse_jobs')),
+     (select format('rls=%s policies=%s', c.relrowsecurity,
+        (select count(*) from pg_policies where schemaname = 'pgmq' and tablename = 'q_parse_jobs'))
+        from pg_class c where c.oid = to_regclass('pgmq.q_parse_jobs')))
 ) as t(n, name, ok, actual)
 order by n;

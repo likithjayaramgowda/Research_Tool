@@ -5,7 +5,7 @@
 -- default privileges left wide open.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(19);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
@@ -43,8 +43,8 @@ select is(
        where attrelid = 'public.papers'::regclass and attnum > 0 and not attisdropped
          and has_column_privilege('authenticated', attrelid, attnum, 'UPDATE')),
      has_any_column_privilege('anon', 'public.papers', 'UPDATE'))),
-  'table=f authenticated=title anon=f',
-  'the only column of papers a user may update is title (D31)'
+  'table=f authenticated=status,title anon=f',
+  'a user may update only title, and status through the guarded step (D31 as amended)'
 );
 
 select is(
@@ -138,6 +138,25 @@ select is(
     'papers bucket: upload for a waiting paper|INSERT'
   ],
   'Storage lets a session read, delete, and upload for a waiting paper; nothing replaces a file'
+);
+
+select is(
+  (select array_agg(format('%s|%s|%s', t.tgname, t.tgenabled, p.prosecdef) order by t.tgname)
+     from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+    where t.tgrelid = 'public.papers'::regclass and t.tgname in ('papers_guard_status', 'papers_queue_parse_job')),
+  array['papers_guard_status|O|f', 'papers_queue_parse_job|O|f'],
+  'the status guard and the parse-job trigger are on, and neither is security definer'
+);
+
+select is(
+  (select format('rls=%s anon=%s delete=%s read=%s',
+     c.relrowsecurity,
+     has_schema_privilege('anon', 'pgmq', 'usage'),
+     has_table_privilege('authenticated', c.oid, 'DELETE') or has_table_privilege('authenticated', c.oid, 'UPDATE'),
+     has_column_privilege('authenticated', c.oid, 'message', 'SELECT'))
+     from pg_class c where c.oid = 'pgmq.q_parse_jobs'::regclass),
+  'rls=t anon=f delete=f read=f',
+  'the parse queue: row security on, nothing for anon, users cannot read, change or delete jobs'
 );
 
 select * from finish();

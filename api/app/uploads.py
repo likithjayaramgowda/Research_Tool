@@ -82,6 +82,40 @@ def create_upload(caller: SignedIn, request: IntentRequest) -> IntentResponse:
     return IntentResponse(paper_id=paper_id, upload_url=url)
 
 
+class PaperStatus(BaseModel):
+    paper_id: str
+    status: str
+
+
+def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
+    db = caller.db
+    paper = db.own_paper(caller.user_id, paper_id)
+    if paper is None:
+        raise api_error("paper_not_found")
+    if paper["status"] != "uploading":
+        # Already completed, or further along: saying so again is harmless.
+        return PaperStatus(paper_id=paper_id, status=str(paper["status"]))
+    if not db.file_exists(str(paper["storage_path"])):
+        raise api_error("file_missing")
+    # The database checks the file again and queues the parse job in the same transaction.
+    if db.mark_uploaded(paper_id):
+        return PaperStatus(paper_id=paper_id, status="uploaded")
+    # Another request got there between the read and the write.
+    current = db.own_paper(caller.user_id, paper_id)
+    if current is None:
+        raise api_error("paper_not_found")
+    return PaperStatus(paper_id=paper_id, status=str(current["status"]))
+
+
+@router.post("/uploads/{paper_id}/complete")
+def upload_complete(paper_id: uuid.UUID, caller: CurrentUser) -> PaperStatus:
+    """After the browser has stored the file: check it is there and queue it for processing."""
+    try:
+        return complete(caller, str(paper_id))
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+
+
 @router.post("/uploads/intent", status_code=201)
 def upload_intent(request: IntentRequest, caller: CurrentUser) -> IntentResponse:
     """Check the limits, create the paper as "waiting for upload", and return where to put it."""

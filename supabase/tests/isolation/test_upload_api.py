@@ -7,19 +7,22 @@ hold when intents race, and that the file really arrives and really goes.
 
 from __future__ import annotations
 
+import subprocess
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import ids
 import pytest
 from fastapi.testclient import TestClient
-from supa import Session, Settings
+from supa import Session, Settings, local_db_container
 
 from app.main import app
 from litlens_core.limits import MAX_FILE_BYTES, MAX_PAPERS
 
+SUPABASE_DIR = Path(__file__).resolve().parents[2]
 BUCKET = "papers"
 PDF = b"%PDF-1.4 a small test paper"
 
@@ -180,3 +183,51 @@ def test_intents_racing_for_the_last_two_places(
     assert sorted(status for status, _ in results) == [201, 201] + [409] * 6, results
     assert {b["detail"]["code"] for s, b in results if s == 409} == {"paper_limit_reached"}
     assert len(own_papers(user)) == MAX_PAPERS
+
+
+# ── completing ──────────────────────────────────────────────────────────────────────────────
+def queued_jobs(paper: str) -> int:
+    """How many parse jobs name this paper. Read inside the local database container: no API
+    role may read the queue, which is the point."""
+    wanted = uuid.UUID(paper)  # a real id, so it is safe inside the query text
+    query = f"select count(*) from pgmq.q_parse_jobs where message ->> 'paper_id' = '{wanted}'"
+    container = local_db_container(SUPABASE_DIR / "config.toml")
+    run = subprocess.run(
+        ["docker", "exec", container, "psql", "-U", "postgres", "-X", "-At", "-c", query],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return int(run.stdout.strip())
+
+
+def finish(api: TestClient, session: Session, paper: str) -> tuple[int, dict[str, Any]]:
+    response = api.post(f"/api/v1/uploads/{paper}/complete", headers=auth(session))
+    return response.status_code, response.json()
+
+
+def test_complete_only_after_the_file_arrives_and_queues_one_job(
+    api: TestClient, make_user: Callable[[], Session], user_b: Session
+) -> None:
+    user = make_user()
+    body = intent(api, user)[1]
+    paper = body["paper_id"]
+
+    status, answer = finish(api, user, paper)
+    assert (status, answer["detail"]["code"]) == (409, "file_missing")
+    assert queued_jobs(paper) == 0
+
+    assert user.put_signed(body["upload_url"], PDF) == 200
+    assert finish(api, user_b, paper)[0] == 404  # not B's to complete
+    assert finish(api, user, paper) == (200, {"paper_id": paper, "status": "uploaded"})
+    assert user.select("papers", {"id": paper}).rows[0]["status"] == "uploaded"
+    assert queued_jobs(paper) == 1
+
+    assert finish(api, user, paper) == (200, {"paper_id": paper, "status": "uploaded"})
+    assert queued_jobs(paper) == 1
+    # Once uploaded, the stored file can no longer be swapped.
+    assert user.upload(BUCKET, f"{user.user_id}/{paper}.pdf", PDF, upsert=True) != 200
+
+
+def test_nobody_completes_a_demo_paper(api: TestClient, user_a: Session) -> None:
+    assert finish(api, user_a, ids.DEMO.paper)[0] == 404
