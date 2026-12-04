@@ -38,6 +38,9 @@ export const PORT = 3100;
 /** The same build, started with the always-fail site key. */
 export const FAIL_PORT = 3101;
 
+/** The real API, started for the tests; the web build proxies /api to it (next.config.ts). */
+export const API_PORT = 8100;
+
 export const STATE_DIR = path.resolve(__dirname, "../.auth");
 export const ANONYMOUS_STATE = path.join(STATE_DIR, "anonymous.json");
 export const USER_STATE = path.join(STATE_DIR, "user.json");

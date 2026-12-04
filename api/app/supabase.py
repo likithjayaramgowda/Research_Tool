@@ -201,3 +201,16 @@ class UserSupabase:
         if reply.status == 404 or str(_object(reply.body).get("statusCode")) == "404":
             return False
         raise SupabaseError(f"storage would not describe the file: {reply.status}")
+
+    def list_files(self, user_id: str) -> list[str]:
+        """The paths of every file in the user's own folder."""
+        reply = self._call(
+            "POST", f"/storage/v1/object/list/{BUCKET}", {"prefix": user_id, "limit": 1000}
+        )
+        # A folder in the listing has no id; only files are returned here.
+        return [f"{user_id}/{entry['name']}" for entry in _rows(reply) if entry.get("id")]
+
+    def remove_files(self, paths: list[str]) -> list[str]:
+        """Delete files; returns the paths Storage says it deleted."""
+        reply = self._call("DELETE", f"/storage/v1/object/{BUCKET}", {"prefixes": paths})
+        return [str(entry["name"]) for entry in _rows(reply)]

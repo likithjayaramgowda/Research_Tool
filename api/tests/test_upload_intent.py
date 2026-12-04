@@ -149,7 +149,7 @@ def test_the_databases_refusal_is_passed_on(supabase: FakeSupabase, code: str) -
     supabase.insert = Reply(409, {"code": "PT409", "message": code})
     response = client.post(INTENT, json=FILE, headers=AUTH)
     assert (response.status_code, _code(response)) == (409, code)
-    assert supabase.made("POST", "/storage/") == []
+    assert supabase.made("POST", "/storage/v1/object/upload/sign/") == []
 
 
 @pytest.mark.parametrize(

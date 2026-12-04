@@ -231,3 +231,51 @@ def test_complete_only_after_the_file_arrives_and_queues_one_job(
 
 def test_nobody_completes_a_demo_paper(api: TestClient, user_a: Session) -> None:
     assert finish(api, user_a, ids.DEMO.paper)[0] == 404
+
+
+# ── deleting ────────────────────────────────────────────────────────────────────────────────
+def uploaded(api: TestClient, session: Session) -> tuple[str, str]:
+    """A finished upload; returns the paper id and its storage path."""
+    body = intent(api, session)[1]
+    assert session.put_signed(body["upload_url"], PDF) == 200
+    assert finish(api, session, body["paper_id"])[0] == 200
+    return body["paper_id"], f"{session.user_id}/{body['paper_id']}.pdf"
+
+
+def test_delete_removes_the_row_and_the_file(
+    api: TestClient, make_user: Callable[[], Session], user_b: Session
+) -> None:
+    user = make_user()
+    paper, path = uploaded(api, user)
+    assert api.delete(f"/api/v1/papers/{paper}", headers=auth(user_b)).status_code == 404
+    assert user.download(BUCKET, path) == (200, PDF)
+
+    response = api.delete(f"/api/v1/papers/{paper}", headers=auth(user))
+    assert response.json() == {"paper_id": paper, "file_removed": True}
+    assert user.select("papers", {"id": paper}).rows == []
+    assert user.download(BUCKET, path)[0] != 200
+    assert user.list_folder(BUCKET, user.user_id) == (200, [])
+    assert api.delete(f"/api/v1/papers/{paper}", headers=auth(user)).status_code == 404
+
+
+def test_cleanup_finds_a_file_left_without_a_paper(
+    api: TestClient, make_user: Callable[[], Session]
+) -> None:
+    """As after an interrupted delete: the row is gone, the file is not."""
+    user = make_user()
+    keep, keep_path = uploaded(api, user)
+    gone, gone_path = uploaded(api, user)
+    assert user.delete("papers", {"id": gone}).affected == 1
+    assert user.download(BUCKET, gone_path)[0] == 200
+
+    response = api.post("/api/v1/uploads/cleanup", headers=auth(user))
+    assert response.json() == {"removed": 1}
+    assert user.download(BUCKET, gone_path)[0] != 200
+    assert user.download(BUCKET, keep_path)[0] == 200
+    assert len(user.select("papers", {"id": keep}).rows) == 1
+
+
+def test_nobody_deletes_a_demo_paper_through_the_api(api: TestClient, user_a: Session) -> None:
+    response = api.delete(f"/api/v1/papers/{ids.DEMO.paper}", headers=auth(user_a))
+    assert response.status_code == 404
+    assert len(user_a.select("papers", {"id": ids.DEMO.paper}).rows) == 1

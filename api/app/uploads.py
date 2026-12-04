@@ -3,10 +3,16 @@
 The file never passes through this API (Vercel caps request bodies at about 4.5 MB). The API
 checks the limits, creates the paper's row with the user's own token, and hands back a signed
 URL for that one file.
+
+Deleting goes row first, then file. A paper the user can see therefore never points at a file
+that is gone. If the second step fails, a file is left with no row; such a file is always
+rubbish (Storage accepts one only for an existing paper), so `sweep` removes it the next time
+this user loads their library, uploads or deletes.
 """
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 
 from fastapi import APIRouter
@@ -39,11 +45,32 @@ _DATABASE_REFUSALS: dict[str, LibraryProblem] = {
 }
 
 
+def sweep(caller: SignedIn) -> int:
+    """Remove the caller's files that no paper of theirs points at. Returns how many."""
+    # Files first, rows second: a file is only ever stored after its row exists, so every file in
+    # this listing that has a paper will find it in the rows read afterwards.
+    files = caller.db.list_files(caller.user_id)
+    if not files:
+        return 0
+    wanted = {str(row["storage_path"]) for row in caller.db.own_papers(caller.user_id)}
+    strays = [path for path in files if path not in wanted]
+    if not strays:
+        return 0
+    return len(caller.db.remove_files(strays))
+
+
+def sweep_quietly(caller: SignedIn) -> None:
+    """Tidy up on the way past; a failure here must not fail the request it rides on."""
+    with contextlib.suppress(SupabaseError):
+        sweep(caller)
+
+
 def create_upload(caller: SignedIn, request: IntentRequest) -> IntentResponse:
     file_problem = check_file(request.file_name, request.size, request.content_type)
     if file_problem:
         raise api_error(file_problem)
 
+    sweep_quietly(caller)
     db = caller.db
     collection = db.own_collection(caller.user_id) or db.create_collection(caller.user_id)
 
@@ -112,6 +139,49 @@ def upload_complete(paper_id: uuid.UUID, caller: CurrentUser) -> PaperStatus:
     """After the browser has stored the file: check it is there and queue it for processing."""
     try:
         return complete(caller, str(paper_id))
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+
+
+class Deleted(BaseModel):
+    paper_id: str
+    #: False if the paper is gone but its file could not be removed yet (it will be swept).
+    file_removed: bool
+
+
+class Swept(BaseModel):
+    removed: int
+
+
+def delete(caller: SignedIn, paper_id: str) -> Deleted:
+    db = caller.db
+    paper = db.own_paper(caller.user_id, paper_id)
+    if paper is None or not db.delete_paper(paper_id):
+        raise api_error("paper_not_found")
+    # The paper is gone from here on: whatever happens to the file, report the deletion.
+    path = str(paper["storage_path"])
+    try:
+        file_removed = path in db.remove_files([path]) or not db.file_exists(path)
+    except SupabaseError:
+        file_removed = False
+    sweep_quietly(caller)
+    return Deleted(paper_id=paper_id, file_removed=file_removed)
+
+
+@router.delete("/papers/{paper_id}")
+def delete_paper(paper_id: uuid.UUID, caller: CurrentUser) -> Deleted:
+    """Delete one of the caller's own papers: its row, then its file."""
+    try:
+        return delete(caller, str(paper_id))
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+
+
+@router.post("/uploads/cleanup")
+def upload_cleanup(caller: CurrentUser) -> Swept:
+    """Remove files left behind by an interrupted delete or upload."""
+    try:
+        return Swept(removed=sweep(caller))
     except SupabaseError as error:
         raise api_error("supabase_unavailable") from error
 
