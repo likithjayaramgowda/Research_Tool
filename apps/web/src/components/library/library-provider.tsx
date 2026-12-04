@@ -6,8 +6,10 @@ import { useSession } from "@/components/auth/session-provider";
 import { browserClient } from "@/lib/supabase/client";
 import { supabaseAnonKey } from "@/lib/supabase/env";
 import { putFile, toUploadError, uploadApi } from "@/lib/uploads/api";
+import { oneAtATime, POLL_MS, watchPapers } from "@/lib/uploads/live";
 import type { UploadErrorCode } from "@/lib/uploads/messages";
 import { type LibraryPaper, listOwnPapers } from "@/lib/uploads/papers";
+import { isUnsettled } from "@/lib/uploads/processing";
 import { checkUpload, declaredType } from "@/lib/uploads/validate";
 
 /** A file this tab is sending, or failed to send. Finished ones leave the list. */
@@ -58,32 +60,50 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   // Files go one at a time, so each is checked against a library that includes the one before.
   const queue = useRef<Promise<void>>(Promise.resolve());
 
-  const read = useCallback(async () => {
-    if (!userId) return null;
-    try {
-      const found = await listOwnPapers(browserClient(), userId);
-      setPapers(found);
-      setLoadFailed(false);
-      return found;
-    } catch {
-      setLoadFailed(true);
-      return null;
-    }
+  const read = useMemo(() => {
+    // Reads can overlap (an upload's own, and an event's): only the newest may be shown.
+    let latest = 0;
+    return async () => {
+      if (!userId) return null;
+      const turn = ++latest;
+      try {
+        const found = await listOwnPapers(browserClient(), userId);
+        if (turn !== latest) return found;
+        setPapers(found);
+        setLoadFailed(false);
+        return found;
+      } catch {
+        if (turn === latest) setLoadFailed(true);
+        return null;
+      }
+    };
   }, [userId]);
 
-  const reload = useCallback(async () => {
-    await read();
-  }, [read]);
+  // For events and timers, which come in bursts: one read at a time, and one more afterwards.
+  const reload = useMemo(() => oneAtATime(read), [read]);
 
   useEffect(() => {
     // Remove what an interrupted delete or an abandoned upload left behind. Nothing depends on
     // it succeeding; if it removed a paper, read the library again so the row goes too.
     void api
       .cleanup()
-      .then((removed) => (removed ? read() : null))
+      .then((removed) => (removed ? reload() : undefined))
       .catch(() => {});
-    void Promise.resolve().then(read);
-  }, [api, read]);
+    void Promise.resolve().then(reload);
+  }, [api, reload]);
+
+  // Live progress (slice 1.4).
+  useEffect(() => {
+    if (!userId) return;
+    return watchPapers(browserClient(), userId, () => void reload());
+  }, [userId, reload]);
+
+  const unsettled = papers?.some((paper) => isUnsettled(paper.status)) ?? false;
+  useEffect(() => {
+    if (!unsettled) return;
+    const timer = window.setInterval(() => void reload(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [unsettled, reload]);
 
   const change = useCallback((key: string, values: Partial<Upload>) => {
     setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...values } : u)));
