@@ -13,4 +13,7 @@ Placeholder. The slice-by-slice plan will be filled in here.
 | 0.4b | No faded highlighter anywhere (D27), upload limits and the bucket at 20 MB per file (R4), no visible TODO(copy), no service-role key under the API | Done |
 | 0.5 | First deploy: Vercel Services, keep-alive cron, bundle guard (ADR 0013, `docs/deploy.md`) | Done: deployed and verified; Phase 0 closed 2026-12-04 |
 | 1.1 | `papers` policy (D31), upload limits, signed direct upload, delete (ADR 0014) | Done |
-| 1.2 | Modal worker and Docling parsing | Next |
+| 1.2 | Size guard, worker, Docling parsing (ADR 0015) | Code done and tested locally; **not deployed on Modal** (card question, D2) |
+| 1.3 | Chunker v0 and gte-small embeddings (ADR 0016) | Done locally |
+| 1.4 | Live progress over Realtime | Done |
+| 2.1 | Retrieval | Next |
