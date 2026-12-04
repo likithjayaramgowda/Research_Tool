@@ -127,3 +127,10 @@ def test_anonymous_sessions_are_refused(supabase: FakeSupabase, method: str, url
     response = client.request(method, url, headers=AUTH)
     assert (response.status_code, _code(response)) == (403, "anonymous_not_allowed")
     assert len(supabase.calls) == 1
+
+
+def test_a_delete_also_sweeps_older_strays(supabase: FakeSupabase) -> None:
+    supabase.papers = [_paper()]
+    supabase.files = ["stray.pdf"]
+    assert client.delete(URL, headers=AUTH).status_code == 200
+    assert _removed(supabase) == [[PATH], [f"{USER}/stray.pdf"]]
