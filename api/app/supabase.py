@@ -149,6 +149,29 @@ class UserSupabase:
         )
         return _rows(self._call("GET", f"/rest/v1/papers?{query}"))
 
+    def own_paper(self, user_id: str, paper_id: str) -> Row | None:
+        """One paper in the user's own library; None for anyone else's and for the demo's."""
+        query = urlencode(
+            {
+                "select": "id,storage_path,status,collections!inner(owner_id)",
+                "collections.owner_id": f"eq.{user_id}",
+                "id": f"eq.{paper_id}",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/papers?{query}"))
+        return rows[0] if rows else None
+
+    def mark_uploaded(self, paper_id: str) -> bool:
+        """The one status step a user may take. False if the paper was no longer waiting."""
+        query = urlencode({"id": f"eq.{paper_id}", "status": "eq.uploading"})
+        reply = self._call(
+            "PATCH",
+            f"/rest/v1/papers?{query}",
+            {"status": "uploaded"},
+            {"Prefer": "return=representation"},
+        )
+        return bool(_rows(reply))
+
     def insert_paper(self, row: Row) -> Reply:
         return self._call("POST", "/rest/v1/papers", row, {"Prefer": "return=minimal"})
 
@@ -168,3 +191,13 @@ class UserSupabase:
         if reply.status != 200 or not isinstance(relative, str):
             raise SupabaseError(f"storage would not sign an upload: {reply.status}")
         return f"{self._url}/storage/v1{relative}"
+
+    def file_exists(self, path: str) -> bool:
+        """Whether the object is stored, as far as this user's token can see."""
+        reply = self._call("GET", f"/storage/v1/object/info/authenticated/{BUCKET}/{quote(path)}")
+        if reply.status == 200:
+            return True
+        # Storage answers a missing object with HTTP 400 and "404" in the body.
+        if reply.status == 404 or str(_object(reply.body).get("statusCode")) == "404":
+            return False
+        raise SupabaseError(f"storage would not describe the file: {reply.status}")

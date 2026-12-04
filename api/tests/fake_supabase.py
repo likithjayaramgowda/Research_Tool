@@ -38,6 +38,12 @@ class FakeSupabase:
     sign: Reply = field(
         default_factory=lambda: Reply(200, {"url": "/object/upload/sign/papers/x?token=t"})
     )
+    #: Storage's answer about whether a file exists.
+    info: Reply = field(default_factory=lambda: Reply(200, {"size": 1}))
+    #: What the status step returns: the changed rows.
+    patched: Reply = field(default_factory=lambda: Reply(200, [{"id": "p"}]))
+    #: If set, successive reads of papers answer from here, one list per read.
+    paper_reads: list[list[dict[str, Any]]] = field(default_factory=list[list[dict[str, Any]]])
     #: Paths (without query) that fail as if the network had dropped.
     unreachable: set[str] = field(default_factory=set[str])
     calls: list[Call] = field(default_factory=list[Call])
@@ -61,7 +67,11 @@ class FakeSupabase:
             case ("POST", "/rest/v1/collections"):
                 return Reply(201, [{"id": COLLECTION}])
             case ("GET", "/rest/v1/papers"):
-                return Reply(200, self.papers)
+                return Reply(200, self.paper_reads.pop(0) if self.paper_reads else self.papers)
+            case ("PATCH", "/rest/v1/papers"):
+                return self.patched
+            case ("GET", path) if path.startswith("/storage/v1/object/info/"):
+                return self.info
             case ("POST", "/rest/v1/papers"):
                 return self.insert
             case ("DELETE", "/rest/v1/papers"):
