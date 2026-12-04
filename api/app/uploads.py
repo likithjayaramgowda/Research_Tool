@@ -15,12 +15,14 @@ was (open item 13); the database refuses that too, for anyone who skips this API
 from __future__ import annotations
 
 import contextlib
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app import wake
 from app.errors import api_error
 from app.session import CurrentUser, SignedIn
 from app.supabase import Row, SupabaseError, UserSupabase, error_message
@@ -167,6 +169,8 @@ def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
         raise api_error("file_larger_than_declared")
     # The database checks the file again and queues the parse job in the same transaction.
     if db.mark_uploaded(paper_id):
+        # Only the request that made the step pokes, so asking again cannot start containers.
+        wake.poke(os.environ)
         return PaperStatus(paper_id=paper_id, status="uploaded")
     # Another request got there between the read and the write.
     current = db.own_paper(caller.user_id, paper_id)
