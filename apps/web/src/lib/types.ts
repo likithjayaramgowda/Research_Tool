@@ -15,6 +15,8 @@ export interface PaperCardData {
 export interface Author {
   family: string;
   given: string;
+  /** The name as the source printed it, when family and given are a guess (arXiv). */
+  full?: string;
 }
 
 /** The citation styles LitLens can format into. */

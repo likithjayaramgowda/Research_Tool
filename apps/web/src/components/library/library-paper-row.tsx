@@ -26,6 +26,7 @@ import {
 } from "@/lib/uploads/processing";
 import { formatSize } from "@/lib/uploads/validate";
 import { cn } from "@/lib/utils";
+import { FileName } from "./file-name";
 
 interface LibraryPaperRowProps {
   paper: LibraryPaper;
@@ -61,11 +62,9 @@ export function LibraryPaperRow({
           type="button"
           onClick={() => onSelect(paper.id)}
           aria-current={selected ? "true" : undefined}
-          className="flex flex-col gap-1 rounded-md text-left"
+          className="flex w-full min-w-0 flex-col gap-1 rounded-md text-left"
         >
-          <span className="font-heading text-sm leading-snug font-semibold break-words">
-            {name}
-          </span>
+          <FileName name={name} clamp className="font-heading text-sm leading-snug font-semibold" />
           <span className="text-graphite text-xs">{formatSize(paper.size)}</span>
           <span
             className={cn(
@@ -133,7 +132,7 @@ function DeleteButton({ name, onDelete }: { name: string; onDelete: () => Promis
             <DialogTitle>{draft("Delete this paper?")}</DialogTitle>
             <DialogDescription>{draft("This can't be undone.")}</DialogDescription>
           </DialogHeader>
-          <p className="font-heading text-sm font-semibold break-words">{name}</p>
+          <FileName name={name} className="font-heading text-sm font-semibold" />
           {error && (
             <p role="alert" className="text-alert text-sm">
               {uploadMessage(error)}

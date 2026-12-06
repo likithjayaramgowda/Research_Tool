@@ -1,0 +1,42 @@
+# 17. Authors, year and title from arXiv when the paper prints its arXiv ID
+
+Date: 2026-12-06
+Status: Accepted. Name splitting (below) is a known weak spot, to be revisited with the citation pass.
+
+## Context
+Neither parser reports authors or year, and working them out from loose first-page text would be
+guessing (D20). arXiv papers print their own ID in a margin stamp ("arXiv:2309.15217v2 [cs.CL]"),
+and arXiv has a free official API (`export.arxiv.org/api/query?id_list=...`) that answers for that
+ID. The owner agreed on 2026-12-06.
+
+## Decision
+* **When:** page one prints exactly one arXiv ID (new or pre-2007 form). Two different IDs mean a
+  paper that cites another, so we do not know which is its own and we ask nothing.
+* **Priority:** arXiv's authors and year replace the PDF's. arXiv's title is used only if the PDF
+  gave none, and a title the student already has is never replaced. Everything else (journal, DOI)
+  stays what the PDF showed. A value neither source has is not written (D20).
+* **Provenance:** `papers.metadata_sources` (jsonb) records `"pdf"` or `"arxiv"` for each value
+  found. A later run that finds less keeps the sources of the values it kept. Students can write
+  only `title` (D31), so they cannot touch it.
+* **Never fails a paper:** the call has a 5-second limit and any error, slow answer or odd XML is
+  "no answer". The log carries the error type only. The request carries the ID and a generic
+  user-agent: no user, paper text or key. One request per paper, within arXiv's asked-for rate.
+* **Year** is the year of the first version (`published`), as arXiv's own citation uses.
+
+## Name splitting: a guess, kept honest
+arXiv lists each author as one string, "Given Family". Citation styles need family and given
+separately. We take the **last word** as the family name and the rest as given. That is right for
+most names and wrong for multi-word family names ("van der Berg", "de la Cruz"): every word is kept,
+but the boundary is a guess.
+
+So the name exactly as arXiv gave it is stored too, as `full`, beside `family` and `given`
+(`authors[].full`; PDF-sourced authors have no `full`). A later citation pass can re-split from
+`full` without fetching again. We rejected storing only the whole name in `family`: it makes APA and
+similar styles print a wrong "Initials. Family" for everyone. What would change this: a name list or
+the ORCID/Crossref data giving real splits.
+
+## Consequences
+* Needs one additive migration (`20261206120000_metadata_sources.sql`), applied to hosted before
+  the code and worker that write it (D32).
+* Adds a network call to the worker's last stage; at most 5 seconds, usually about 0.2 s.
+* Only arXiv papers benefit. Other papers keep what the PDF shows, or nothing.

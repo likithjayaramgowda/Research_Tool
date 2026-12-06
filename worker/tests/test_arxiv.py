@@ -63,7 +63,11 @@ def test_the_feed_gives_title_authors_and_the_first_versions_year() -> None:
     record = parse_feed(FEED)
     assert record == ArxivRecord(
         "Ragas: Automated Evaluation of Retrieval Augmented Generation",
-        (Author("Es", "Shahul"), Author("James", "Jithin"), Author("Plato", "")),
+        (
+            Author("Es", "Shahul", "Shahul Es"),
+            Author("James", "Jithin", "Jithin James"),
+            Author("Plato", "", "Plato"),
+        ),
         2023,
     )
 
@@ -130,7 +134,7 @@ PDF = Metadata(
     journal="J. Printed",
     doi="10.1/x",
 )
-ARXIV = ArxivRecord("Official Title", (Author("Es", "Shahul"),), 2023)
+ARXIV = ArxivRecord("Official Title", (Author("Es", "Shahul", "Shahul Es"),), 2023)
 
 
 def doc(metadata: Metadata) -> Any:
@@ -139,7 +143,10 @@ def doc(metadata: Metadata) -> Any:
 
 def test_arxiv_wins_authors_and_year_the_pdf_wins_the_title_and_the_rest() -> None:
     values = metadata_values(doc(PDF), None, ARXIV)
-    assert values["authors"] == [{"family": "Es", "given": "Shahul"}] and values["year"] == 2023
+    assert (
+        values["authors"] == [{"family": "Es", "given": "Shahul", "full": "Shahul Es"}]
+        and values["year"] == 2023
+    )
     assert values["title"] == "Printed Title" and values["doi"] == "10.1/x"
     assert values["journal"] == "J. Printed"
     assert values["metadata_sources"] == {
@@ -232,3 +239,16 @@ def test_a_real_client_whose_network_is_down_does_not_fail_the_paper() -> None:
     p.arxiv = ArxivClient(down)
     assert p.process(PAPER).result == "ready"
     assert store.row is not None and store.row["status"] == "ready"
+
+
+def test_a_multi_word_family_name_is_kept_whole_beside_the_guess() -> None:
+    feed = FEED.replace("<name>Plato</name>", "<name>Pieter van  der Berg</name>")
+    record = parse_feed(feed)
+    assert record is not None
+    last = record.authors[-1]
+    assert (last.family, last.given, last.full) == ("Berg", "Pieter van der", "Pieter van der Berg")
+
+
+def test_a_pdf_author_has_no_full_name_to_store() -> None:
+    values = metadata_values(doc(PDF), None, None)
+    assert values["authors"] == [{"family": "Pdf", "given": "Writer"}]

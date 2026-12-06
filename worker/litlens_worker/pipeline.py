@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from litlens_core.chunking import Chunk, Chunker, TokenCounter
-from litlens_core.document import ParsedDocument, Parser, Progress
+from litlens_core.document import Author, ParsedDocument, Parser, Progress
 from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_id
 from litlens_worker.embedder import Embedder
 from litlens_worker.errors import PaperGoneError, Reason, RefusedError
@@ -60,6 +60,14 @@ def chunk_row(chunk: Chunk, vector: list[float], model: str, chunker_version: st
     }
 
 
+def author_row(author: Author) -> Row:
+    """One author as stored. `full` only when the source gave a name we had to split."""
+    row: Row = {"family": author.family, "given": author.given}
+    if author.full is not None:
+        row["full"] = author.full
+    return row
+
+
 def metadata_values(
     document: ParsedDocument,
     current_title: object,
@@ -90,9 +98,9 @@ def metadata_values(
         elif arxiv and arxiv.title:
             put("title", arxiv.title, "arxiv")
     if arxiv and arxiv.authors:
-        put("authors", [{"family": a.family, "given": a.given} for a in arxiv.authors], "arxiv")
+        put("authors", [author_row(a) for a in arxiv.authors], "arxiv")
     elif found.authors:
-        put("authors", [{"family": a.family, "given": a.given} for a in found.authors], "pdf")
+        put("authors", [author_row(a) for a in found.authors], "pdf")
     if arxiv and arxiv.year:
         put("year", arxiv.year, "arxiv")
     elif found.year:

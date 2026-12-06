@@ -73,7 +73,7 @@ def _split_name(full: str) -> Author | None:
     words = full.split()
     if not words:
         return None
-    return Author(family=words[-1], given=" ".join(words[:-1]))
+    return Author(family=words[-1], given=" ".join(words[:-1]), full=" ".join(words))
 
 
 def parse_feed(xml: str) -> ArxivRecord | None:

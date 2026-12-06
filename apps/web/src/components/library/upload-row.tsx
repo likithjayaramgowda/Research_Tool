@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { draft } from "@/lib/copy";
 import { uploadMessage } from "@/lib/uploads/messages";
+import { FileName } from "./file-name";
 import type { Upload } from "./library-provider";
 
 /** A file on its way: waiting its turn, sending (with bytes sent), or refused and why. */
@@ -21,9 +22,11 @@ export function UploadRow({
       data-testid="upload"
       className="border-rule flex flex-col gap-1 border-b py-3 last:border-b-0"
     >
-      <span className="font-heading text-sm leading-snug font-semibold break-words">
-        {upload.name}
-      </span>
+      <FileName
+        name={upload.name}
+        clamp
+        className="font-heading text-sm leading-snug font-semibold"
+      />
       {upload.state === "waiting" && (
         <span className="text-graphite text-xs">{draft("Waiting to upload")}</span>
       )}

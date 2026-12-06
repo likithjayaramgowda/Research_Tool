@@ -54,6 +54,9 @@ class Block:
 class Author:
     family: str
     given: str
+    #: The name exactly as the source printed it, kept when `family` and `given` are a guess
+    #: (arXiv lists "Given Family" as one string), so a later pass can split it better.
+    full: str | None = None
 
 
 @dataclass(frozen=True)
