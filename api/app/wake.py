@@ -86,4 +86,5 @@ def poke(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -
     if not 200 <= status < 300:
         log.warning("wake answered %d; the backstop will pick the job up", status)
         return "failed"
+    log.info("wake answered %d; the worker was started", status)
     return "woken"

@@ -150,3 +150,11 @@ def test_the_answer_says_when_the_worker_is_paused(
         f"/api/v1/uploads/{PAPER}/complete", headers={"Authorization": "Bearer a.b.c"}
     )
     assert response.json()["worker_paused"] is paused
+
+
+def test_a_taken_call_is_logged_so_a_200_can_be_seen(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="litlens.wake"):
+        assert wake.poke(SETTINGS, lambda _: 200) == "woken"
+    assert "wake answered 200" in caplog.text
+    for value in SETTINGS.values():
+        assert value not in caplog.text
