@@ -69,7 +69,7 @@ Measured locally (30 papers, about 2,300 chunks among 26,000): about **180 ms pe
   `supabase/checks/hybrid_search_timing.sql`; hosted numbers have **not** been measured.
 
 ## Consequences
-* The search is tested with 18 database tests and 6 through PostgREST; ten mutants of it are
+* The search is tested with 18 database tests and 6 through PostgREST; nine mutants of it are
   killed (each exclusion dropped, `security definer`, summed scores, missing `coalesce` on either
   side, a join that is not a full outer join).
 * A calibration run needs real papers and the local worker (`scripts/real_run.py`).
