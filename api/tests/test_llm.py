@@ -1,0 +1,110 @@
+"""The API's model client: Groq only, no raw provider errors."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+
+from app import llm
+from litlens_core.llm import (
+    GROQ_MODELS,
+    AllUnavailableError,
+    GroqProvider,
+    InvalidOutputError,
+    ProviderExhaustedError,
+    ProviderRejectedError,
+)
+from litlens_core.llm.local import gemini_for_local_iteration
+
+
+def detail(error: HTTPException) -> dict[str, str]:
+    return error.detail  # type: ignore[return-value]
+
+
+def test_no_key_means_no_client() -> None:
+    assert llm.build_client({}) is None
+    assert llm.build_client({"GROQ_API_KEY": ""}) is None
+
+
+def test_with_a_key_the_client_uses_groq_models_in_order() -> None:
+    client = llm.build_client({"GROQ_API_KEY": "gsk_x"})
+    assert client is not None
+    assert tuple(client.models) == GROQ_MODELS
+    assert isinstance(client.provider, GroqProvider)
+
+
+def test_get_client_without_a_key_is_the_not_configured_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm, "_client", None)
+    with pytest.raises(HTTPException) as caught:
+        llm.get_client({})
+    assert detail(caught.value)["code"] == "not_configured"
+
+
+def test_get_client_builds_once_per_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(llm, "_client", None)
+    first = llm.get_client({"GROQ_API_KEY": "gsk_x"})
+    assert llm.get_client({}) is first  # later calls need no environment
+
+
+def test_every_model_out_of_quota_is_the_honest_429_with_its_own_code() -> None:
+    refusal = llm.refusal_for(ProviderExhaustedError(120))
+    assert refusal.status_code == 429
+    assert detail(refusal)["code"] == "provider_exhausted"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AllUnavailableError("x"),
+        ProviderRejectedError(401, "invalid_api_key"),
+        InvalidOutputError("x"),
+    ],
+)
+def test_other_failures_are_a_plain_503_that_shows_nothing_of_the_provider(
+    error: Exception,
+) -> None:
+    refusal = llm.refusal_for(error)  # type: ignore[arg-type]
+    assert refusal.status_code == 503
+    assert detail(refusal)["code"] == "provider_unavailable"
+    assert "401" not in str(refusal.detail) and "invalid_api_key" not in str(refusal.detail)
+
+
+def test_gemini_is_refused_unless_the_local_switch_is_set() -> None:
+    with pytest.raises(PermissionError):
+        gemini_for_local_iteration({"GEMINI_API_KEY": "k"})
+    with pytest.raises(PermissionError):
+        gemini_for_local_iteration({"LITLENS_LOCAL_LLM": "0", "GEMINI_API_KEY": "k"})
+    assert gemini_for_local_iteration({"LITLENS_LOCAL_LLM": "1", "GEMINI_API_KEY": "k"})
+
+
+def _imported(tree: ast.AST) -> set[str]:
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.add(node.module or "")
+            found.update(f"{node.module}.{a.name}" for a in node.names)
+    return found
+
+
+def test_the_api_never_imports_the_gemini_module() -> None:
+    sources = list(Path(__file__).parents[1].joinpath("app").rglob("*.py"))
+    assert sources
+    for path in sources:
+        imported = _imported(ast.parse(path.read_text()))
+        assert "litlens_core.llm.local" not in imported, path
+
+
+def test_the_import_check_would_catch_each_way_of_importing_it() -> None:
+    for code in (
+        "import litlens_core.llm.local",
+        "from litlens_core.llm import local",
+        "from litlens_core.llm.local import gemini_for_local_iteration",
+    ):
+        assert "litlens_core.llm.local" in _imported(ast.parse(code))

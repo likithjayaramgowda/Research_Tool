@@ -873,6 +873,16 @@ dev = [
 name = "litlens-core"
 version = "0.1.0"
 source = { editable = "packages/core" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx2", specifier = ">=2.16.2" },
+    { name = "pydantic", specifier = ">=2.7" },
+]
 
 [[package]]
 name = "litlens-worker"

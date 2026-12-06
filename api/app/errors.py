@@ -23,6 +23,8 @@ ErrorCode = (
         "file_larger_than_declared",
         "supabase_unavailable",
         "not_configured",
+        "provider_exhausted",
+        "provider_unavailable",
     ]
 )
 
@@ -43,6 +45,11 @@ ERRORS: dict[str, tuple[int, str]] = {
     ),
     "supabase_unavailable": (502, "The library could not be reached. Try again."),
     "not_configured": (503, "Uploads are not configured."),
+    # Every model's free quota is spent (open item 8). The same user-facing path as the global
+    # ceiling (D24c): live questions wait, precomputed demo answers keep working. Its own code,
+    # so a drained provider is told apart from our own ceiling in logs and tuning.
+    "provider_exhausted": (429, "The AI service is out of capacity for now. Try again later."),
+    "provider_unavailable": (503, "The AI service is not answering. Try again in a moment."),
 }
 
 
