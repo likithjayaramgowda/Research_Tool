@@ -128,9 +128,30 @@ linking, site URL and redirect list all matching.
   every page. `NEXT_PUBLIC_` values are baked in at build time, so **after changing one, redeploy**
   (`vercel deploy --prod`, or push to `main`). Check names with `vercel env ls` (names only).
   `NEXT_PUBLIC_SUPPORT_EMAIL` used to be optional; it is now required in production.
+- **Groq (slice 2.2, ADR 0018).** The API's only language-model provider (D5). Likith does these
+  steps himself; nobody pastes the key into chat, a file in the repo, or a terminal that logs it.
+  1. Go to `console.groq.com`, sign in, and make sure the organisation is on the **Free** plan.
+     **If anything asks for a payment card, stop and tell Claude (D2).** The free plan needs none.
+  2. API Keys, then Create API Key. Copy it once; Groq shows it only at creation.
+  3. Vercel, Project Settings, Environment Variables: name `GROQ_API_KEY`, environment
+     **Production** only, type **Secret** (sensitive), value the key. Then **redeploy**
+     (`vercel deploy --prod` or a push to `main`); a variable added after a build is not seen by it.
+  4. Locally, for the opt-in smoke test only: put `GROQ_API_KEY=...` in your own git-ignored
+     `.env` (the repo's `.env.example` lists the name, never a value).
+  If the key leaks, delete it in the Groq console and create another; nothing else holds a copy.
+  The limits and the model order are in ADR 0018. The variable is not part of the build check
+  above: a missing key only disables live questions (the API answers `not_configured`).
 - The first deploy gives you `<site>`. If it differs from what you used above, update
   `NEXT_PUBLIC_SITE_URL`, the Google origin, the Turnstile hostname and the Auth URLs, then
   redeploy.
+
+### Slice 2.2: hosted steps, in this order (D32)
+1. `supabase db push --yes` applies `20261206130000_record_usage_amount.sql`. It is additive: the
+   old one-argument calls keep working because `amount` defaults to 1.
+2. `supabase functions deploy embed` publishes the widened `embed` function (it needs the new
+   `embedding` kind from step 1). The worker's calls (secret key, batches) are unchanged.
+3. Push to `main`.
+4. Add `GROQ_API_KEY` (above) and redeploy.
 
 ## 6. Check the deployed site
 ```sh
