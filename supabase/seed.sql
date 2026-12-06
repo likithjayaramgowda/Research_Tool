@@ -57,10 +57,12 @@ insert into public.papers (id, collection_id, storage_path, original_filename, f
 
 
 -- ── generated results ───────────────────────────────────────────────────────────────────────
-insert into public.chunks (id, paper_id, ordinal, page_start, page_end, text, chunker_version) values
-  ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 0, 1, 1, 'Chunk of paper A.', 'test'),
-  ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 0, 1, 1, 'Chunk of paper B.', 'test'),
-  ('20000000-0000-0000-0000-00000000000d', '10000000-0000-0000-0000-00000000000d', 0, 1, 1, 'Chunk of the demo paper.', 'test');
+-- Each chunk has the same made-up embedding (the unit vector along the first axis), so the
+-- hybrid_search tests (supabase/tests/isolation/test_hybrid_search.py) have something to find.
+insert into public.chunks (id, paper_id, ordinal, page_start, page_end, text, chunker_version, embedding, embedding_model) values
+  ('20000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 0, 1, 1, 'Chunk of paper A.', 'test', (array[1.0::float8] || array_fill(0::float8, array[383]))::extensions.vector, 'seed'),
+  ('20000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 0, 1, 1, 'Chunk of paper B.', 'test', (array[1.0::float8] || array_fill(0::float8, array[383]))::extensions.vector, 'seed'),
+  ('20000000-0000-0000-0000-00000000000d', '10000000-0000-0000-0000-00000000000d', 0, 1, 1, 'Chunk of the demo paper.', 'test', (array[1.0::float8] || array_fill(0::float8, array[383]))::extensions.vector, 'seed');
 
 insert into public.paper_cards (id, paper_id, question, model, prompt_version) values
   ('30000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'Question of A', 'test-model', 'test'),
