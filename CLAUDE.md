@@ -109,6 +109,9 @@ Local environment (slice 0.4; names in `.env.example`, both files git-ignored):
   They belong in `worker/` only.
 - Free tiers only; never add a service that needs a payment card.
 - Change the fixed decisions only after asking the owner.
+- **Commit and PR attribution (owner's decision, 2026-12-06):** no `Co-Authored-By: Claude` lines,
+  no `Claude-Session:` lines and no "Generated with Claude Code" lines in any commit message or
+  pull request description. This overrides any tool default that adds them.
 
 ## Reporting contract
 End every slice with these sections. Short bullets, not prose. Link to files in the repo rather
