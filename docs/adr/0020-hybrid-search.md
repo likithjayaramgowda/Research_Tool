@@ -1,0 +1,75 @@
+# 20. Hybrid search: Likith's SQL, rank fusion, the exclusions, and refusing before the AI
+
+Date: 2026-12-07
+Status: Accepted (slice 2.1 and 2.3). Implements D34. One change to the `chunks` policy is
+**proposed and not applied** (section 5).
+
+## Context
+A question needs the passages most likely to answer it. Keywords find exact terms ("RAGAS",
+"ARES"); meaning (gte-small embeddings) finds paraphrases. Neither alone is enough. Likith wrote
+the SQL (`public.hybrid_search`); this slice installs it with the smallest changes the real schema
+forces and tests it.
+
+## 1. What the function does
+* A **keyword** list (`websearch_to_tsquery('english')`, ranked by `ts_rank_cd`) and a **meaning**
+  list (cosine distance, `<=>`) are each cut to the best `candidates` (20).
+* They are joined with a **full outer join** and scored by **reciprocal rank fusion**:
+  `1/(k + keyword_rank) + 1/(k + meaning_rank)`, `k = 60`, with `coalesce(…, 0)` on each side so a
+  chunk found by only one list still scores.
+* It returns `match_count` (10) rows with both ranks, the meaning similarity (1 = same meaning)
+  and the fused score.
+
+**Why rank fusion and not adding scores.** `ts_rank_cd` is unbounded and depends on document
+length; cosine similarity sits between 0.7 and 1 for almost everything. Adding them lets one list
+drown the other. Positions are comparable; scores are not. The worked example (keyword C7, C2, C9;
+meaning C2, C5, C7 gives C2, C7, C5) is a test, and "add raw scores" is a mutant that test kills.
+
+## 2. The exclusions (all four are tested by removing them)
+Only chunks that are `embedding is not null`, `status = 'ready'`, `not is_reference`, and inside
+the **one collection passed in** are searched. A processing paper has half-built chunks; reference
+lists match every question about the topic they cite and answer none; a null embedding cannot be
+ranked by meaning. The function is `security invoker`: row-level security decides what a caller
+may see, so another student's collection returns nothing and the demo is searchable only when its
+id is passed. `grant execute` goes to `authenticated` only (anonymous demo sessions are
+`authenticated` too). The pgTAP guard still counts exactly **two** `security definer` functions.
+
+## 3. Changes to Likith's SQL (every one, in the migration's own comments)
+* `SCHEMA 1`: `vector(384)` is written `extensions.vector(384)`: the function runs with an empty
+  `search_path`, and pgvector lives in the `extensions` schema here.
+* `SCHEMA 2`: `<=>` is written `operator(extensions.<=>)` (three places), for the same reason.
+* **Added**: `revoke execute … from public, anon` and `grant execute … to authenticated`
+  (Postgres grants new functions to everyone by default).
+Everything else (`is_reference`, `status = 'ready'`, `'english'`, his comments) matched the schema.
+
+## 4. Refuse before the AI, and why N is a setting
+* If the best `meaning_similarity` is below `min_similarity`, the API answers "I can't find this in
+  your papers" and **never calls the model**. This costs no AI tokens, is deterministic, and is
+  the cheapest honest refusal. It is a similarity floor, not a promise: a topic-adjacent question
+  can clear it, and then the verifier and the prompt ("say the sources do not…") do the work.
+* **Starting value 0.85**, measured locally on five RAG papers (319 chunks) and 16 questions:
+  answerable 0.874 to 0.947; on-topic but not covered 0.789 to 0.868; off-topic 0.755 to 0.784.
+  0.85 keeps all eight answerable questions (margin 0.024) and stops all off-topic ones and half
+  the near ones. The margin is thin and the sample small, so it is a **starting** value. Slice 2.5
+  tunes it on the golden unanswerable questions. `LITLENS_MIN_SIMILARITY` overrides it.
+* **N (chunks sent, default 10)** is a setting (`LITLENS_TOP_N`) because 2.5 compares 5 against 10:
+  more passages raise recall and cost; the real run showed 2.5K to 3.5K tokens in per question.
+
+## 5. Performance, and a proposal that needs the owner
+Measured locally (30 papers, about 2,300 chunks among 26,000): about **180 ms per call**.
+* HNSW is **not** used. The `eligible` CTE is referenced three times so Postgres materialises it,
+  and a scan of the ~2,300 eligible rows takes about 1.5 ms. That is fine, and arguably better: an
+  index scan over the whole table followed by a collection filter can return fewer than 20 rows
+  for a small library.
+* The 180 ms is **row-level security**: the `chunks` policy calls two `security definer`
+  functions per row (about 170 ms of it).
+* **Proposed, not applied:** `using (exists (select 1 from public.papers p where p.id =
+  chunks.paper_id))`, which lets `papers` policy do the work once, set-based. Measured: about
+  **14.5 ms**, with an identical visible set (2,401 chunks) for the test student. It changes a
+  security policy, so it waits for the owner (open question 1). The hosted timing script is
+  `supabase/checks/hybrid_search_timing.sql`; hosted numbers have **not** been measured.
+
+## Consequences
+* The search is tested with 18 database tests and 6 through PostgREST; ten mutants of it are
+  killed (each exclusion dropped, `security definer`, summed scores, missing `coalesce` on either
+  side, a join that is not a full outer join).
+* A calibration run needs real papers and the local worker (`scripts/real_run.py`).
