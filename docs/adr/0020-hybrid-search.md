@@ -1,8 +1,8 @@
 # 20. Hybrid search: Likith's SQL, rank fusion, the exclusions, and refusing before the AI
 
 Date: 2026-12-07
-Status: Accepted (slice 2.1 and 2.3). Implements D34. One change to the `chunks` policy is
-**proposed and not applied** (section 5).
+Status: Accepted (slice 2.1 and 2.3). Implements D34. The `chunks` policy change in section 5 was
+approved by the owner on 2026-12-07 and is applied (migration `20261207100000`).
 
 ## Context
 A question needs the passages most likely to answer it. Keywords find exact terms ("RAGAS",
@@ -62,11 +62,28 @@ Measured locally (30 papers, about 2,300 chunks among 26,000): about **180 ms pe
   for a small library.
 * The 180 ms is **row-level security**: the `chunks` policy calls two `security definer`
   functions per row (about 170 ms of it).
-* **Proposed, not applied:** `using (exists (select 1 from public.papers p where p.id =
-  chunks.paper_id))`, which lets `papers` policy do the work once, set-based. Measured: about
-  **14.5 ms**, with an identical visible set (2,401 chunks) for the test student. It changes a
-  security policy, so it waits for the owner (open question 1). The hosted timing script is
-  `supabase/checks/hybrid_search_timing.sql`; hosted numbers have **not** been measured.
+* **Applied (owner approved):** `using (exists (select 1 from public.papers p where p.id =
+  chunks.paper_id))`, which lets the `papers` policy do the work once, set-based. Measured: about
+  **14.5 ms** instead of about 180 ms, with an identical visible set.
+* **Why the visible set is identical.** Old rule: the paper's collection is the demo or is owned by
+  the caller. The `papers` policy: the collection is owned by the caller or has no owner. The
+  `collections` check constraint says a collection has no owner exactly when it is the demo, and
+  `signed_in_uid()` is null for anonymous sessions in both. This is argued here and **proved on
+  data** by `supabase/tests/database/chunks_policy.test.sql`: for an owner, another student, an
+  anonymous session carrying the owner's user id, and a student with no library, the old rule is
+  evaluated over every chunk (as the table owner, with that caller's claims) and compared with
+  what the `authenticated` role really gets. The sets are also checked to be what they should be,
+  so "equal" cannot mean "equally empty".
+* **Mutation tests of the policy** (each applied, then the file run): `using (true)`, an
+  uncorrelated `exists`, a wrong join column, owner-only without the demo, `to authenticated, anon`,
+  the old per-row functions back, and "ready papers only": all caught (1 to 13 checks each). One
+  mutant is **not** caught and cannot be: an extra `auth.uid()` condition inside the new policy
+  never widens what the `papers` and `collections` policies already allow, so it behaves the same.
+  That is the point of the design, and the reason this policy is now **only as safe as the
+  `papers` policy**: a second mutation (the `papers` policy using `auth.uid()` instead of
+  `signed_in_uid()`) is also caught by nothing here, because the `collections` policy it queries
+  is a second layer that still refuses an anonymous session. Two layers are doing the work.
+* The hosted timing script is `supabase/checks/hybrid_search_timing.sql`.
 
 ## Consequences
 * The search is tested with 18 database tests and 6 through PostgREST; nine mutants of it are
