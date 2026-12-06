@@ -8,6 +8,7 @@ authors = [{ name = "Likith Jayaram Gowda" }]
 dependencies = [
     "fastapi>=0.115",
     "litlens-core",
+    "pyjwt[crypto]>=2.10",
 ]
 
 [dependency-groups]

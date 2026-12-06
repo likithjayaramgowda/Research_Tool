@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import Depends, Header
 
+from app import tokens
 from app.errors import api_error
 from app.keep_alive import SupabaseTarget, load_target
 from app.supabase import Connection, SupabaseError, UserSupabase
@@ -42,6 +43,25 @@ def identify(db: UserSupabase) -> str:
     return user.id
 
 
+def check_token(token: str, target: SupabaseTarget, db: UserSupabase) -> str:
+    """The caller's user id after checking the token LOCALLY against Supabase's public keys.
+
+    Only a token signed with the old shared secret is still sent to Supabase Auth, since only
+    Auth can check it (ADR 0019). Everything else costs no network round trip.
+    """
+    try:
+        found = tokens.verifier_for(target.url).verify(token)
+    except tokens.LegacyTokenError:
+        return identify(db)
+    except tokens.TokenRefusedError as error:
+        raise api_error("not_signed_in") from error
+    except tokens.KeysUnavailableError as error:
+        raise api_error("supabase_unavailable") from error
+    if found.is_anonymous:
+        raise api_error("anonymous_not_allowed")
+    return found.user_id
+
+
 def connect(target: SupabaseTarget) -> Connection:
     return Connection(target.url)
 
@@ -59,7 +79,7 @@ def signed_in_user(
     connection = connect(target)
     try:
         db = UserSupabase(target.url, target.anon_key, token, connection.send)
-        yield SignedIn(user_id=identify(db), db=db)
+        yield SignedIn(user_id=check_token(token, target, db), db=db)
     finally:
         connection.close()
 
