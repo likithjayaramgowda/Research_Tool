@@ -36,6 +36,15 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       );
       const [{ id }] = (await found.json()) as { id: string }[];
       expect((await runWorker(id)).result).toBe("ready");
+      // Leave the seed student's library as it was: other suites count what is in it.
+      const tidy = async () => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await library(page)
+          .getByRole("button", { name: `Delete ${name}` })
+          .click();
+        await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      };
 
       await page.setViewportSize(viewport);
       const box = page.locator("#question");
@@ -56,6 +65,8 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
         .or(page.getByRole("complementary", { name: /Source/ }));
       await expect(source.first()).toContainText("retrieval augmented");
       await expect(source.first()).toContainText("page 1");
+      await page.keyboard.press("Escape");
+      await tidy();
     });
   }
 
