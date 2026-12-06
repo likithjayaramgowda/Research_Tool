@@ -1,0 +1,76 @@
+"use client";
+
+import { CircleAlertIcon } from "lucide-react";
+
+import { draft } from "@/lib/copy";
+import {
+  noEvidenceMessage,
+  refusalMessage,
+  removedNote,
+  unverifiedMessage,
+} from "@/lib/questions/messages";
+import { withoutMarkers } from "@/lib/questions/wire";
+import { Answer } from "./answer";
+import { type Turn, useConversation } from "./conversation-provider";
+
+/**
+ * One question and how it ended. No motion anywhere: this is reading text (D19). While the
+ * answer is being written the words are shown as a DRAFT with no citations in it, because
+ * nothing is checked yet; the checked answer, with its chips, replaces the draft in one step.
+ */
+export function QuestionTurn({ turn }: { turn: Turn }) {
+  const { scope, papers, passages } = useConversation();
+
+  if (turn.phase === "done" && turn.answer?.status === "answered" && turn.data) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="turn" data-status="answered">
+        <Answer answer={turn.data} papers={papers} passages={passages} />
+        {turn.data.removed ? (
+          <p className="text-graphite px-1 text-xs" data-testid="removed-note">
+            {removedNote(turn.data.removed)}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const failed = turn.phase === "failed";
+  const refused = turn.phase === "done" && turn.answer?.status !== "answered";
+  return (
+    <article
+      className="sheet px-6 py-6 sm:px-8"
+      data-testid="turn"
+      data-status={failed ? "failed" : (turn.answer?.status ?? turn.phase)}
+    >
+      <h3 className="font-heading mb-4 text-lg leading-snug">{turn.question}</h3>
+      {turn.phase === "searching" && (
+        <p role="status" className="text-graphite text-sm">
+          {draft("Searching the papers")}
+        </p>
+      )}
+      {turn.phase === "writing" && (
+        <>
+          <p className="reading text-graphite" data-testid="draft">
+            {withoutMarkers(turn.draft)}
+          </p>
+          <p role="status" className="text-graphite mt-3 text-xs">
+            {draft("Draft, not checked yet. Citations appear once the check is done.")}
+          </p>
+        </>
+      )}
+      {refused && (
+        <p className="reading" role="status" data-testid="refusal">
+          {turn.answer?.status === "no_evidence" ? noEvidenceMessage(scope) : unverifiedMessage()}
+        </p>
+      )}
+      {failed && (
+        <div className="flex items-start gap-2">
+          <CircleAlertIcon className="text-alert mt-0.5 size-4 shrink-0" aria-hidden />
+          <p role="alert" className="text-alert text-sm" data-testid="question-error">
+            {refusalMessage(turn.errorCode ?? "network")}
+          </p>
+        </div>
+      )}
+    </article>
+  );
+}

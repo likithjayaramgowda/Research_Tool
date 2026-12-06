@@ -45,7 +45,7 @@ from pydantic import BaseModel
 from app import embedding, llm, usage
 from app.errors import ERRORS, api_error
 from app.session import AnyCaller, Caller
-from app.supabase import Reply, Row, SupabaseError, UserSupabase, error_message
+from app.supabase import Reply, Row, SupabaseError, UserSupabase, error_code
 from litlens_core.answer import (
     ANSWER,
     AnswerSettings,
@@ -129,7 +129,7 @@ def charge(db: UserSupabase) -> int:
     reply: Reply = db.record_usage("question")
     if reply.status == 200 and isinstance(reply.body, int) and not isinstance(reply.body, bool):
         return reply.body
-    refusal = error_message(reply)
+    refusal = error_code(reply)
     if reply.status == 429 and refusal in ("allowance_spent", "ceiling_reached"):
         raise api_error(refusal)
     raise SupabaseError(f"the question was not charged: {reply.status}")
@@ -176,6 +176,7 @@ def refusal_payload(
         "sources": [],
         "papers": [],
         "removed": 0,
+        "sources_sent": 0,
         "remaining": remaining,
         "model": None,
         "prompt_version": None,
@@ -259,6 +260,7 @@ def precomputed(db: UserSupabase, question: str) -> Row | None:
         "sources": [_passage(rows[i]) for i in ids],
         "papers": list(papers.values()),
         "removed": 0,
+        "sources_sent": 0,
         "remaining": None,
         "precomputed": True,
         "model": str(found["model"]) if found else None,
@@ -385,6 +387,7 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
 
         evidence = find_evidence(caller, question, request.scope, svc)
     except SupabaseError as error:
+        log.warning("a question's database step failed: %s", error)
         raise api_error("supabase_unavailable") from error
 
     if evidence is None or not evidence.sources:
@@ -456,6 +459,7 @@ def _stream(
     else:
         payload = refusal_payload(question, "unverified", remaining)
         payload["removed"] = len(verification.removed)
+    payload["sources_sent"] = len(evidence.sources)
     payload["usage"] = {"input_tokens": used.input_tokens, "output_tokens": used.output_tokens}
     payload["timing"] = {
         **evidence.timing,

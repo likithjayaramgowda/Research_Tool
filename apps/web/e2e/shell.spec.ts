@@ -13,12 +13,14 @@ for (const route of ["/demo", "/app"]) {
     test.use({ viewport: { width: 1280, height: 800 } });
     if (route === "/app") test.use({ storageState: USER_STATE });
 
-    test("shows the three panes and the sample-data label", async ({ page }) => {
+    test("shows the three panes and says what is sample data", async ({ page }) => {
       await page.goto(route);
       await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
       await expect(page.locator("#conversation")).toBeVisible();
       await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
-      await expect(page.getByText("Sample data")).toBeVisible();
+      // The demo's library is sample data; a student's own is not, and says nothing of the kind.
+      if (route === "/demo") await expect(page.getByText("Sample library")).toBeVisible();
+      else await expect(page.getByText("Sample library")).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
@@ -26,6 +28,8 @@ for (const route of ["/demo", "/app"]) {
 
     // @ci: the workspace lens runs in the CI e2e job (pnpm test:e2e:ci).
     test("the lens works here: chip, Enter, Escape", { tag: "@ci" }, async ({ page }) => {
+      // /app has no sample answer any more: its real chips are tried in ask.spec.ts.
+      test.skip(route === "/app", "the sample answer lives on /demo");
       await page.goto(route);
       // The chip is on screen before React has hydrated it, and a key pressed in that gap does
       // nothing. Retry until the page reacts rather than guessing how long hydration takes.

@@ -4,14 +4,17 @@ import { useMemo } from "react";
 
 import { useCitationStyle } from "@/components/citation/citation-style-provider";
 import { inTextLabel, referenceOrder, shortName, styleInfo } from "@/lib/citation";
-import { paperById, papers, passageById } from "@/lib/fixtures";
-import type { AnswerData } from "@/lib/types";
+import { papers as samplePapers, passages as samplePassages } from "@/lib/fixtures";
+import type { AnswerData, Paper, Passage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CitationChip } from "./citation-chip";
 import { ReferenceList } from "./reference-list";
 
 interface AnswerProps {
   answer: AnswerData;
+  /** The papers and passages the answer's citations point into. Sample data on /design. */
+  papers?: Paper[];
+  passages?: Passage[];
   /** Show the question above the answer. Off when the page already shows it. */
   showQuestion?: boolean;
   /** Show the formatted reference list under the answer. */
@@ -26,14 +29,18 @@ interface AnswerProps {
  */
 export function Answer({
   answer,
+  papers = samplePapers,
+  passages = samplePassages,
   showQuestion = true,
   showReferences = true,
   className,
 }: AnswerProps) {
   const { style } = useCitationStyle();
+  const passageById = (id: string) => passages.find((p) => p.id === id);
+  const paperById = (id: string) => papers.find((p) => p.id === id);
   const references = useMemo(
-    () => referenceOrder(answer, (id) => passageById(id)?.paperId, papers, style),
-    [answer, style],
+    () => referenceOrder(answer, (id) => passages.find((p) => p.id === id)?.paperId, papers, style),
+    [answer, passages, papers, style],
   );
   const numberOf = (paperId: string) => references.find((r) => r.paper.id === paperId)?.number ?? 0;
   return (
@@ -43,6 +50,19 @@ export function Answer({
       )}
       <p className="reading">
         {answer.sentences.map((sentence) => {
+          if (sentence.kind === "note") {
+            // "The sources do not ..." has nothing to cite, and says so plainly: no chip.
+            return (
+              <span
+                key={sentence.id}
+                data-sentence-id={sentence.id}
+                data-note=""
+                className="sentence text-graphite"
+              >
+                {sentence.text}{" "}
+              </span>
+            );
+          }
           const chips = sentence.citations.flatMap((id) => {
             const passage = passageById(id);
             const paper = passage && paperById(passage.paperId);

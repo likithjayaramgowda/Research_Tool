@@ -77,6 +77,12 @@ def _object(body: object) -> Row:
     return cast(Row, body) if isinstance(body, dict) else {}
 
 
+def error_code(reply: Reply) -> str:
+    """The `code` of a PostgREST error body. For the quota refusals (private.refuse) this is the
+    word we sent, e.g. `allowance_spent`; `message` there is placeholder text."""
+    return str(_object(reply.body).get("code") or "")
+
+
 def error_message(reply: Reply) -> str:
     """The `message` of a PostgREST error body, or an empty string."""
     return str(_object(reply.body).get("message") or "")

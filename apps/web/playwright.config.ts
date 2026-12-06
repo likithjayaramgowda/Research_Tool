@@ -47,6 +47,11 @@ export default defineConfig({
       env: {
         NEXT_PUBLIC_SUPABASE_URL: setting("NEXT_PUBLIC_SUPABASE_URL"),
         NEXT_PUBLIC_SUPABASE_ANON_KEY: setting("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+        // A scripted model that echoes the first source (api/app/llm.py). It switches itself off
+        // unless the database is on this machine, and no browser test calls Groq (ADR 0021).
+        LITLENS_FAKE_LLM: "1",
+        // The test paper is made-up filler, so no question is "close" to it: let anything through.
+        LITLENS_MIN_SIMILARITY: "0",
       },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

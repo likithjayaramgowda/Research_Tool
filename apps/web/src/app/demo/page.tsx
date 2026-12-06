@@ -6,7 +6,8 @@ import { AppShell } from "@/components/litlens/app-shell";
 
 export const metadata: Metadata = {
   title: "Demo, LitLens",
-  description: "A reading desk for your papers, shown here with sample data.",
+  description:
+    "A reading desk for your papers. Ask a question and see where each answer comes from.",
 };
 
 export default function Page() {

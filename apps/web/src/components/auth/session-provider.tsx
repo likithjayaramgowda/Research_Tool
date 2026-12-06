@@ -1,8 +1,13 @@
 "use client";
 
-import { createContext, use, useEffect, useState } from "react";
+import { createContext, use, useCallback, useEffect, useState } from "react";
 
-import { type Allowance, recordActivityOnce } from "@/lib/auth/activity";
+import {
+  type Allowance,
+  afterQuestion,
+  recordActivityOnce,
+  rememberAllowance,
+} from "@/lib/auth/activity";
 import type { Viewer } from "@/lib/auth/viewer";
 import { browserClient } from "@/lib/supabase/client";
 
@@ -10,6 +15,8 @@ interface SessionValue {
   viewer: Viewer;
   /** Null until the activity ping answers, or if it could not. */
   allowance: Allowance | null;
+  /** A question was charged: `remaining` is what the API says is left today. */
+  questionCharged: (remaining: number) => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -54,7 +61,20 @@ export function SessionProvider({
     };
   }, [viewer.sessionId]);
 
-  return <SessionContext value={{ viewer, allowance }}>{children}</SessionContext>;
+  // Stable, so a component can depend on it without restarting when the allowance changes.
+  const questionCharged = useCallback(
+    (remaining: number) => {
+      setAllowance((current) => {
+        if (!current) return current;
+        const next = afterQuestion(current, remaining);
+        rememberAllowance(viewer.sessionId, next, sessionStore());
+        return next;
+      });
+    },
+    [viewer.sessionId],
+  );
+
+  return <SessionContext value={{ viewer, allowance, questionCharged }}>{children}</SessionContext>;
 }
 
 /** The session, or null outside a workspace (for example the /design page's samples). */

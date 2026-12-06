@@ -16,8 +16,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { draft } from "@/lib/copy";
-import { papers, passages } from "@/lib/fixtures";
 import { ConversationPane } from "./conversation-pane";
+import { ConversationProvider, useConversation } from "./conversation-provider";
 import { LensProvider } from "./lens";
 import { LibraryPane } from "./library-pane";
 import { SourceSheet } from "./source-sheet";
@@ -25,6 +25,19 @@ import { SourceSheet } from "./source-sheet";
 interface AppShellProps {
   /** "library": the signed-in user's own papers. "demo": sample data throughout. */
   workspace: "library" | "demo";
+}
+
+/** The source sheet, filled with the passages the answers so far cite. */
+function Sources({ className, headerClassName }: { className?: string; headerClassName?: string }) {
+  const { papers, passages } = useConversation();
+  return (
+    <SourceSheet
+      papers={papers}
+      passages={passages}
+      className={className}
+      headerClassName={headerClassName}
+    />
+  );
 }
 
 /**
@@ -46,95 +59,93 @@ export function AppShell({ workspace }: AppShellProps) {
   };
 
   const desk = (
-    <LensProvider>
-      <div className="flex h-dvh flex-col">
-        <header className="border-rule flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
-          <div className="flex items-baseline gap-3">
-            <Link href="/" className="font-heading rounded-md text-lg font-semibold">
-              LitLens
-            </Link>
-            <span className="text-graphite text-xs">
-              {own ? draft("Answers are sample data") : "Sample data"}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setLibraryOpen(true)}
-            >
-              Library
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setSourceOpen(true)}
-            >
-              Source
-            </Button>
-            <CitationStyleSelect />
-            <ThemeToggle />
-            <AccountMenu />
-          </div>
-        </header>
-
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)_24rem] xl:grid-cols-[20rem_minmax(0,1fr)_28rem]">
-          <aside aria-label="Library" className="hidden min-h-0 overflow-y-auto p-4 lg:block">
-            <LibraryPane selectedId={selectedPaper} onSelect={setSelectedPaper} />
-          </aside>
-
-          <main
-            id="conversation"
-            onClick={openSourceOnNarrow}
-            className="min-h-0 overflow-y-auto px-4 py-4 lg:px-6"
-          >
-            <ConversationPane />
-          </main>
-
-          <aside aria-label="Source" className="hidden min-h-0 p-4 lg:flex lg:flex-col">
-            <SourceSheet papers={papers} passages={passages} className="h-full" />
-          </aside>
-        </div>
-      </div>
-
-      {/* Narrow screens: the library as a drawer... */}
-      <Sheet open={libraryOpen} onOpenChange={setLibraryOpen}>
-        <SheetContent side="left" className="w-[min(22rem,90vw)] overflow-y-auto p-4">
-          {/* One visible "Library" heading: the drawer's own title, which labels the drawer. */}
-          <LibraryPane
-            selectedId={selectedPaper}
-            onSelect={(id) => {
-              setSelectedPaper(id);
-              setLibraryOpen(false);
-            }}
-            renderHeading={(id) => (
-              <SheetTitle id={id} className="text-lg">
+    <ConversationProvider scope={own ? "library" : "demo"}>
+      <LensProvider>
+        <div className="flex h-dvh flex-col">
+          <header className="border-rule flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+            <div className="flex items-baseline gap-3">
+              <Link href="/" className="font-heading rounded-md text-lg font-semibold">
+                LitLens
+              </Link>
+              {/* Answers are real on both desks. In the demo the library, cards and gaps below are
+                still samples (slice 2.6); on your own desk only the cards and gaps tabs are, and
+                they say so themselves. */}
+              {!own && <span className="text-graphite text-xs">{draft("Sample library")}</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="lg:hidden"
+                onClick={() => setLibraryOpen(true)}
+              >
                 Library
-              </SheetTitle>
-            )}
-          />
-          <SheetDescription className="sr-only">Your papers and the upload area</SheetDescription>
-        </SheetContent>
-      </Sheet>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="lg:hidden"
+                onClick={() => setSourceOpen(true)}
+              >
+                Source
+              </Button>
+              <CitationStyleSelect />
+              <ThemeToggle />
+              <AccountMenu />
+            </div>
+          </header>
 
-      {/* ...and the source as a bottom sheet. */}
-      <Sheet open={sourceOpen} onOpenChange={setSourceOpen}>
-        <SheetContent side="bottom" className="h-[75dvh] gap-0 p-0" showCloseButton>
-          <SheetHeader className="sr-only">
-            <SheetTitle>Source</SheetTitle>
-            <SheetDescription>The passage your citation points to</SheetDescription>
-          </SheetHeader>
-          <SourceSheet
-            papers={papers}
-            passages={passages}
-            headerClassName="pr-14"
-            className="h-full rounded-none"
-          />
-        </SheetContent>
-      </Sheet>
-    </LensProvider>
+          <div className="grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)_24rem] xl:grid-cols-[20rem_minmax(0,1fr)_28rem]">
+            <aside aria-label="Library" className="hidden min-h-0 overflow-y-auto p-4 lg:block">
+              <LibraryPane selectedId={selectedPaper} onSelect={setSelectedPaper} />
+            </aside>
+
+            <main
+              id="conversation"
+              onClick={openSourceOnNarrow}
+              className="min-h-0 overflow-y-auto px-4 py-4 lg:px-6"
+            >
+              <ConversationPane />
+            </main>
+
+            <aside aria-label="Source" className="hidden min-h-0 p-4 lg:flex lg:flex-col">
+              <Sources className="h-full" />
+            </aside>
+          </div>
+        </div>
+
+        {/* Narrow screens: the library as a drawer... */}
+        <Sheet open={libraryOpen} onOpenChange={setLibraryOpen}>
+          <SheetContent side="left" className="w-[min(22rem,90vw)] overflow-y-auto p-4">
+            {/* One visible "Library" heading: the drawer's own title, which labels the drawer. */}
+            <LibraryPane
+              selectedId={selectedPaper}
+              onSelect={(id) => {
+                setSelectedPaper(id);
+                setLibraryOpen(false);
+              }}
+              renderHeading={(id) => (
+                <SheetTitle id={id} className="text-lg">
+                  Library
+                </SheetTitle>
+              )}
+            />
+            <SheetDescription className="sr-only">Your papers and the upload area</SheetDescription>
+          </SheetContent>
+        </Sheet>
+
+        {/* ...and the source as a bottom sheet. */}
+        <Sheet open={sourceOpen} onOpenChange={setSourceOpen}>
+          <SheetContent side="bottom" className="h-[75dvh] gap-0 p-0" showCloseButton>
+            <SheetHeader className="sr-only">
+              <SheetTitle>Source</SheetTitle>
+              <SheetDescription>The passage your citation points to</SheetDescription>
+            </SheetHeader>
+            <Sources headerClassName="pr-14" className="h-full rounded-none" />
+          </SheetContent>
+        </Sheet>
+      </LensProvider>
+    </ConversationProvider>
   );
   return own ? <LibraryProvider>{desk}</LibraryProvider> : desk;
 }

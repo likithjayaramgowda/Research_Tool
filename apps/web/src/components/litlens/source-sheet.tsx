@@ -49,6 +49,9 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
   }, [activeId, reduced]);
 
   const activePassage = passages.find((p) => p.id === activeId);
+  const activePages = activePassage?.pageEnd
+    ? `pages ${activePassage.page} to ${activePassage.pageEnd}`
+    : `page ${activePassage?.page}`;
 
   return (
     <section aria-labelledby={headingId} className={cn("sheet flex min-h-0 flex-col", className)}>
@@ -66,7 +69,7 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
       </div>
       {/* Announces the change to screen-reader users; sighted users see the highlight. */}
       <p className="sr-only" aria-live="polite">
-        {activePassage ? `Source in focus, page ${activePassage.page}: ${activePassage.text}` : ""}
+        {activePassage ? `Source in focus, ${activePages}: ${activePassage.text}` : ""}
       </p>
       <div
         ref={scroller}
@@ -75,7 +78,12 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
         aria-label="Source passages"
         className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
       >
-        {activeId === null && (
+        {groups.length === 0 && (
+          <p className="text-graphite mb-6 text-sm">
+            {draft("Ask a question. The passages its answer rests on appear here.")}
+          </p>
+        )}
+        {groups.length > 0 && activeId === null && (
           <p className="text-graphite mb-6 text-sm">
             {draft("Choose a citation to see its source.")}
           </p>
@@ -84,7 +92,9 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
           {groups.map(({ paper, passages: list }) => (
             <article key={paper.id} className="flex flex-col gap-5">
               <header>
-                <h3 className="font-heading text-base leading-snug">{paper.title}</h3>
+                <h3 className="font-heading text-base leading-snug">
+                  {paper.title || draft("Untitled paper")}
+                </h3>
                 <p className="text-graphite mt-1 text-xs">{shortName(paper, style)}</p>
               </header>
               {list.map((passage) => (

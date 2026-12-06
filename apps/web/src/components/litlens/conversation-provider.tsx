@@ -1,0 +1,138 @@
+"use client";
+
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { useSession } from "@/components/auth/session-provider";
+import { accessToken } from "@/lib/auth/token";
+import { AskError, type Scope, askQuestion } from "@/lib/questions/ask";
+import { type WireAnswer, toAnswerData, toPaper, toPassage } from "@/lib/questions/wire";
+import { papers as samplePapers, passages as samplePassages } from "@/lib/fixtures";
+import type { AnswerData, Paper, Passage } from "@/lib/types";
+
+/** Where a question is on its way to an answer. */
+export type Phase = "searching" | "writing" | "done" | "failed";
+
+export interface Turn {
+  id: string;
+  question: string;
+  phase: Phase;
+  /** The model's words as they arrive: unchecked, shown without citations. */
+  draft: string;
+  /** How the question ended, once it has. */
+  answer?: WireAnswer;
+  data?: AnswerData;
+  /** An API refusal or failure code (messages.ts words it). */
+  errorCode?: string;
+}
+
+interface Conversation {
+  scope: Scope;
+  /** Newest last. Held in this page only: anonymous answers are never stored (D23). */
+  turns: Turn[];
+  busy: boolean;
+  ask: (question: string) => void;
+  /** Every passage cited by an answer so far, and the papers they belong to. */
+  passages: Passage[];
+  papers: Paper[];
+}
+
+const ConversationContext = createContext<Conversation | null>(null);
+
+export function useConversation(): Conversation {
+  const value = use(ConversationContext);
+  if (!value) throw new Error("useConversation must be used inside <ConversationProvider>");
+  return value;
+}
+
+/**
+ * Holds the questions asked on this page and what came back. The checked answer replaces the
+ * streamed draft the moment it arrives; only then do citation chips and sources exist.
+ */
+export function ConversationProvider({
+  scope,
+  children,
+}: {
+  scope: Scope;
+  children: React.ReactNode;
+}) {
+  const session = useSession();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const counter = useRef(0);
+  const controllers = useRef(new Set<AbortController>());
+  const charged = session?.questionCharged;
+
+  useEffect(() => {
+    const open = controllers.current;
+    return () => open.forEach((controller) => controller.abort());
+  }, []);
+
+  const change = useCallback((id: string, edit: (turn: Turn) => Turn) => {
+    setTurns((all) => all.map((turn) => (turn.id === id ? edit(turn) : turn)));
+  }, []);
+
+  const ask = useCallback(
+    (question: string) => {
+      const id = `q${++counter.current}`;
+      const controller = new AbortController();
+      controllers.current.add(controller);
+      setTurns((all) => [...all, { id, question, phase: "searching", draft: "" }]);
+      void (async () => {
+        try {
+          const token = await accessToken();
+          if (!token) throw new AskError("not_signed_in");
+          await askQuestion(
+            token,
+            question,
+            scope,
+            {
+              onStart: (remaining) => {
+                if (remaining !== null) charged?.(remaining);
+              },
+              onDraft: (text) =>
+                change(id, (turn) => ({ ...turn, phase: "writing", draft: turn.draft + text })),
+              onFinal: (answer) =>
+                change(id, (turn) => ({
+                  ...turn,
+                  phase: "done",
+                  answer,
+                  data: toAnswerData(id, answer),
+                })),
+            },
+            controller.signal,
+          );
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          const code = error instanceof AskError ? error.code : "network";
+          change(id, (turn) => ({ ...turn, phase: "failed", errorCode: code }));
+        } finally {
+          controllers.current.delete(controller);
+        }
+      })();
+    },
+    [scope, change, charged],
+  );
+
+  const { passages, papers } = useMemo(() => {
+    // The demo still shows one sample answer until its real papers arrive (slice 2.6), so the
+    // passages it cites must be readable too.
+    const passageById = new Map<string, Passage>(
+      scope === "demo" ? samplePassages.map((p) => [p.id, p]) : [],
+    );
+    const paperById = new Map<string, Paper>(
+      scope === "demo" ? samplePapers.map((p) => [p.id, p]) : [],
+    );
+    for (const turn of turns) {
+      for (const source of turn.answer?.sources ?? [])
+        passageById.set(source.chunk_id, toPassage(source));
+      for (const paper of turn.answer?.papers ?? []) paperById.set(paper.id, toPaper(paper));
+    }
+    return { passages: [...passageById.values()], papers: [...paperById.values()] };
+  }, [turns, scope]);
+
+  const busy = turns.some((turn) => turn.phase === "searching" || turn.phase === "writing");
+  const value = useMemo(
+    () => ({ scope, turns, busy, ask, passages, papers }),
+    [scope, turns, busy, ask, passages, papers],
+  );
+  return <ConversationContext value={value}>{children}</ConversationContext>;
+}

@@ -12,10 +12,13 @@ from app import llm
 from litlens_core.llm import (
     GROQ_MODELS,
     AllUnavailableError,
+    Delta,
     GroqProvider,
     InvalidOutputError,
+    Message,
     ProviderExhaustedError,
     ProviderRejectedError,
+    Request,
 )
 from litlens_core.llm.local import gemini_for_local_iteration
 
@@ -108,3 +111,37 @@ def test_the_import_check_would_catch_each_way_of_importing_it() -> None:
         "from litlens_core.llm.local import gemini_for_local_iteration",
     ):
         assert "litlens_core.llm.local" in _imported(ast.parse(code))
+
+
+# ── the scripted model for browser tests (ADR 0021) ─────────────────────────────────────────────
+LOCAL = {"LITLENS_FAKE_LLM": "1", "NEXT_PUBLIC_SUPABASE_URL": "http://127.0.0.1:54321"}
+
+
+def test_the_scripted_model_needs_the_switch_and_a_local_database() -> None:
+    assert llm.fake_allowed(LOCAL)
+    assert llm.fake_allowed({**LOCAL, "NEXT_PUBLIC_SUPABASE_URL": "http://localhost:54321"})
+    assert not llm.fake_allowed({})
+    assert not llm.fake_allowed({**LOCAL, "LITLENS_FAKE_LLM": "true"})
+    assert not llm.fake_allowed({"NEXT_PUBLIC_SUPABASE_URL": "http://127.0.0.1:54321"})
+
+
+def test_a_deployed_database_never_gets_the_scripted_model() -> None:
+    hosted = {"LITLENS_FAKE_LLM": "1", "NEXT_PUBLIC_SUPABASE_URL": "https://abc.supabase.co"}
+    assert not llm.fake_allowed(hosted)
+    assert llm.build_client(hosted) is None
+    for sneaky in ("https://127.0.0.1.evil.example", "https://localhost.evil.example"):
+        assert not llm.fake_allowed({**hosted, "NEXT_PUBLIC_SUPABASE_URL": sneaky})
+
+
+def test_the_scripted_model_quotes_the_first_source_and_nothing_else() -> None:
+    client = llm.build_client(LOCAL)
+    assert client is not None
+    source = "[1] A Paper (p. 2)\nLight reduced drift by half in every trial. More text follows."
+    request = Request(
+        model="echo", messages=(Message("user", source + "\n\n[2] B (p. 1)\nOther."),)
+    )
+    text = llm.EchoProvider()._answer(request)  # pyright: ignore[reportPrivateUsage]
+    expected = "Light reduced drift by half in every trial [1]. "
+    assert text == expected + 'The passage begins "Light reduced drift by" [1].'
+    streamed = "".join(e.text for e in llm.EchoProvider().stream(request) if isinstance(e, Delta))
+    assert streamed.split() == text.split()

@@ -60,7 +60,8 @@ export function SourcePassage({ passage, paper, state, className }: SourcePassag
         </motion.mark>
       </motion.blockquote>
       <figcaption className="text-graphite mt-2 font-sans text-xs">
-        {paper ? `${shortName(paper, style)}, ` : ""}page {passage.page}
+        {paper ? `${shortName(paper, style)}, ` : ""}
+        {passage.pageEnd ? `pages ${passage.page}–${passage.pageEnd}` : `page ${passage.page}`}
       </figcaption>
     </figure>
   );

@@ -4,7 +4,7 @@ import { draft } from "@/lib/copy";
  * The sentence shown for each refusal. The codes come from the API (api/app/errors.py); the last
  * two are the browser's own, for steps that never reach it.
  */
-const PAUSED = draft(
+export const PAUSED_MESSAGE = draft(
   "Live questions are paused: the AI allowance for today is used up. The demo answers still work.",
 );
 
@@ -30,8 +30,8 @@ const MESSAGES = {
   not_configured: draft("Uploads are not set up on this site."),
   // One sentence for both "our daily ceiling was reached" and "the provider ran dry": the student's
   // next step is the same. The codes stay distinct in the API and its logs (ADR 0018).
-  provider_exhausted: PAUSED,
-  ceiling_reached: PAUSED,
+  provider_exhausted: PAUSED_MESSAGE,
+  ceiling_reached: PAUSED_MESSAGE,
   provider_unavailable: draft("The AI service is not answering. Try again in a moment."),
   upload_failed: draft("The file could not be sent to storage. Try again."),
   network: draft("The server could not be reached. Check your connection and try again."),

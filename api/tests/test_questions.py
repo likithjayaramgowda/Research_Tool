@@ -210,6 +210,7 @@ def test_a_question_is_answered_with_checked_citations(rig: Rig) -> None:
     }
     assert answer["papers"][0]["authors"] == [{"family": "Calloway", "given": "Aisha"}]
     assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@1")
+    assert answer["sources_sent"] == 3  # three passages were sent; two were cited
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}
     assert set(answer["timing"]) >= {"embed_s", "search_s", "fetch_s", "first_token_s", "total_s"}
 
@@ -323,12 +324,21 @@ def test_a_question_of_exactly_the_limit_is_accepted_and_spaces_are_tidied(rig: 
 # ── step 3: charging ────────────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("refusal", ["allowance_spent", "ceiling_reached"])
 def test_a_refused_charge_stops_everything_and_says_which_limit(rig: Rig, refusal: str) -> None:
-    rig.supabase.question_charge = Reply(429, {"message": refusal})
+    rig.supabase.question_charge = Reply(429, {"code": refusal, "message": "TODO(copy)"})
     response = rig.ask()
     assert (response.status_code, code(response)) == (429, refusal)
     assert rig.embedder.texts == []
     assert rig.supabase.made("POST", "/rest/v1/rpc/hybrid_search") == []
     assert rig.provider.seen == []
+
+
+def test_a_refusal_is_read_from_the_code_field_as_the_real_meter_sends_it(rig: Rig) -> None:
+    """Found by the first browser run: private.refuse puts our word in `code`, not `message`."""
+    rig.supabase.question_charge = Reply(
+        429, {"code": "something_new", "message": "allowance_spent"}
+    )
+    response = rig.ask()
+    assert (response.status_code, code(response)) == (502, "supabase_unavailable")
 
 
 def test_an_unexpected_answer_from_the_meter_is_not_taken_as_permission(rig: Rig) -> None:

@@ -1,19 +1,39 @@
 "use client";
 
-import { toast } from "sonner";
+import { useState } from "react";
 
+import { useSession } from "@/components/auth/session-provider";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { questionsLeftText } from "@/lib/auth/activity";
+import { draft } from "@/lib/copy";
 import { answer, gapCheck, papers } from "@/lib/fixtures";
 import { Answer } from "./answer";
+import { useConversation } from "./conversation-provider";
 import { EmptyState } from "./empty-state";
 import { GapGrid } from "./gap-grid";
 import { PaperCard } from "./paper-card";
-import { draft } from "@/lib/copy";
+import { QuestionTurn } from "./question-turn";
+
+/** The longest question the API takes (api: litlens_core.answer.settings.MAX_QUESTION_CHARS). */
+const MAX_QUESTION = 500;
 
 /** The middle pane: ask a question, read paper cards, check for gaps. */
 export function ConversationPane() {
+  const { turns, busy, ask, scope } = useConversation();
+  const session = useSession();
+  const [text, setText] = useState("");
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const question = text.trim();
+    if (!question || busy) return;
+    ask(question);
+    setText("");
+  };
+
+  const left = session?.allowance ? questionsLeftText(session.allowance) : null;
   return (
     <Tabs defaultValue="answers" className="gap-6">
       <TabsList>
@@ -23,27 +43,58 @@ export function ConversationPane() {
       </TabsList>
 
       <TabsContent value="answers" className="flex flex-col gap-6">
-        <form
-          className="flex flex-col items-start gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            toast(draft("Asking questions arrives in a later slice."));
-          }}
-        >
+        <form className="flex flex-col items-start gap-3" onSubmit={submit}>
           <label htmlFor="question" className="text-sm font-semibold">
-            Ask your papers
+            {scope === "demo" ? draft("Ask the demo papers") : draft("Ask your papers")}
           </label>
           <Textarea
             id="question"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            maxLength={MAX_QUESTION}
             placeholder={draft("For example, does irregular sleep affect attention?")}
             className="max-w-2xl"
           />
-          <Button type="submit">Ask</Button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="submit" disabled={busy || text.trim() === ""}>
+              {busy ? draft("Asking") : "Ask"}
+            </Button>
+            {left && (
+              <span className="text-graphite text-xs" data-testid="questions-left">
+                {left}
+              </span>
+            )}
+          </div>
         </form>
-        <Answer answer={answer} />
+
+        {scope !== "demo" && turns.length === 0 && (
+          <EmptyState
+            title={draft("Ask a question.")}
+            description={draft(
+              "Every sentence of the answer points to the passage it came from. If the papers do not say, LitLens says so.",
+            )}
+          />
+        )}
+        {/* Newest first, so the answer to what you just asked sits under the box you typed in. */}
+        <section className="flex flex-col gap-6" aria-label={draft("Answers")}>
+          {[...turns].reverse().map((turn) => (
+            <QuestionTurn key={turn.id} turn={turn} />
+          ))}
+        </section>
+        {scope === "demo" && (
+          <section className="flex flex-col gap-3" aria-label={draft("Sample answer")}>
+            <p className="text-graphite text-sm" data-testid="sample-note">
+              {draft("Sample answer, written by hand. Questions you ask are answered live.")}
+            </p>
+            <Answer answer={answer} />
+          </section>
+        )}
       </TabsContent>
 
       <TabsContent value="cards" className="flex flex-col gap-6">
+        <p className="text-graphite text-sm" data-testid="sample-note">
+          {draft("Sample data. Paper cards are built in a later slice.")}
+        </p>
         {papers.map((paper) => (
           <PaperCard key={paper.id} paper={paper} />
         ))}
@@ -51,6 +102,9 @@ export function ConversationPane() {
 
       <TabsContent value="gaps" className="flex flex-col gap-4">
         <h2 className="text-lg">Gap Check</h2>
+        <p className="text-graphite text-sm" data-testid="sample-note">
+          {draft("Sample data. Gap Check is built in a later slice.")}
+        </p>
         <GapGrid data={gapCheck} />
         <EmptyState
           title={draft("Check your own idea.")}

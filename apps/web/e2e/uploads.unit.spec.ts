@@ -1,3 +1,4 @@
+import { isRefusalCode } from "../src/lib/questions/messages";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -32,7 +33,9 @@ test("every refusal code the API can send has a sentence", () => {
   const codes = [...source.matchAll(/^ {4}"([a-z_]+)": \(\s*\d{3},/gm)].map((m) => m[1]);
   expect(codes.length).toBeGreaterThanOrEqual(13);
   for (const code of codes) {
-    expect(isUploadErrorCode(code), code).toBe(true);
+    // Codes for questions (slice 2.3) have their sentences in lib/questions/messages.ts.
+    const known = isUploadErrorCode(code) || isRefusalCode(code);
+    expect(known, code).toBe(true);
     if (isUploadErrorCode(code)) expect(uploadMessage(code).length).toBeGreaterThan(10);
   }
 });

@@ -7,7 +7,9 @@ import { draft } from "@/lib/copy";
 
 export const metadata: Metadata = {
   title: "Your workspace, LitLens",
-  description: draft("Your papers on a reading desk. Answers are still sample data."),
+  description: draft(
+    "Your papers on a reading desk. Ask a question and see where each answer comes from.",
+  ),
 };
 
 export default function Page() {

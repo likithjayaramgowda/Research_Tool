@@ -46,6 +46,31 @@ export function parseAllowance(value: unknown): Allowance | null {
   return questions && gapChecks ? { questions, gapChecks } : null;
 }
 
+/**
+ * The allowance after a question was charged: the API says how many are left, and the number of
+ * questions allowed today comes from the activity read (D25), never from a copy kept here.
+ */
+export function afterQuestion(allowance: Allowance, remaining: number): Allowance {
+  const left = Math.max(0, Math.min(remaining, allowance.questions.allowance));
+  return {
+    ...allowance,
+    questions: {
+      allowance: allowance.questions.allowance,
+      remaining: left,
+      used: allowance.questions.allowance - left,
+    },
+  };
+}
+
+/** Keeps the page's stored copy of the allowance in step, so a reload does not show a stale one. */
+export function rememberAllowance(
+  sessionId: string,
+  allowance: Allowance,
+  store: KeyValueStore | null,
+) {
+  write(store, activityKey(sessionId), allowance);
+}
+
 export function activityKey(sessionId: string): string {
   return `litlens:activity:${sessionId}`;
 }

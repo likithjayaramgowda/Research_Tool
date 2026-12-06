@@ -53,21 +53,28 @@ export interface Paper {
 export interface Passage {
   id: string;
   paperId: string;
+  /** The page it starts on. */
   page: number;
+  /** The page it ends on, when it runs onto another one. */
+  pageEnd?: number;
   text: string;
 }
 
 export interface AnswerSentence {
   id: string;
   text: string;
-  /** Passage ids. Every sentence in an answer has at least one. */
+  /** Passage ids. A claim has at least one; a note ("The sources do not ...") has none. */
   citations: string[];
+  /** "note" is the model saying the papers do not cover something: shown plainly, no chip. */
+  kind?: "claim" | "note";
 }
 
 export interface AnswerData {
   id: string;
   question: string;
   sentences: AnswerSentence[];
+  /** How many sentences were left out because they could not be checked (R5). */
+  removed?: number;
 }
 
 /** One row of the comparison table: a paper's headline facts. */

@@ -18,8 +18,10 @@ MAX_QUESTION_CHARS = 500
 
 #: Refuse without calling the AI when the best chunk's meaning similarity (1 = same meaning) is
 #: below this. A STARTING value from a small local calibration (ADR 0020), to be tuned on the
-#: unanswerable golden questions in slice 2.5.
-DEFAULT_MIN_SIMILARITY = 0.80
+#: unanswerable golden questions in slice 2.5. Measured on 5 RAG papers, 16 questions: answerable
+#: 0.874-0.947, on-topic but uncovered 0.789-0.868, off-topic 0.755-0.784. 0.85 keeps every
+#: answerable question (margin 0.024) and stops all off-topic ones; the verifier handles the rest.
+DEFAULT_MIN_SIMILARITY = 0.85
 
 #: How many chunks go to the AI (D34: top 10; 2.5 compares 5 against 10).
 DEFAULT_TOP_N = 10
