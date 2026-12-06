@@ -25,6 +25,14 @@ ErrorCode = (
         "not_configured",
         "provider_exhausted",
         "provider_unavailable",
+        # Questions (slice 2.3).
+        "question_empty",
+        "question_too_long",
+        "allowance_spent",
+        "ceiling_reached",
+        "library_needs_account",
+        "search_unavailable",
+        "ai_not_configured",
     ]
 )
 
@@ -50,6 +58,17 @@ ERRORS: dict[str, tuple[int, str]] = {
     # so a drained provider is told apart from our own ceiling in logs and tuning.
     "provider_exhausted": (429, "The AI service is out of capacity for now. Try again later."),
     "provider_unavailable": (503, "The AI service is not answering. Try again in a moment."),
+    "question_empty": (422, "Type a question first."),
+    "question_too_long": (422, "The question is longer than 500 characters."),
+    # record_usage's own refusals (D24). Distinct codes, one shared sentence in the web app.
+    "allowance_spent": (429, "No questions are left for today."),
+    "ceiling_reached": (429, "Live questions are paused for today."),
+    "library_needs_account": (
+        403,
+        "Your own library needs a Google account. The demo is open to everyone.",
+    ),
+    "search_unavailable": (502, "Searching the papers failed. Try again."),
+    "ai_not_configured": (503, "Questions are not set up on this site."),
 }
 
 

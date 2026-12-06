@@ -173,6 +173,18 @@ def test_streaming_yields_pieces_in_order_and_then_the_stamped_result() -> None:
     assert stream.first_token_s is not None
 
 
+def test_a_stream_passes_its_output_cap_to_every_model_it_tries() -> None:
+    client, provider, _ = make({A: [RateLimitedError(60)], B: ["from b"]})
+    assert "".join(client.stream(PING, max_tokens=321, word="x")) == "from b "
+    assert [r.max_tokens for r in provider.seen] == [321, 321]
+
+
+def test_a_stream_without_a_cap_sends_none() -> None:
+    client, provider, _ = make({A: ["ok"]})
+    list(client.stream(PING, word="x"))
+    assert provider.seen[0].max_tokens is None
+
+
 def test_a_limit_before_the_first_word_is_invisible_to_the_reader() -> None:
     client, provider, _ = make({A: [RateLimitedError(60)], B: ["from b"]})
     stream = client.stream(PING, word="x")

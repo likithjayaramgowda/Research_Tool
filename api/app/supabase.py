@@ -202,6 +202,64 @@ class UserSupabase:
         )
         return len(_rows(reply))
 
+    # ── questions (slice 2.3) ───────────────────────────────────────────────────────────────
+    def hybrid_search(
+        self,
+        text: str,
+        embedding: list[float],
+        collection: str,
+        match_count: int,
+        candidates: int,
+        rrf_k: int,
+    ) -> list[Row]:
+        """D34's search as this user: RLS decides which chunks exist for them (security invoker)."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/rpc/hybrid_search",
+            {
+                "query_text": text,
+                # pgvector's text form; seven significant figures is all a 4-byte float holds.
+                "query_embedding": "[" + ",".join(f"{v:.7g}" for v in embedding) + "]",
+                "collection": collection,
+                "match_count": match_count,
+                "candidates": candidates,
+                "rrf_k": rrf_k,
+            },
+        )
+        return _rows(reply)
+
+    def chunks_with_papers(self, chunk_ids: list[str]) -> list[Row]:
+        """The passages and the reference metadata of the papers they belong to."""
+        query = urlencode(
+            {
+                "select": (
+                    "id,paper_id,section,page_start,page_end,text,"
+                    "papers(id,title,authors,year,journal,volume,issue,page_range,doi,"
+                    "publisher,page_count,metadata_sources)"
+                ),
+                "id": f"in.({','.join(chunk_ids)})",
+            }
+        )
+        return _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
+
+    def demo_answer(self, question: str) -> Row | None:
+        """A precomputed demo answer for exactly this question, if there is one (D24c)."""
+        query = urlencode(
+            {
+                "select": "answer,model,prompt_version",
+                "question": f"eq.{question}",
+                "limit": "1",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/demo_answers?{query}"))
+        return rows[0] if rows else None
+
+    def save_messages(self, rows: list[Row]) -> None:
+        """Store the question and its answer (D23: only for signed-in users, by the caller)."""
+        reply = self._call("POST", "/rest/v1/messages", rows, {"Prefer": "return=minimal"})
+        if reply.status != 201:
+            raise SupabaseError(f"the messages were not saved: {reply.status}")
+
     # ── storage ─────────────────────────────────────────────────────────────────────────────
     def signed_upload_url(self, path: str) -> str:
         """A one-time URL (two hours) the browser can PUT this one file to."""

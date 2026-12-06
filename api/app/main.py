@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
 
-from app import keep_alive, uploads
+from app import keep_alive, questions, uploads
 
 router = APIRouter(prefix="/api/v1")
 
@@ -46,6 +46,7 @@ def cron_keep_alive(
 
 
 router.include_router(uploads.router)
+router.include_router(questions.router)
 
 
 DOCS_ENV = "LITLENS_API_DOCS"

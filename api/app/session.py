@@ -30,6 +30,17 @@ class SignedIn:
     db: UserSupabase
 
 
+@dataclass(frozen=True)
+class Caller:
+    """Any verified session, signed in or an anonymous demo visitor (D8)."""
+
+    user_id: str
+    is_anonymous: bool
+    #: The caller's own access token, passed on to the `embed` function (ADR 0019).
+    token: str
+    db: UserSupabase
+
+
 def identify(db: UserSupabase) -> str:
     """The caller's user id, refusing invalid tokens and anonymous demo sessions (D8)."""
     try:
@@ -43,8 +54,19 @@ def identify(db: UserSupabase) -> str:
     return user.id
 
 
-def check_token(token: str, target: SupabaseTarget, db: UserSupabase) -> str:
-    """The caller's user id after checking the token LOCALLY against Supabase's public keys.
+def identify_any(db: UserSupabase) -> tuple[str, bool]:
+    """Who this token belongs to and whether it is an anonymous session; invalid tokens refused."""
+    try:
+        user = db.user()
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+    if user is None:
+        raise api_error("not_signed_in")
+    return user.id, user.is_anonymous
+
+
+def check_token_any(token: str, target: SupabaseTarget, db: UserSupabase) -> tuple[str, bool]:
+    """(user id, is anonymous) after checking the token LOCALLY against Supabase's public keys.
 
     Only a token signed with the old shared secret is still sent to Supabase Auth, since only
     Auth can check it (ADR 0019). Everything else costs no network round trip.
@@ -52,14 +74,20 @@ def check_token(token: str, target: SupabaseTarget, db: UserSupabase) -> str:
     try:
         found = tokens.verifier_for(target.url).verify(token)
     except tokens.LegacyTokenError:
-        return identify(db)
+        return identify_any(db)
     except tokens.TokenRefusedError as error:
         raise api_error("not_signed_in") from error
     except tokens.KeysUnavailableError as error:
         raise api_error("supabase_unavailable") from error
-    if found.is_anonymous:
+    return found.user_id, found.is_anonymous
+
+
+def check_token(token: str, target: SupabaseTarget, db: UserSupabase) -> str:
+    """The user id of a SIGNED-IN caller; an anonymous demo session is refused (D8)."""
+    user_id, anonymous = check_token_any(token, target, db)
+    if anonymous:
         raise api_error("anonymous_not_allowed")
-    return found.user_id
+    return user_id
 
 
 def connect(target: SupabaseTarget) -> Connection:
@@ -84,4 +112,24 @@ def signed_in_user(
         connection.close()
 
 
+def any_caller(
+    authorization: Annotated[str | None, Header()] = None,
+) -> Iterator[Caller]:
+    """FastAPI dependency: a verified session, signed in or anonymous (questions, slice 2.3)."""
+    token = bearer_token(authorization)
+    if token is None:
+        raise api_error("not_signed_in")
+    target = load_target(os.environ)
+    if target is None:
+        raise api_error("not_configured")
+    connection = connect(target)
+    try:
+        db = UserSupabase(target.url, target.anon_key, token, connection.send)
+        user_id, anonymous = check_token_any(token, target, db)
+        yield Caller(user_id=user_id, is_anonymous=anonymous, token=token, db=db)
+    finally:
+        connection.close()
+
+
 CurrentUser = Annotated[SignedIn, Depends(signed_in_user)]
+AnyCaller = Annotated[Caller, Depends(any_caller)]

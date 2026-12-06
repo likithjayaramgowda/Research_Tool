@@ -179,8 +179,11 @@ class LLMClient:
         raise InvalidOutputError(problem)
 
     # ── streaming ───────────────────────────────────────────────────────────────────────────
-    def stream(self, prompt: Prompt, **variables: str) -> TextStream:
-        return TextStream(self, prompt, prompt.render(**variables))
+    def stream(
+        self, prompt: Prompt, *, max_tokens: int | None = None, **variables: str
+    ) -> TextStream:
+        """`max_tokens` caps what the model may write, thinking included (the answer's budget)."""
+        return TextStream(self, prompt, prompt.render(**variables), max_tokens=max_tokens)
 
 
 @dataclass
@@ -194,6 +197,7 @@ class TextStream:
     client: LLMClient
     prompt: Prompt
     messages: tuple[Message, ...]
+    max_tokens: int | None = None
     result: LLMResult[str] | None = None
     first_token_s: float | None = None
 
@@ -204,7 +208,11 @@ class TextStream:
         finished: Finished | None = None
 
         def attempt(model: str) -> tuple[Iterator[Any], Delta | Finished]:
-            events = iter(self.client.provider.stream(Request(model, self.messages)))
+            events = iter(
+                self.client.provider.stream(
+                    Request(model, self.messages, max_tokens=self.max_tokens)
+                )
+            )
             # Pull the first event inside the try: a limit usually shows up right here.
             return events, next(events, Finished(Usage()))
 

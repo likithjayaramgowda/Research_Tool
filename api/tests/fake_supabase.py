@@ -53,7 +53,19 @@ class FakeSupabase:
     unreachable: set[str] = field(default_factory=set[str])
     #: What record_usage answers.
     usage: Reply = field(default_factory=lambda: Reply(200, 1))
+    #: What record_usage answers for a `question` charge, when that should differ from `usage`.
+    question_charge: Reply | None = None
+    #: What hybrid_search answers (slice 2.3).
+    search: Reply = field(default_factory=lambda: Reply(200, []))
+    #: Rows of the chunks table, each with an embedded `papers` object, as PostgREST returns them.
+    chunk_rows: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: Rows of demo_answers.
+    demo_answers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: What storing messages answers.
+    saved: Reply = field(default_factory=lambda: Reply(201))
     calls: list[Call] = field(default_factory=list[Call])
+    #: Every call as "METHOD path (kind)", and "CLOSE", in order: for tests of what comes last.
+    log: list[str] = field(default_factory=list[str])
     closed: int = 0
 
     def send(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
@@ -61,6 +73,9 @@ class FakeSupabase:
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
         call = Call(method, parts.path, query, dict(headers), json.loads(body) if body else None)
         self.calls.append(call)
+        sent: Any = call.body
+        kind = f" {sent['kind']}" if isinstance(sent, dict) and "kind" in sent else ""
+        self.log.append(f"{method} {parts.path}{kind}")
         if parts.path in self.unreachable:
             raise SupabaseError("unreachable")
         return self.answer(call)
@@ -70,7 +85,19 @@ class FakeSupabase:
             case ("GET", "/auth/v1/user"):
                 return self.user
             case ("POST", "/rest/v1/rpc/record_usage"):
+                if call.body["kind"] == "question" and self.question_charge is not None:
+                    return self.question_charge
                 return self.usage
+            case ("POST", "/rest/v1/rpc/hybrid_search"):
+                return self.search
+            case ("GET", "/rest/v1/chunks"):
+                wanted = call.query["id"].removeprefix("in.(").removesuffix(")").split(",")
+                return Reply(200, [r for r in self.chunk_rows if r["id"] in wanted])
+            case ("GET", "/rest/v1/demo_answers"):
+                asked = call.query["question"].removeprefix("eq.")
+                return Reply(200, [r for r in self.demo_answers if r["question"] == asked])
+            case ("POST", "/rest/v1/messages"):
+                return self.saved
             case ("GET", "/rest/v1/collections"):
                 return Reply(200, self.collections)
             case ("POST", "/rest/v1/collections"):
@@ -99,3 +126,4 @@ class FakeSupabase:
 
     def close(self) -> None:
         self.closed += 1
+        self.log.append("CLOSE")

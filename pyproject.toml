@@ -38,7 +38,15 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["packages/core/tests", "api/tests", "worker/tests", "scripts/tests"]
-pythonpath = ["packages/core/src", "api", "api/tests", "worker", "worker/tests", "scripts"]
+pythonpath = [
+    "packages/core/src",
+    "packages/core/tests",
+    "api",
+    "api/tests",
+    "worker",
+    "worker/tests",
+    "scripts",
+]
 
 [tool.ruff]
 line-length = 100
@@ -59,6 +67,6 @@ include = ["api", "worker", "packages", "supabase/tests", "scripts"]
 exclude = ["**/.venv", "**/node_modules"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-extraPaths = ["api", "api/tests", "worker", "worker/tests", "worker/integration", "packages/core/src", "supabase/tests/isolation", "scripts"]
+extraPaths = ["api", "api/tests", "packages/core/tests", "worker", "worker/tests", "worker/integration", "packages/core/src", "supabase/tests/isolation", "scripts"]
 venvPath = "."
 venv = ".venv"
