@@ -39,6 +39,35 @@ def algorithm(token: str) -> str:
         return "unreadable"
 
 
+def measure_embed(token: str) -> None:
+    """Optional: time the embed function with this session's own token (one short question).
+
+    Needs LITLENS_SUPABASE_URL and LITLENS_ANON_KEY (both public: the same values the web app
+    ships). Each call is charged to this session (40 a day signed in, 10 anonymous), so it makes
+    only FIVE calls: the first is the cold start and is reported apart.
+    """
+    base = os.environ.get("LITLENS_SUPABASE_URL", "").rstrip("/")
+    anon = os.environ.get("LITLENS_ANON_KEY", "")
+    if not base or not anon:
+        print("(embed timing skipped: set LITLENS_SUPABASE_URL and LITLENS_ANON_KEY to include it)")
+        return
+    times: list[float] = []
+    headers = {"apikey": anon, "Authorization": f"Bearer {token}"}
+    with httpx2.Client(timeout=60, headers=headers) as http:
+        for n in range(5):
+            started = time.perf_counter()
+            response = http.post(
+                f"{base}/functions/v1/embed", json={"input": [f"What does this paper find? {n}"]}
+            )
+            times.append((time.perf_counter() - started) * 1000)
+            if response.status_code != 200:
+                print(f"embed answered {response.status_code}: {response.text[:120]}")
+                return
+    print(f"embed: first call {times[0]:.0f} ms (may include a cold start); the next four:")
+    print("  " + " ".join(f"{t:.0f}" for t in times[1:]))
+    print(f"  median of the four {statistics.median(times[1:]):.0f} ms")
+
+
 def main() -> int:
     site = os.environ.get("LITLENS_SITE", "").rstrip("/")
     token = os.environ.get("LITLENS_TOKEN", "")
@@ -61,6 +90,7 @@ def main() -> int:
     print(f"{RUNS} warm requests (after {WARMUP} warm-ups), milliseconds:")
     print("  " + " ".join(f"{t:.0f}" for t in times))
     print(f"  median {statistics.median(times):.0f}  min {min(times):.0f}  max {max(times):.0f}")
+    measure_embed(token)
     return 0
 
 
