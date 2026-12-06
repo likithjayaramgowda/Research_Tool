@@ -13,6 +13,21 @@ import { withoutMarkers } from "@/lib/questions/wire";
 import { Answer } from "./answer";
 import { type Turn, useConversation } from "./conversation-provider";
 
+/** What the papers do not cover, in the model's words. Apart from the answer, never cited, and
+ * in the neutral colours: it is neither evidence (yellow) nor an error (red). */
+function NotCovered({ text }: { text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <aside
+      className="border-rule text-graphite border-l-2 px-3 py-1 text-sm"
+      data-testid="not-covered"
+    >
+      <span className="font-semibold">{draft("Not covered by your papers: ")}</span>
+      {text}
+    </aside>
+  );
+}
+
 /**
  * One question and how it ended. No motion anywhere: this is reading text (D19). While the
  * answer is being written the words are shown as a DRAFT with no citations in it, because
@@ -30,6 +45,7 @@ export function QuestionTurn({ turn }: { turn: Turn }) {
             {removedNote(turn.data.removed)}
           </p>
         ) : null}
+        <NotCovered text={turn.answer.not_covered} />
       </div>
     );
   }
@@ -59,9 +75,12 @@ export function QuestionTurn({ turn }: { turn: Turn }) {
         </>
       )}
       {refused && (
-        <p className="reading" role="status" data-testid="refusal">
-          {turn.answer?.status === "no_evidence" ? noEvidenceMessage(scope) : unverifiedMessage()}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className="reading" role="status" data-testid="refusal">
+            {turn.answer?.status === "no_evidence" ? noEvidenceMessage(scope) : unverifiedMessage()}
+          </p>
+          <NotCovered text={turn.answer?.not_covered} />
+        </div>
       )}
       {failed && (
         <div className="flex items-start gap-2">

@@ -50,19 +50,6 @@ export function Answer({
       )}
       <p className="reading">
         {answer.sentences.map((sentence) => {
-          if (sentence.kind === "note") {
-            // "The sources do not ..." has nothing to cite, and says so plainly: no chip.
-            return (
-              <span
-                key={sentence.id}
-                data-sentence-id={sentence.id}
-                data-note=""
-                className="sentence text-graphite"
-              >
-                {sentence.text}{" "}
-              </span>
-            );
-          }
           const chips = sentence.citations.flatMap((id) => {
             const passage = passageById(id);
             const paper = passage && paperById(passage.paperId);

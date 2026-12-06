@@ -176,6 +176,7 @@ def refusal_payload(
         "sources": [],
         "papers": [],
         "removed": 0,
+        "not_covered": None,
         "sources_sent": 0,
         "remaining": remaining,
         "model": None,
@@ -207,7 +208,6 @@ def answered_payload(
         "sentences": [
             {
                 "id": f"s{s.index}",
-                "kind": s.kind,
                 "text": s.text,
                 "citations": [by_number[n].chunk_id for n in s.citations],
             }
@@ -216,6 +216,8 @@ def answered_payload(
         "sources": [_passage(chunk_rows[s.chunk_id]) for s in cited],
         "papers": list(papers.values()),
         "removed": len(verification.removed),
+        # What the model said the papers do not cover: its own field, shown apart, never cited.
+        "not_covered": verification.not_covered,
         "remaining": remaining,
     }
 
@@ -251,7 +253,6 @@ def precomputed(db: UserSupabase, question: str) -> Row | None:
         "sentences": [
             {
                 "id": str(s.get("id", f"s{i}")),
-                "kind": "claim",
                 "text": str(s["text"]),
                 "citations": [str(c) for c in cast(list[object], s.get("citations", []))],
             }
@@ -260,6 +261,7 @@ def precomputed(db: UserSupabase, question: str) -> Row | None:
         "sources": [_passage(rows[i]) for i in ids],
         "papers": list(papers.values()),
         "removed": 0,
+        "not_covered": None,
         "sources_sent": 0,
         "remaining": None,
         "precomputed": True,
@@ -456,6 +458,11 @@ def _stream(
         )
         payload["model"] = model
         payload["prompt_version"] = ANSWER.stamp
+    elif outcome == "not_covered":
+        # The model looked and said the papers do not say. That is an answer, not a failure, and
+        # it is shown as the "not found" refusal with the model's own words about what is missing.
+        payload = refusal_payload(question, "no_evidence", remaining)
+        payload["not_covered"] = verification.not_covered
     else:
         payload = refusal_payload(question, "unverified", remaining)
         payload["removed"] = len(verification.removed)

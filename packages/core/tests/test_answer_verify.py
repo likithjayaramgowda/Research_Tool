@@ -73,7 +73,7 @@ def test_empty_text_has_no_sentences() -> None:
 # ── a citation is required ──────────────────────────────────────────────────────────────────
 def test_a_cited_sentence_passes_and_shows_no_markers() -> None:
     checked = check_sentence(1, "Errors rose by 31% [1].", SOURCES)
-    assert (checked.ok, checked.kind, checked.citations) == (True, "claim", (1,))
+    assert (checked.ok, checked.citations) == (True, (1,))
     assert checked.text == "Errors rose by 31%."
 
 
@@ -152,40 +152,123 @@ def test_quote_in_is_exact_about_words() -> None:
     assert not quote_in("minutes ninety", SOURCES[1])
 
 
-# ── "The sources do not ..." ────────────────────────────────────────────────────────────────
-def test_a_plain_gap_note_needs_no_citation() -> None:
-    checked = check_sentence(1, "The sources do not say how long the trial lasted.", SOURCES)
-    assert (checked.ok, checked.kind) == (True, "gap_note")
-
-
+# ── "NOT COVERED:" is not a sentence of the answer ────────────────────────────────────────
 @pytest.mark.parametrize(
     "text",
     [
-        "The sources do not say, but sleep matters most.",
-        "The sources do not say; sleep matters most.",
-        "The sources do not say. " + "x" * 300,
-        "Sleep matters most.",
-        "The sources do not say why [9].",
-        "The sources do not say why [see the appendix].",
+        "The sources do not say how long the trial lasted.",
+        "The sources do not say why, but sleep matters most.",
+        "These sources do not cover dosage.",
     ],
 )
-def test_a_gap_note_cannot_carry_a_claim_behind_it(text: str) -> None:
-    assert not check_sentence(1, text, SOURCES).ok
+def test_no_uncited_sentence_passes_not_even_one_that_sounds_like_a_gap_note(text: str) -> None:
+    """The old exception ("The sources do not...") is gone: it was the one way unchecked text
+    could reach the reader. Not-covered has its own line now."""
+    assert check_sentence(1, text, SOURCES).problem == "no_citation"
+
+
+def test_the_not_covered_line_is_parsed_apart_from_the_body() -> None:
+    verification = verify(
+        "Errors rose by 31% [1].\nNOT COVERED: the sources give no dose.", SOURCES
+    )
+    assert verification.not_covered == "the sources give no dose."
+    assert [s.text for s in verification.sentences] == ["Errors rose by 31%."]  # not a sentence
+    assert decide(verification) == "answered"
+
+
+def test_the_tag_is_found_in_any_case_and_with_spacing() -> None:
+    assert (
+        verify("Fine [1].\n  not covered:   no dose given", SOURCES).not_covered == "no dose given"
+    )
+
+
+def test_the_tag_straight_after_a_sentence_on_the_same_line_is_still_the_tag() -> None:
+    """Found by reading real answers: the model wrote "... [3][5]. NOT COVERED: ..." on one line
+    and the checker treated the tag as an uncited sentence of the answer."""
+    verification = verify("Errors rose [1]. Light helped [2]. NOT COVERED: the dose.", SOURCES)
+    assert verification.not_covered == "the dose."
+    assert [s.problem for s in verification.sentences] == [None, None]
+    assert decide(verification) == "answered"
+
+
+def test_a_lowercase_not_covered_inside_a_claim_is_not_the_tag() -> None:
+    verification = verify("Dose is not covered: they only report timing [1].", SOURCES)
+    assert verification.not_covered is None
+    assert [s.problem for s in verification.sentences] == [None]
+
+
+def test_a_tag_with_nothing_after_it_still_says_not_covered() -> None:
+    """Real model output: just "NOT COVERED:" (or the tag trailing a complete answer)."""
+    only = verify("NOT COVERED:", SOURCES)
+    assert (only.not_covered, decide(only)) == ("", "not_covered")
+    trailing = verify("Errors rose [1]. NOT COVERED:", SOURCES)
+    assert (trailing.not_covered, decide(trailing)) == ("", "answered")
+
+
+def test_a_not_covered_only_reply_is_its_own_outcome() -> None:
+    verification = verify("NOT COVERED: the papers say nothing about dosage.", SOURCES)
+    assert (verification.sentences, decide(verification)) == ((), "not_covered")
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "x" * 301,  # an essay is not a note
+        'dose is "ninety minutes" per night',  # quotes make claims
+        "dose is ninety minutes [1]",  # a citation on it would look checked
+        "dose is ninety minutes [9]",
+    ],
+)
+def test_a_note_that_could_carry_a_claim_is_dropped_not_shown(note: str) -> None:
+    verification = verify(f"Errors rose [1].\nNOT COVERED: {note}", SOURCES)
+    assert verification.not_covered is None
+
+
+def test_a_dropped_note_with_no_claims_is_a_refusal_not_a_not_covered() -> None:
+    verification = verify(f"NOT COVERED: {'x' * 400}", SOURCES)
+    assert decide(verification) == "unverified"
+
+
+def test_claims_written_after_the_tag_are_part_of_the_note_and_so_never_cited() -> None:
+    verification = verify("Errors rose [1].\nNOT COVERED: dose. Also naps help [2].", SOURCES)
+    assert verification.not_covered is None  # it had a citation marker, so it was dropped whole
+    assert [s.text for s in verification.sentences] == ["Errors rose."]
+
+
+def test_a_failing_body_sentence_with_a_note_is_still_a_failure() -> None:
+    verification = verify("Naps are best.\nNOT COVERED: dose.", SOURCES)
+    assert decide(verification) == "unverified"
+
+
+# ── citation brackets the model may write instead of [n] ────────────────────────────────────
+def test_full_width_and_lenticular_brackets_count_as_citations_to_be_checked() -> None:
+    verification = verify("Errors rose by 31%【1】. Light helped［2］. Both【1，2】.", SOURCES)
+    assert [(s.citations, s.problem) for s in verification.sentences] == [
+        ((1,), None),
+        ((2,), None),
+        ((1, 2), None),
+    ]
+    assert verification.sentences[0].text == "Errors rose by 31%."
+
+
+def test_a_citation_in_odd_brackets_is_still_checked_against_the_sources_sent() -> None:
+    verification = verify("Something invented【8】.", SOURCES)
+    assert verification.sentences[0].problem == "unknown_source"
 
 
 # ── the whole answer, and what is left of it ────────────────────────────────────────────────
 def test_verify_reports_each_sentence_and_which_sources_were_used() -> None:
     answer = (
         "Errors rose by 31% [1]. Timed light reduced drift [2]. "
-        "Napping is best, as everyone knows. The sources do not give a dose."
+        "Napping is best, as everyone knows.\nNOT COVERED: the sources give no dose."
     )
     verification = verify(answer, SOURCES)
     assert [(s.index, s.problem) for s in verification.sentences] == [
         (1, None),
         (2, None),
         (3, "no_citation"),
-        (4, None),
     ]
+    assert verification.not_covered == "the sources give no dose."
     assert [s.text for s in verification.removed] == ["Napping is best, as everyone knows."]
     assert verification.cited_numbers == (1, 2)
     assert decide(verification) == "answered"
@@ -207,7 +290,7 @@ def test_losing_more_than_half_is_a_refusal() -> None:
     assert decide(verification) == "unverified"
 
 
-def test_an_answer_with_only_a_gap_note_is_not_an_answer() -> None:
+def test_an_answer_whose_only_sentence_is_an_uncited_not_covered_claim_is_not_an_answer() -> None:
     assert decide(verify("The sources do not cover this.", SOURCES)) == "unverified"
 
 

@@ -226,7 +226,9 @@ def ask(args: argparse.Namespace) -> int:
     order = [q for pair in zip(plan[:4], plan[4:], strict=False) for q in pair] + plan[:0]
     questions = (order + [q for q in plan if q not in order])[: args.max]
     totals = {"in": 0, "out": 0}
-    for question in questions:
+    for number, question in enumerate(questions):
+        if number and args.pace:
+            time.sleep(args.pace)  # the AI's per-minute token limit is about 2 of these a minute
         got = ask_once(http, target, question)
         if "refused" in got:
             print(f"REFUSED {got['refused']}: {question}")
@@ -244,6 +246,8 @@ def ask(args: argparse.Namespace) -> int:
         )
         for sentence in answer["sentences"]:
             print(f"      {sentence['text']}  {len(sentence['citations'])} source(s)")
+        if answer.get("not_covered"):
+            print(f"      NOT COVERED (own field): {answer['not_covered']}")
         print(f"      timing {json.dumps(answer.get('timing'))}")
     print(f"tokens in total: {totals['in']} in, {totals['out']} out")
     return 0
@@ -263,6 +267,7 @@ def main() -> int:
     three = steps.add_parser("ask")
     three.add_argument("--state", default="")
     three.add_argument("--max", type=int, default=7)
+    three.add_argument("--pace", type=float, default=0, help="seconds to wait between questions")
     args = parser.parse_args()
     return {"prepare": prepare, "calibrate": calibrate, "ask": ask}[args.step](args)
 

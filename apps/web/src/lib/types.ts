@@ -63,10 +63,8 @@ export interface Passage {
 export interface AnswerSentence {
   id: string;
   text: string;
-  /** Passage ids. A claim has at least one; a note ("The sources do not ...") has none. */
+  /** Passage ids. */
   citations: string[];
-  /** "note" is the model saying the papers do not cover something: shown plainly, no chip. */
-  kind?: "claim" | "note";
 }
 
 export interface AnswerData {

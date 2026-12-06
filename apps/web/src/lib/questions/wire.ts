@@ -34,9 +34,8 @@ export interface WireSource {
 
 export interface WireSentence {
   id: string;
-  kind: "claim" | "gap_note";
   text: string;
-  /** Chunk ids. A claim has at least one; a note has none. */
+  /** Chunk ids. Every sentence has at least one: there is no uncited sentence. */
   citations: string[];
 }
 
@@ -49,6 +48,8 @@ export interface WireAnswer {
   papers: WirePaper[];
   /** Sentences left out because they could not be checked against the sources. */
   removed: number;
+  /** What the model said the papers do not cover. Its own field: never a claim, never cited. */
+  not_covered?: string | null;
   sources_sent?: number;
   remaining: number | null;
   precomputed?: boolean;
@@ -95,7 +96,8 @@ export function splitLines(buffer: string): { lines: string[]; rest: string } {
 /** The streamed draft without its `[2]` and `[1, 3]` markers: a draft is not yet checked, so it
  * is never shown with anything that looks like a citation. */
 export function withoutMarkers(draft: string): string {
-  return draft.replace(/\s*\[\d{1,3}(?:\s*,\s*\d{1,3})*\]/g, "");
+  // [2], [1, 3], and the 【2】 / ［2］ brackets some models write instead.
+  return draft.replace(/\s*[[【［]\s*\d{1,3}(?:\s*[,，]\s*\d{1,3})*\s*[\]】］]/g, "");
 }
 
 function text(value: string | null | undefined): string | undefined {
@@ -143,7 +145,6 @@ export function toAnswerData(turn: string, wire: WireAnswer): AnswerData {
       id: `${turn}-${s.id}`,
       text: s.text,
       citations: s.citations,
-      kind: s.kind === "gap_note" ? "note" : "claim",
     })),
   };
 }

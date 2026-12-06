@@ -3,7 +3,7 @@
 A model's answer is untrusted text. Before any of it is shown with a citation, each sentence is
 checked against the sources that were actually sent:
 
-1. it carries at least one citation (or is a plain "The sources do not ..." note, see below);
+1. it carries at least one citation (no exceptions: there is no uncited sentence);
 2. every number it cites is a source that was sent (the model cannot cite what it never saw);
 3. every quoted span appears, word for word, in a source the sentence cites.
 
@@ -13,9 +13,11 @@ What this does NOT check, on purpose and honestly: that a cited passage really s
 A model can cite a real passage that says something else. Catching that needs a judge (an LLM or an
 entailment model) and is measured by the faithfulness evals in slice 2.5, not guaranteed here.
 
-The one sentence allowed without a citation is an acknowledgement of a gap: it must open with
-"The sources do not", stay short and carry no "but" or semicolon, so there is little room to
-smuggle a claim in behind it. It is shown as a note, never with a citation chip.
+Not covered. Saying "the papers do not cover this" is not a claim, so it is not a sentence of the
+answer at all. The prompt asks for it on its own final line, "NOT COVERED: ...", and it is parsed
+into a separate field (`Verification.not_covered`), shown apart from the answer and never with a
+citation chip. Nothing in the body of the answer may go without a citation, so there is no
+sentence that can carry an unchecked claim past this checker.
 """
 
 from __future__ import annotations
@@ -27,8 +29,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 Problem = Literal["no_citation", "unknown_source", "quote_not_found", "unbalanced_quote"]
-Kind = Literal["claim", "gap_note"]
-Outcome = Literal["answered", "unverified"]
+Outcome = Literal["answered", "not_covered", "unverified"]
 
 #: Refuse (rather than show a remnant) when more than this share of the sentences failed.
 MAX_FAILED_SHARE = 0.5
@@ -41,13 +42,16 @@ _ABBREVIATIONS = frozenset(
     {"al", "e.g", "i.e", "fig", "figs", "eq", "eqs", "vs", "cf", "approx", "dr", "mr", "mrs"}
     | {"ms", "no", "nos", "sec", "secs", "tab", "ref", "refs", "ca", "resp"}
 )
-_GAP_NOTE = re.compile(
-    r"^(?:the|these) (?:provided |given |available |retrieved )?sources "
-    r"(?:do|does|did) not\b",
-    re.IGNORECASE,
-)
-_GAP_NOTE_FORBIDDEN = re.compile(r"\b(?:but|however|although|whereas|though)\b|;", re.IGNORECASE)
-_GAP_NOTE_MAX_CHARS = 300
+# The line a model writes when the papers do not cover (part of) the question.
+NOT_COVERED_TAG = "NOT COVERED:"
+# At the start of a line, in any case; after a sentence on the same line, only in capitals, so a
+# claim that happens to say "...is not covered: ..." is not mistaken for the tag.
+_NOT_COVERED = re.compile(r"(?i:^[ \t]*not covered:)[ \t]*|(?<=\s)NOT COVERED:[ \t]*", re.MULTILINE)
+#: Longer than this and it is not a note but an essay: dropped, so it cannot carry a claim.
+NOT_COVERED_MAX_CHARS = 300
+# Some models write citations in full-width or lenticular brackets: 【8】, ［8］. The number is
+# checked exactly like [8] afterwards; only the brackets are normalised.
+_ALT_BRACKETS = re.compile(r"[【［]\s*(\d{1,3}(?:\s*[,，]\s*\d{1,3})*)\s*[】］]")
 _STRAIGHT_QUOTED = re.compile(r'"([^"]*)"')
 _CURLY_QUOTED = re.compile(r"“([^”]*)”")
 
@@ -59,7 +63,6 @@ class CheckedSentence:
     text: str
     #: Source numbers, as the model wrote them: unique, in the order first written.
     citations: tuple[int, ...]
-    kind: Kind
     #: None when the sentence passed every check.
     problem: Problem | None
 
@@ -71,6 +74,8 @@ class CheckedSentence:
 @dataclass(frozen=True)
 class Verification:
     sentences: tuple[CheckedSentence, ...]
+    #: What the model said the papers do not cover, or None. Never a claim, never cited.
+    not_covered: str | None = None
 
     @property
     def kept(self) -> tuple[CheckedSentence, ...]:
@@ -203,45 +208,58 @@ def quote_in(span: str, source_text: str) -> bool:
 
 
 # ── the checks ──────────────────────────────────────────────────────────────────────────────
-def _is_gap_note(text: str) -> bool:
-    return (
-        len(text) <= _GAP_NOTE_MAX_CHARS
-        and _GAP_NOTE.match(text) is not None
-        and _GAP_NOTE_FORBIDDEN.search(text) is None
-        and "[" not in text
-    )
-
-
 def check_sentence(index: int, raw: str, sources: Mapping[int, str]) -> CheckedSentence:
     """One sentence against the sources that were sent (`number -> passage text`)."""
     numbers = _numbers(raw)
     text = _clean(raw)
 
-    def result(kind: Kind, problem: Problem | None) -> CheckedSentence:
-        return CheckedSentence(index, text, numbers, kind, problem)
+    def result(problem: Problem | None) -> CheckedSentence:
+        return CheckedSentence(index, text, numbers, problem)
 
     if not numbers:
-        if _is_gap_note(text):
-            return result("gap_note", None)
-        return result("claim", "no_citation")
+        return result("no_citation")
     if any(number not in sources for number in numbers):
-        return result("claim", "unknown_source")
+        return result("unknown_source")
     spans, balanced = quoted_spans(raw)
     if not balanced:
-        return result("claim", "unbalanced_quote")
+        return result("unbalanced_quote")
     for span in spans:
         if not any(quote_in(span, sources[number]) for number in numbers):
-            return result("claim", "quote_not_found")
-    return result("claim", None)
+            return result("quote_not_found")
+    return result(None)
+
+
+def split_not_covered(text: str) -> tuple[str, str | None]:
+    """The answer's body, and what follows its "NOT COVERED:" tag.
+
+    None if there is no tag, or the note is unusable; "" if the tag has nothing after it (the model
+    said "not covered" and did not say what: that still counts as saying it).
+
+    The note is plain words about what is missing. It is dropped, never shown, if it is too long,
+    quotes anything or carries a citation marker: a note that does any of those is making claims.
+    """
+    found = _NOT_COVERED.search(text)
+    if found is None:
+        return text, None
+    body, note = text[: found.start()], " ".join(text[found.end() :].split())
+    if len(note) > NOT_COVERED_MAX_CHARS:
+        return body, None
+    if _CITATION.search(note) or '"' in note or "“" in note or "”" in note:
+        return body, None
+    return body, note
 
 
 def verify(answer_text: str, sources: Mapping[int, str]) -> Verification:
     """Check every sentence of a model's answer against the sources it was given."""
+    body, note = split_not_covered(
+        _ALT_BRACKETS.sub(lambda m: f"[{m.group(1).replace('，', ',')}]", answer_text)
+    )
     return Verification(
         tuple(
             check_sentence(index, raw, sources)
-            for index, raw in enumerate(split_sentences(answer_text), start=1)
-        )
+            for index, raw in enumerate(split_sentences(body), start=1)
+        ),
+        note,
     )
 
 
@@ -249,15 +267,17 @@ def decide(verification: Verification) -> Outcome:
     """Is what survived still an answer?
 
     Failed sentences are removed (they were never shown as cited). What is left is shown only if
-    at least one cited claim survived (a lone "The sources do not ..." note is not an answer) and
-    no more than half the sentences were lost: past that, the part that survived is a fragment of
-    a reply the checker mostly could not stand behind, and a plain refusal is more honest.
+    at least one cited claim survived and no more than half the sentences were lost: past that,
+    the part that survived is a fragment of a reply the checker mostly could not stand behind,
+    and a plain refusal is more honest.
+
+    A reply with no sentences at all, only a "NOT COVERED" line, is "not_covered": the model
+    looked and said the papers do not say. That is an answer to the question, not a failure.
     """
     total = len(verification.sentences)
     if total == 0:
-        return "unverified"
-    claims = [s for s in verification.kept if s.kind == "claim"]
-    if not claims:
+        return "not_covered" if verification.not_covered is not None else "unverified"
+    if not verification.kept:
         return "unverified"
     if len(verification.removed) / total > MAX_FAILED_SHARE:
         return "unverified"

@@ -23,8 +23,8 @@ const ANSWER: WireAnswer = {
   message: null,
   question: "Does it?",
   sentences: [
-    { id: "s1", kind: "claim", text: "It does.", citations: ["c1"] },
-    { id: "s2", kind: "gap_note", text: "The sources do not say why.", citations: [] },
+    { id: "s1", text: "It does.", citations: ["c1"] },
+    { id: "s2", text: "It also helps.", citations: ["c1"] },
   ],
   sources: [],
   papers: [],
@@ -54,6 +54,12 @@ test.describe("stream lines", () => {
     expect(parseEvent('{"type":"surprise"}')).toBeNull();
     expect(parseEvent("[1]")).toBeNull();
     expect(parseEvent('{"type":"start","remaining":3}')).toEqual({ type: "start", remaining: 3 });
+  });
+
+  test("a draft hides the other brackets some models cite with too", () => {
+    expect(withoutMarkers("Errors rose【8】. Light helped［2，3］.")).toBe(
+      "Errors rose. Light helped.",
+    );
   });
 
   test("a draft never shows anything that looks like a citation", () => {
@@ -215,13 +221,12 @@ test.describe("wording", () => {
 });
 
 test.describe("the answer, as the components draw it", () => {
-  test("sentence ids are unique across questions, and a note has no citation", () => {
+  test("sentence ids are unique across questions, and every sentence is cited", () => {
     const first = toAnswerData("q1", ANSWER);
     const second = toAnswerData("q2", ANSWER);
     expect(first.sentences.map((s) => s.id)).toEqual(["q1-s1", "q1-s2"]);
     expect(second.sentences[0].id).toBe("q2-s1");
-    expect(first.sentences.map((s) => s.kind)).toEqual(["claim", "note"]);
-    expect(first.sentences[1].citations).toEqual([]);
+    expect(first.sentences.every((s) => s.citations.length > 0)).toBe(true);
     expect(first.removed).toBe(2);
   });
 

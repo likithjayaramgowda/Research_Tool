@@ -209,7 +209,7 @@ def test_a_question_is_answered_with_checked_citations(rig: Rig) -> None:
         P2: "Timed Light and Drift",
     }
     assert answer["papers"][0]["authors"] == [{"family": "Calloway", "given": "Aisha"}]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@1")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@2")
     assert answer["sources_sent"] == 3  # three passages were sent; two were cited
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}
     assert set(answer["timing"]) >= {"embed_s", "search_s", "fetch_s", "first_token_s", "total_s"}
@@ -517,13 +517,48 @@ def test_a_mostly_failing_answer_becomes_a_refusal_and_is_not_saved(rig: Rig) ->
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}  # the tokens were spent
 
 
-def test_an_answer_that_says_the_sources_do_not_cover_it_keeps_the_note_apart(rig: Rig) -> None:
+def test_the_not_covered_line_comes_back_as_its_own_field_never_as_a_sentence(rig: Rig) -> None:
+    rig.provider.script[MODEL] = ["Errors rose [1].\nNOT COVERED: the papers give no dose."]
+    answer = final(rig.ask())
+    assert answer["status"] == "answered"
+    assert [(s["text"], s["citations"]) for s in answer["sentences"]] == [("Errors rose.", [C1])]
+    assert answer["not_covered"] == "the papers give no dose."
+    assert all("kind" not in s for s in answer["sentences"])
+
+
+def test_an_uncited_sentence_that_sounds_like_a_gap_note_is_removed_like_any_other(
+    rig: Rig,
+) -> None:
     rig.provider.script[MODEL] = ["Errors rose [1]. The sources do not give a dose."]
     answer = final(rig.ask())
-    assert [(s["kind"], s["citations"]) for s in answer["sentences"]] == [
-        ("claim", [C1]),
-        ("gap_note", []),
-    ]
+    assert [s["text"] for s in answer["sentences"]] == ["Errors rose."]
+    assert (answer["removed"], answer["not_covered"]) == (1, None)
+
+
+def test_a_reply_that_only_says_not_covered_is_the_not_found_refusal_with_the_models_words(
+    rig: Rig,
+) -> None:
+    rig.provider.script[MODEL] = ["NOT COVERED: the papers do not say how metrics are computed."]
+    answer = final(rig.ask())
+    assert answer["status"] == "no_evidence"
+    assert answer["message"] == "I can't find this in your papers."
+    assert answer["not_covered"] == "the papers do not say how metrics are computed."
+    assert answer["sentences"] == [] and answer["sources"] == []
+    assert rig.supabase.made("POST", "/rest/v1/messages") == []  # a refusal is not saved
+    assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}  # but it cost tokens
+
+
+def test_a_bare_not_covered_tag_is_still_the_not_found_refusal(rig: Rig) -> None:
+    rig.provider.script[MODEL] = ["NOT COVERED:"]
+    answer = final(rig.ask())
+    assert (answer["status"], answer["not_covered"]) == ("no_evidence", "")
+
+
+def test_citations_in_lenticular_brackets_are_read_and_still_checked(rig: Rig) -> None:
+    rig.provider.script[MODEL] = ["Errors rose【1】. Naps help【9】."]
+    answer = final(rig.ask())
+    assert [(s["text"], s["citations"]) for s in answer["sentences"]] == [("Errors rose.", [C1])]
+    assert answer["removed"] == 1
 
 
 # ── step 9: saving, and who is not saved ────────────────────────────────────────────────────
@@ -546,7 +581,7 @@ def test_a_signed_in_answer_is_saved_with_its_citations_model_and_prompt_version
         },
         {"id": "s2", "text": "Timed light reduced drift.", "citations": [C2]},
     ]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@1")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@2")
     assert all(p.headers["Authorization"] == "Bearer a.b.c" for p in posts)
 
 
