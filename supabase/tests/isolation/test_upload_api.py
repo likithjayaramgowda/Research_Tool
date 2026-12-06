@@ -220,11 +220,17 @@ def test_complete_only_after_the_file_arrives_and_queues_one_job(
 
     assert user.put_signed(body["upload_url"], PDF) == 200
     assert finish(api, user_b, paper)[0] == 404  # not B's to complete
-    assert finish(api, user, paper) == (200, {"paper_id": paper, "status": "uploaded"})
+    assert finish(api, user, paper) == (
+        200,
+        {"paper_id": paper, "status": "uploaded", "worker_paused": False},
+    )
     assert user.select("papers", {"id": paper}).rows[0]["status"] == "uploaded"
     assert queued_jobs(paper) == 1
 
-    assert finish(api, user, paper) == (200, {"paper_id": paper, "status": "uploaded"})
+    assert finish(api, user, paper) == (
+        200,
+        {"paper_id": paper, "status": "uploaded", "worker_paused": False},
+    )
     assert queued_jobs(paper) == 1
     # Once uploaded, the stored file can no longer be swapped.
     assert user.upload(BUCKET, f"{user.user_id}/{paper}.pdf", PDF, upsert=True) != 200
