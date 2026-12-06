@@ -208,9 +208,10 @@ def test_the_chain_names_the_models_that_exist_best_first() -> None:
 
 
 def test_httpx_is_aliased_to_httpx2_so_tracing_can_see_our_calls() -> None:
-    import httpx  # type: ignore[import-not-found]
+    import importlib
 
-    assert httpx.Client is httpx2.Client
+    httpx = importlib.import_module("httpx")
+    assert getattr(httpx, "Client") is httpx2.Client  # noqa: B009
 
 
 def test_registering_a_prompt_twice_is_refused_and_stamps_are_unique() -> None:
