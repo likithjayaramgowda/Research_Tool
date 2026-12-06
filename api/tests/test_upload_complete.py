@@ -29,7 +29,7 @@ def test_a_stored_file_moves_the_paper_on(supabase: FakeSupabase) -> None:
     response = client.post(URL, headers=AUTH)
     assert (response.status_code, response.json()) == (
         200,
-        {"paper_id": PAPER, "status": "uploaded"},
+        {"paper_id": PAPER, "status": "uploaded", "worker_paused": False},
     )
     (read,) = supabase.made("GET", "/rest/v1/papers")
     assert read.query["collections.owner_id"] == f"eq.{USER}"
@@ -71,7 +71,7 @@ def test_a_paper_that_is_not_yours_is_not_found(supabase: FakeSupabase) -> None:
 def test_completing_again_just_reports_the_status(supabase: FakeSupabase, status: str) -> None:
     supabase.papers = [_paper(status)]
     response = client.post(URL, headers=AUTH)
-    assert response.json() == {"paper_id": PAPER, "status": status}
+    assert response.json() == {"paper_id": PAPER, "status": status, "worker_paused": False}
     assert supabase.made("PATCH", "/rest/v1/papers") == []
 
 

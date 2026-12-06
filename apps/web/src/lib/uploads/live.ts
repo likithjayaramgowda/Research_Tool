@@ -9,6 +9,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const POLL_MS = 10_000;
+/** A paper that is only waiting to start changes rarely, and each read costs the database. */
+export const SLOW_POLL_MS = 60_000;
+const FAST_FOR_MS = 60_000;
+const GIVE_UP_AFTER_MS = 5 * 60_000;
+
+/**
+ * How long to wait before the next re-read, or null to stop (Realtime still tells us, and the
+ * page reads again on any event). `waitedMs` is how long this wait has gone on without a paper
+ * being picked up. A paper a worker has is read every 10 s, as before.
+ */
+export function nextReadDelay(waitedMs: number, anyBeingWorked: boolean): number | null {
+  if (anyBeingWorked || waitedMs < FAST_FOR_MS) return POLL_MS;
+  return waitedMs < GIVE_UP_AFTER_MS ? SLOW_POLL_MS : null;
+}
 
 /**
  * Calls `changed` when something may differ: on each event, and once the subscription is live

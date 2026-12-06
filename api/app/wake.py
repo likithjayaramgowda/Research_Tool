@@ -2,7 +2,7 @@
 
 The poke carries nothing: no paper id, no user, no Supabase key. All the token can do is ask the
 worker to look at its queue. If the settings are missing, or the call fails, the upload still
-succeeds and the worker's ten-minute backstop picks the job up.
+succeeds and the worker's thirty-minute backstop picks the job up.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import http.client
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import urlsplit
 
 #: The worker's wake URL, and the Modal proxy-auth token pair that opens it.
@@ -57,17 +58,32 @@ def post(target: WakeTarget) -> int:
         connection.close()
 
 
-def poke(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> bool:
-    """True if the worker took the call. Never raises; never logs a setting's value."""
+#: Statuses that mean the platform refused to run work, not that the call was wrong. Modal does
+#: not document what it answers once the monthly credit is spent (searched 2026-12-06), so this is
+#: a best guess at the usual codes: 402 payment required, 429 limit reached. Unverified.
+PAUSED_STATUSES = frozenset({402, 429})
+
+Poked = Literal["woken", "paused", "failed"]
+
+
+def poke(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> Poked:
+    """How the call went. Never raises; never logs a setting's value.
+
+    "paused" means the worker's host refused to run work (the credit is spent); "failed" is
+    anything else that went wrong, which the backstop covers.
+    """
     target = load_target(environ)
     if target is None:
-        return False
+        return "failed"
     try:
         status = send(target)
     except (OSError, http.client.HTTPException) as error:
         log.warning("wake failed (%s); the backstop will pick the job up", type(error).__name__)
-        return False
+        return "failed"
+    if status in PAUSED_STATUSES:
+        log.warning("wake answered %d; the worker's allowance may be spent", status)
+        return "paused"
     if not 200 <= status < 300:
         log.warning("wake answered %d; the backstop will pick the job up", status)
-        return False
-    return True
+        return "failed"
+    return "woken"

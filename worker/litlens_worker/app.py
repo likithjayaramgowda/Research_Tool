@@ -5,7 +5,7 @@ Three functions:
 * `wake` is a web endpoint the API pokes when an upload finishes. Modal's proxy auth refuses a
   caller without the token pair, so a stranger cannot start anything.
 * `process_queue` does the work, at most two containers at once.
-* `backstop` runs every ten minutes on a tiny container and starts `process_queue` only if a job
+* `backstop` runs every thirty minutes on a tiny container and starts `process_queue` only if a job
   is waiting: a missed poke, a retry, or a job whose worker died.
 
 Deploy from the repository root: `uv run modal deploy -m litlens_worker.app` (docs/deploy.md).
@@ -38,7 +38,8 @@ MAX_CONTAINERS = 2
 TIMEOUT_SECONDS = 15 * 60
 #: A container stops taking new jobs after this long, leaving the last one time to finish.
 DRAIN_BUDGET_SECONDS = 5 * 60
-BACKSTOP_MINUTES = 10
+#: Every run costs a little of a $1 monthly allowance, so this is not frequent.
+BACKSTOP_MINUTES = 30
 #: How long an idle container waits for more work. Idle time is billed.
 SCALEDOWN_SECONDS = 30
 MODELS_PATH = "/opt/docling-models"
@@ -118,7 +119,8 @@ def _log_to_stdout() -> None:
     image=parse_image,
     secrets=[secret],
     cpu=4.0,
-    memory=6144,
+    # Peak was 2.2 GB (ADR 0015); 4 GB leaves room and halves the memory bill.
+    memory=4096,
     timeout=TIMEOUT_SECONDS,
     max_containers=MAX_CONTAINERS,
     scaledown_window=SCALEDOWN_SECONDS,

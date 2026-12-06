@@ -143,6 +143,9 @@ def create_upload(caller: SignedIn, request: IntentRequest) -> IntentResponse:
 class PaperStatus(BaseModel):
     paper_id: str
     status: str
+    #: True if the worker's host refused to start (its monthly allowance is spent), so the paper
+    #: will wait. Only said at the moment of completing: nothing is stored (D22).
+    worker_paused: bool = False
 
 
 def discard(db: UserSupabase, paper_id: str, path: str) -> None:
@@ -170,8 +173,8 @@ def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
     # The database checks the file again and queues the parse job in the same transaction.
     if db.mark_uploaded(paper_id):
         # Only the request that made the step pokes, so asking again cannot start containers.
-        wake.poke(os.environ)
-        return PaperStatus(paper_id=paper_id, status="uploaded")
+        paused = wake.poke(os.environ) == "paused"
+        return PaperStatus(paper_id=paper_id, status="uploaded", worker_paused=paused)
     # Another request got there between the read and the write.
     current = db.own_paper(caller.user_id, paper_id)
     if current is None:

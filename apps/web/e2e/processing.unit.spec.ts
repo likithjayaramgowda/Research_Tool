@@ -3,12 +3,13 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { oneAtATime, watchPapers } from "../src/lib/uploads/live";
+import { nextReadDelay, oneAtATime, watchPapers } from "../src/lib/uploads/live";
 import {
   failureReason,
   isBeingProcessed,
   isUnsettled,
   knownFailureCodes,
+  PAUSED_TEXT,
   STATUS_TEXT,
 } from "../src/lib/uploads/processing";
 
@@ -115,4 +116,18 @@ test("stopping before the token is ready never joins", async () => {
   watchPapers(realtime.client, "me", () => {})();
   await new Promise((done) => setTimeout(done, 10));
   expect(realtime.seen).not.toContain("subscribe");
+});
+
+test("papers a worker has are read every 10 s; papers only waiting slow down, then stop", () => {
+  expect(nextReadDelay(0, true)).toBe(10_000);
+  expect(nextReadDelay(600_000, true)).toBe(10_000);
+  expect(nextReadDelay(0, false)).toBe(10_000);
+  expect(nextReadDelay(59_999, false)).toBe(10_000);
+  expect(nextReadDelay(60_000, false)).toBe(60_000);
+  expect(nextReadDelay(299_999, false)).toBe(60_000);
+  expect(nextReadDelay(300_000, false)).toBeNull();
+});
+
+test("the paused sentence is not any status's sentence", () => {
+  expect(Object.values(STATUS_TEXT)).not.toContain(PAUSED_TEXT);
 });

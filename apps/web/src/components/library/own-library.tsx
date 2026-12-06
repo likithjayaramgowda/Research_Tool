@@ -60,6 +60,7 @@ export function OwnLibrary({ library, selectedId, onSelect }: OwnLibraryProps) {
           selected={paper.id === selectedId}
           onSelect={onSelect}
           onDelete={remove}
+          paused={library.pausedIds.has(paper.id)}
         />
       ))}
       {uploads.map((upload) => (

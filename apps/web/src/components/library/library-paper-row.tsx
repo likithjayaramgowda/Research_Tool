@@ -18,7 +18,12 @@ import { draft } from "@/lib/copy";
 import { toUploadError } from "@/lib/uploads/api";
 import { type UploadErrorCode, uploadMessage } from "@/lib/uploads/messages";
 import type { LibraryPaper } from "@/lib/uploads/papers";
-import { failureReason, isBeingProcessed, STATUS_TEXT } from "@/lib/uploads/processing";
+import {
+  failureReason,
+  isBeingProcessed,
+  PAUSED_TEXT,
+  STATUS_TEXT,
+} from "@/lib/uploads/processing";
 import { formatSize } from "@/lib/uploads/validate";
 import { cn } from "@/lib/utils";
 
@@ -27,13 +32,21 @@ interface LibraryPaperRowProps {
   selected: boolean;
   onSelect: (paperId: string) => void;
   onDelete: (paperId: string) => Promise<void>;
+  /** The worker's host refused to start when this was sent: the paper is waiting for next month. */
+  paused?: boolean;
 }
 
 /** One of the visitor's own papers, with a way to delete it. */
-export function LibraryPaperRow({ paper, selected, onSelect, onDelete }: LibraryPaperRowProps) {
+export function LibraryPaperRow({
+  paper,
+  selected,
+  onSelect,
+  onDelete,
+  paused = false,
+}: LibraryPaperRowProps) {
   const name = paper.title ?? paper.fileName;
   const processing = isBeingProcessed(paper.status);
-  const status = STATUS_TEXT[paper.status];
+  const status = paused && paper.status === "uploaded" ? PAUSED_TEXT : STATUS_TEXT[paper.status];
   return (
     <li
       data-testid="library-paper"

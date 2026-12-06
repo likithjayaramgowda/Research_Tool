@@ -18,6 +18,9 @@ export const STATUS_TEXT: Record<LibraryStatus, string> = {
   failed: draft("This file could not be processed."),
 };
 
+/** A paper whose worker would not start because its monthly allowance is spent. */
+export const PAUSED_TEXT = draft("Processing is paused until next month's allowance");
+
 const FAILURE_REASONS: Record<string, string> = {
   too_many_pages: draft("This paper has more than 60 pages."),
   no_text_layer: draft(

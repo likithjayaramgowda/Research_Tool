@@ -6,10 +6,10 @@ import { useSession } from "@/components/auth/session-provider";
 import { browserClient } from "@/lib/supabase/client";
 import { supabaseAnonKey } from "@/lib/supabase/env";
 import { putFile, toUploadError, uploadApi } from "@/lib/uploads/api";
-import { oneAtATime, POLL_MS, watchPapers } from "@/lib/uploads/live";
+import { nextReadDelay, oneAtATime, watchPapers } from "@/lib/uploads/live";
 import type { UploadErrorCode } from "@/lib/uploads/messages";
 import { type LibraryPaper, listOwnPapers } from "@/lib/uploads/papers";
-import { isUnsettled } from "@/lib/uploads/processing";
+import { isBeingProcessed, isUnsettled } from "@/lib/uploads/processing";
 import { checkUpload, declaredType } from "@/lib/uploads/validate";
 
 /** A file this tab is sending, or failed to send. Finished ones leave the list. */
@@ -28,6 +28,8 @@ interface Library {
   papers: LibraryPaper[] | null;
   loadFailed: boolean;
   uploads: Upload[];
+  /** Papers this tab sent while the worker's host was refusing work. Not stored anywhere. */
+  pausedIds: ReadonlySet<string>;
   reload: () => Promise<void>;
   add: (files: File[]) => void;
   dismiss: (key: string) => void;
@@ -56,6 +58,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [papers, setPapers] = useState<LibraryPaper[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [pausedIds, setPausedIds] = useState<ReadonlySet<string>>(new Set());
   const api = useMemo(() => uploadApi(accessToken), []);
   // Files go one at a time, so each is checked against a library that includes the one before.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -99,11 +102,23 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, [userId, reload]);
 
   const unsettled = papers?.some((paper) => isUnsettled(paper.status)) ?? false;
+  const worked = papers?.some((paper) => isBeingProcessed(paper.status)) ?? false;
   useEffect(() => {
     if (!unsettled) return;
-    const timer = window.setInterval(() => void reload(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [unsettled, reload]);
+    // Fast while a worker has a paper; slower, then none, for papers only waiting to start.
+    const began = Date.now();
+    let timer: number | undefined;
+    const schedule = () => {
+      const delay = nextReadDelay(Date.now() - began, worked);
+      if (delay === null) return;
+      timer = window.setTimeout(() => {
+        void reload();
+        schedule();
+      }, delay);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [unsettled, worked, reload]);
 
   const change = useCallback((key: string, values: Partial<Upload>) => {
     setUploads((list) => list.map((u) => (u.key === key ? { ...u, ...values } : u)));
@@ -131,7 +146,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           change(key, { percent }),
         );
         stored = true;
-        await api.complete(paperId);
+        const { paused } = await api.complete(paperId);
+        if (paused) setPausedIds((ids) => new Set(ids).add(paperId as string));
         await read();
         setUploads((list) => list.filter((u) => u.key !== key));
       } catch (error) {
@@ -187,7 +203,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, [busy]);
 
   return (
-    <LibraryContext value={{ papers, loadFailed, uploads, reload, add, dismiss, remove }}>
+    <LibraryContext
+      value={{ papers, loadFailed, uploads, pausedIds, reload, add, dismiss, remove }}
+    >
       {children}
     </LibraryContext>
   );

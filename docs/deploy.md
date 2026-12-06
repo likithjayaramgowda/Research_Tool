@@ -161,9 +161,11 @@ Then by hand:
 
 ## 7. The worker on Modal (slices 1.2 to 1.4, ADR 0015)
 
-**Not done yet.** Modal's billing guide says "you must have a payment method on file in order to
-use Modal" (read 2026-12-04). **D2 forbids a card: if Modal asks for one, at any step, stop.**
-Without the worker, uploads still work and papers wait at "Uploaded, waiting to be processed".
+Modal's Starter plan gives $1 a month of credit with no card (confirmed by the owner when signing
+up, 2026-12-06). **D2 forbids a card: if Modal asks for one, at any step, stop.** When the credit
+runs out, Modal stops work rather than billing. A paper sent in that state waits at "Uploaded" and
+says processing is paused until next month's allowance; it starts when the credit renews. Without
+the worker, uploads still work.
 
 The migrations (section 1, D32) go first. Then the `embed` function, which does not need Modal:
 ```sh
@@ -228,7 +230,7 @@ Vercel if the poke did not get through.
 
 | Symptom | Look at |
 |---|---|
-| Stays "Uploaded" over 10 minutes | Is the app deployed? Backstop runs in Modal; the queue row; the secret's name |
+| Stays "Uploaded" over 30 minutes | Is the app deployed? Backstop runs in Modal (every 30 minutes); the queue row; the secret's name |
 | Starts only after minutes | The three `WORKER_WAKE_*` values (the backstop is covering for the poke) |
 | Stuck on one stage | A killed container: the job returns after 20 minutes |
 | `processing_failed` | The function's logs: the error type for each attempt |

@@ -73,10 +73,18 @@ def test_the_request_carries_only_the_token_pair(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.parametrize(
-    ("status", "woken"), [(200, True), (202, True), (401, False), (500, False)]
+    ("status", "result"),
+    [
+        (200, "woken"),
+        (202, "woken"),
+        (401, "failed"),
+        (500, "failed"),
+        (402, "paused"),
+        (429, "paused"),
+    ],
 )
-def test_poke_reports_whether_it_was_taken(status: int, woken: bool) -> None:
-    assert wake.poke(SETTINGS, lambda _: status) is woken
+def test_poke_reports_how_it_went(status: int, result: str) -> None:
+    assert wake.poke(SETTINGS, lambda _: status) == result
 
 
 def test_a_failed_call_is_swallowed_and_says_nothing_secret(
@@ -86,7 +94,7 @@ def test_a_failed_call_is_swallowed_and_says_nothing_secret(
         raise TimeoutError("ws-secret-value")
 
     with caplog.at_level(logging.WARNING):
-        assert wake.poke(SETTINGS, down) is False
+        assert wake.poke(SETTINGS, down) == "failed"
         wake.poke(SETTINGS, lambda _: 401)
     assert "TimeoutError" in caplog.text and "401" in caplog.text
     for value in SETTINGS.values():
@@ -107,9 +115,9 @@ def test_only_the_completing_request_pokes(
 ) -> None:
     made: list[int] = []
 
-    def poke(environ: object) -> bool:
+    def poke(environ: object) -> wake.Poked:
         made.append(1)
-        return True
+        return "woken"
 
     monkeypatch.setattr(wake, "poke", poke)
     supabase.papers = [
@@ -121,3 +129,24 @@ def test_only_the_completing_request_pokes(
     )
     assert response.status_code == 200
     assert len(made) == pokes
+
+
+@pytest.mark.parametrize(
+    ("result", "paused"), [("woken", False), ("failed", False), ("paused", True)]
+)
+def test_the_answer_says_when_the_worker_is_paused(
+    supabase: FakeSupabase, monkeypatch: pytest.MonkeyPatch, result: str, paused: bool
+) -> None:
+
+    def poke(environ: object) -> str:
+        return result
+
+    monkeypatch.setattr(wake, "poke", poke)
+    supabase.papers = [
+        {"id": PAPER, "storage_path": f"{USER}/p.pdf", "status": "uploading", "file_size_bytes": 5}
+    ]
+    supabase.patched = Reply(200, [{"id": PAPER}])
+    response = TestClient(app).post(
+        f"/api/v1/uploads/{PAPER}/complete", headers={"Authorization": "Bearer a.b.c"}
+    )
+    assert response.json()["worker_paused"] is paused

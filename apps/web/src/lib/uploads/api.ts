@@ -26,7 +26,8 @@ export function toUploadError(error: unknown): UploadError {
 
 export interface Api {
   intent(file: { name: string; size: number; type: string }): Promise<Intent>;
-  complete(paperId: string): Promise<void>;
+  /** `paused` is true if the worker's host refused to start, so the paper will wait. */
+  complete(paperId: string): Promise<{ paused: boolean }>;
   remove(paperId: string): Promise<void>;
   /** Tidies the library; true if any paper was removed by doing so. */
   cleanup(): Promise<boolean>;
@@ -63,7 +64,10 @@ export function uploadApi(accessToken: () => Promise<string | null>): Api {
       return { paperId: answer.paper_id, uploadUrl: answer.upload_url };
     },
     async complete(paperId) {
-      await call("POST", `/uploads/${encodeURIComponent(paperId)}/complete`);
+      const answer = (await call("POST", `/uploads/${encodeURIComponent(paperId)}/complete`)) as {
+        worker_paused?: boolean;
+      } | null;
+      return { paused: answer?.worker_paused === true };
     },
     async remove(paperId) {
       await call("DELETE", `/papers/${encodeURIComponent(paperId)}`);

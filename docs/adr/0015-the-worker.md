@@ -22,7 +22,7 @@ The pipeline is plain Python (`worker/litlens_worker/`). It runs on a laptop aga
 | Function | What | Size |
 |---|---|---|
 | `wake` | web endpoint; spawns `process_queue`; takes no input | small, scales to zero |
-| `process_queue` | drains the queue | 4 CPU, 6 GB, **at most 2 containers**, 15 min timeout |
+| `process_queue` | drains the queue | 4 CPU, 4 GB, **at most 2 containers**, 15 min timeout |
 | `backstop` | every 10 min: if a job is waiting, spawn `process_queue` | 0.125 CPU, 256 MB |
 
 ### Waking
@@ -31,7 +31,7 @@ proxy-auth token pair** in two headers. Modal refuses other callers before our c
 carries no data, and the pair opens only that endpoint: leaking it lets someone start an empty run,
 nothing more. It never fails an upload (5 s limit, errors logged without values). The backstop
 covers a failed poke, missing settings, a retry, a dead worker, and a user who completes an upload
-by calling Supabase directly (no poke; up to 10 minutes' wait).
+by calling Supabase directly (no poke; up to 30 minutes' wait).
 
 Rejected:
 - **Database webhook or `pg_net` from the status trigger.** Catches direct callers too, but the
@@ -95,7 +95,7 @@ The decision log's $0.004 a paper is at the low end. At $0.008, $5 of credit is 
 
 ### The image, tried in Docker
 A copy of `parse_image`'s steps, built and run on the owner's laptop (8 threads) on 2026-12-04,
-limited to 4 CPUs and 6 GB, with no network while parsing. Not Modal: its CPUs, start-up and image
+limited to 4 CPUs and 6 GB (the 2026-12-04 test; the deployed worker asks for 4 GB), with no network while parsing. Not Modal: its CPUs, start-up and image
 loading will differ.
 
 | | Result |
@@ -103,7 +103,7 @@ loading will differ.
 | Image size | 4.02 GB |
 | 8-page paper, parse and chunk: first in the process / second | 20.4 s / 9.8 s |
 | 27-page paper, parse and chunk | 119 s |
-| Peak memory | 2.2 GB of the 6 GB asked for |
+| Peak memory | 2.2 GB (6 GB was asked for in the test; the deployed worker asks for 4 GB) |
 
 Memory is billed too, so 4 GB instead of 6 would cut the rate by about 7%. Left at 6 until real
 runs show the peak for a 60-page paper.
