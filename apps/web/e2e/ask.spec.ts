@@ -58,6 +58,8 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       const chip = turn.locator("button[data-citation-chip]").first();
       await expect(chip).toBeVisible();
       await expect(page.getByTestId("draft")).toHaveCount(0);
+      // Both of the scripted model's sentences (a copied one and a verbatim quote) pass the check.
+      await expect(turn.getByTestId("removed-note")).toHaveCount(0);
 
       await chip.click();
       const source = page

@@ -51,7 +51,7 @@ class EchoProvider:
         found = re.search(r"^\[1\] [^\n]*\n([^\n]+)", text, re.MULTILINE)
         body = found.group(1).strip() if found else ""
         first = re.split(r"(?<=[.!?]) ", body, maxsplit=1)[0].rstrip(".!? ")
-        words = re.findall(r"[A-Za-z]+", body)[:4]
+        words = body.split()[:4]
         quoted = f' The passage begins "{" ".join(words)}" [1].' if len(words) == 4 else ""
         return f"{first} [1].{quoted}"
 
