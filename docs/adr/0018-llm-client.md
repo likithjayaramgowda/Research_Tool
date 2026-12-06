@@ -71,8 +71,10 @@ means our own counter did its job; `provider_exhausted` means the provider ran d
 is evidence the ceiling is set too high or the weekly evaluation ate the budget (open items 6, 8).
 Two codes keep that visible in logs and in the numbers. Other failures (an outage, a rejected
 request, broken output) are `503 provider_unavailable`; no provider text ever reaches a student.
-**Not decided here:** whether an exhausted question refunds the question it charged. Chat (2.3)
-orders charge and call, so it decides.
+**Decided by the owner (2026-12-06):** the web app shows one shared sentence for both codes, and
+the codes stay distinct in logs. **No refund** when a question is exhausted: a refund callable
+from a user's session would be a quota hole, and exhaustion should be rare because the global
+ceiling sits below Groq's budget.
 
 ## Consequences and weaknesses
 * Each process remembers its own "aside" times. On Vercel several instances can each find out
