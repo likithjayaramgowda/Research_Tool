@@ -73,8 +73,10 @@ Same seven questions, before and after (not a rate: seven questions, one run eac
 | Refused `unverified` | 2 | 0 |
 | "Not found" (with the model's note) | 0 | 1 |
 | Sentences removed in answered replies | 0 | 0 |
-The one "not found" (how RAGAS computes faithfulness) is a **retrieval** miss: the RAGAS paper does
-say, and its passage was not in the ten sent. 2.5 should measure it.
+The one "not found" (how RAGAS computes faithfulness) is probably a **retrieval** miss: the passage
+that defines it exists (RAGAS paper, chunk 7, "Faithfulness We say that th...") and an earlier run
+answered this question from it, but I did not check whether it was among the ten sent this time.
+2.5 should measure retrieval recall separately from answer quality.
 
 ## 3c. A short wait is not the daily limit
 Groq's 429 says which limit it is in its message ("tokens per day (TPD)" and so on). A per-minute
