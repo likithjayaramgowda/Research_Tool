@@ -17,10 +17,11 @@ import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from litlens_core.chunking import Chunk, Chunker, TokenCounter
 from litlens_core.document import ParsedDocument, Parser, Progress
+from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_id
 from litlens_worker.embedder import Embedder
 from litlens_worker.errors import PaperGoneError, Reason, RefusedError
 from litlens_worker.preflight import check_pdf
@@ -59,20 +60,49 @@ def chunk_row(chunk: Chunk, vector: list[float], model: str, chunker_version: st
     }
 
 
-def metadata_values(document: ParsedDocument, current_title: object) -> Row:
-    """Only what the paper itself said (D20). A title the student already has is never replaced."""
+def metadata_values(
+    document: ParsedDocument,
+    current_title: object,
+    arxiv: ArxivRecord | None = None,
+    earlier_sources: object = None,
+) -> Row:
+    """Only what a source actually said (D20), and which source, in `metadata_sources`.
+
+    arXiv, when the paper printed its ID, is the official source: its authors and year replace
+    the PDF's. Its title is used only if the PDF gave none. Everything else stays what the PDF
+    showed. A title the student already has is never replaced. A field neither source has is not
+    written, so it stays empty.
+    """
     found = document.metadata
     values: Row = {}
-    if found.title and not current_title:
-        values["title"] = found.title
-    if found.authors:
-        values["authors"] = [{"family": a.family, "given": a.given} for a in found.authors]
-    if found.year:
-        values["year"] = found.year
+    # A run again that finds less than the last one must not forget where a kept value came from.
+    sources: dict[str, str] = {}
+    if isinstance(earlier_sources, dict):
+        sources.update(cast(dict[str, str], earlier_sources))
+
+    def put(field_name: str, value: object, source: str) -> None:
+        values[field_name] = value
+        sources[field_name] = source
+
+    if not current_title:
+        if found.title:
+            put("title", found.title, "pdf")
+        elif arxiv and arxiv.title:
+            put("title", arxiv.title, "arxiv")
+    if arxiv and arxiv.authors:
+        put("authors", [{"family": a.family, "given": a.given} for a in arxiv.authors], "arxiv")
+    elif found.authors:
+        put("authors", [{"family": a.family, "given": a.given} for a in found.authors], "pdf")
+    if arxiv and arxiv.year:
+        put("year", arxiv.year, "arxiv")
+    elif found.year:
+        put("year", found.year, "pdf")
     if found.journal:
-        values["journal"] = found.journal
+        put("journal", found.journal, "pdf")
     if found.doi:
-        values["doi"] = found.doi
+        put("doi", found.doi, "pdf")
+    if sources:
+        values["metadata_sources"] = sources
     return values
 
 
@@ -85,6 +115,8 @@ class Pipeline:
     chunker: Chunker
     count: TokenCounter
     embedder: Embedder
+    #: arXiv's API, for papers that print their arXiv ID. Never fails a paper.
+    arxiv: ArxivLookup = field(default_factory=NoLookup)
     #: Called after every progress write; local runs use it to slow down so stages can be seen.
     after_update: Callable[[], None] = lambda: None
 
@@ -165,12 +197,16 @@ class Pipeline:
         ]
         if not self.store.replace_chunks(paper_id, rows):
             raise PaperGoneError
+        arxiv_id = find_arxiv_id(document.blocks)
+        record = self.arxiv.lookup(arxiv_id) if arxiv_id else None
         self._set(
             paper_id,
             {
                 "status": "ready",
                 "progress": 100,
-                **metadata_values(document, paper.get("title")),
+                **metadata_values(
+                    document, paper.get("title"), record, paper.get("metadata_sources")
+                ),
             },
         )
         tokens = [self.count(chunk.text) for chunk in chunks]
@@ -190,6 +226,8 @@ class Pipeline:
             "total_seconds": round(time.perf_counter() - started, 1),
             "title_found": found.title is not None,
             "doi_found": found.doi is not None,
+            "arxiv_id_found": arxiv_id is not None,
+            "arxiv_answered": record is not None,
         }
         log.info("paper %s ready: %s", paper_id, stats)
         return Outcome("ready", stats=stats)

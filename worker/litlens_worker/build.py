@@ -8,6 +8,7 @@ from typing import Literal
 from litlens_core.chunking import ChunkerV0
 from litlens_core.document import Parser
 from litlens_worker import docling_parser
+from litlens_worker.arxiv import ArxivClient
 from litlens_worker.embedder import EdgeEmbedder
 from litlens_worker.pdfium_parser import PdfiumParser
 from litlens_worker.pipeline import Pipeline
@@ -46,5 +47,6 @@ def build_pipeline(
         chunker=ChunkerV0(),
         count=count_tokens,
         embedder=EdgeEmbedder(http),
+        arxiv=ArxivClient(),
         after_update=after_update,
     )

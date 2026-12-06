@@ -205,6 +205,7 @@ def test_only_found_metadata_is_written_and_a_title_is_never_replaced() -> None:
         "year": 2024,
         "journal": "J",
         "doi": "10.1/x",
+        "metadata_sources": {k: "pdf" for k in ("title", "authors", "year", "journal", "doi")},
     }
     assert "title" not in metadata_values(document(full), "Mine")
 
