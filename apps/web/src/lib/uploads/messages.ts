@@ -24,6 +24,10 @@ const MESSAGES = {
   ),
   supabase_unavailable: draft("The library could not be reached. Try again."),
   not_configured: draft("Uploads are not set up on this site."),
+  provider_exhausted: draft(
+    "Live questions are paused: the AI allowance for today is used up. The demo answers still work.",
+  ),
+  provider_unavailable: draft("The AI service is not answering. Try again in a moment."),
   upload_failed: draft("The file could not be sent to storage. Try again."),
   network: draft("The server could not be reached. Check your connection and try again."),
 } as const;

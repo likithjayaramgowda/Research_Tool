@@ -12,7 +12,7 @@ from uuid import UUID
 import httpx2
 import pytest
 from student import Student
-from supa import local_db_container
+from supa import Session, Settings, local_db_container, sign_in_anonymously
 
 import pdfs
 from litlens_worker.embedder import EdgeEmbedder
@@ -206,15 +206,86 @@ def test_a_file_swapped_for_a_larger_one_is_refused_and_removed(
     assert store.download(path) is None
 
 
-@pytest.mark.parametrize("who", ["nobody", "student"])
-def test_only_the_service_key_may_embed(
-    who: str, student: Student, target: tuple[str, str]
-) -> None:
-    headers = {"apikey": student.session.anon_key}
-    if who == "student":
-        headers["Authorization"] = f"Bearer {student.session.access_token}"
+def _embed(target: tuple[str, str], token: str | None, anon_key: str, payload: object) -> int:
+    headers = {"apikey": anon_key}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
     with httpx2.Client(base_url=target[0], headers=headers, timeout=60) as http:
-        assert http.post("/functions/v1/embed", json={"input": ["hello"]}).status_code == 401
+        return http.post("/functions/v1/embed", json=payload).status_code
+
+
+def _embeddings_used(session: Session) -> int:
+    rows = session.select("usage_daily", {"user_id": session.user_id}).rows
+    return sum(int(row["embeddings"]) for row in rows)
+
+
+def test_a_call_with_no_token_or_only_the_public_key_is_refused(
+    student: Student, target: tuple[str, str]
+) -> None:
+    anon_key = student.session.anon_key
+    assert _embed(target, None, anon_key, {"input": ["hello"]}) == 401
+    assert _embed(target, anon_key, anon_key, {"input": ["hello"]}) == 401  # the anon key itself
+
+
+def test_a_forged_or_tampered_token_is_refused_and_charges_nothing(
+    student: Student, target: tuple[str, str]
+) -> None:
+    token = str(student.session.access_token)
+    before = _embeddings_used(student.session)
+    flipped = token[:-3] + ("AAA" if not token.endswith("AAA") else "BBB")
+    for bad in (flipped, "a.b.c", token.split(".")[0] + ".e30." + token.split(".")[2]):
+        assert _embed(target, bad, student.session.anon_key, {"input": ["hello"]}) == 401
+    assert _embeddings_used(student.session) == before
+
+
+def test_a_signed_in_student_may_embed_one_question_and_is_charged_for_it(
+    student: Student, target: tuple[str, str]
+) -> None:
+    before = _embeddings_used(student.session)
+    token = str(student.session.access_token)
+    with httpx2.Client(
+        base_url=target[0],
+        headers={"apikey": student.session.anon_key, "Authorization": f"Bearer {token}"},
+        timeout=60,
+    ) as http:
+        answer = http.post("/functions/v1/embed", json={"input": ["What is retrieval?"]})
+    assert answer.status_code == 200
+    (vector,) = answer.json()["embeddings"]
+    assert len(vector) == 384 and answer.json()["model"] == "supabase/gte-small"
+    assert _embeddings_used(student.session) == before + 1
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"input": ["one", "two"]},  # no batches
+        {"input": ["x" * 601]},  # a question, not a document
+        {"input": [""]},
+        {"input": []},
+        {"input": "not a list"},
+        {"input": [7]},
+    ],
+)
+def test_a_user_may_not_embed_batches_or_long_texts_and_a_refusal_is_free(
+    payload: object, student: Student, target: tuple[str, str]
+) -> None:
+    before = _embeddings_used(student.session)
+    status = _embed(target, str(student.session.access_token), student.session.anon_key, payload)
+    assert status == 400
+    assert _embeddings_used(student.session) == before
+
+
+def test_a_demo_visitor_gets_ten_embeddings_a_day_then_a_429(
+    settings: Settings, target: tuple[str, str]
+) -> None:
+    visitor = Session(settings, sign_in_anonymously(settings))
+    token = str(visitor.access_token)
+    statuses = [
+        _embed(target, token, settings.anon_key, {"input": [f"question {n}"]}) for n in range(11)
+    ]
+    assert statuses == [200] * 10 + [429]
+    assert _embeddings_used(visitor) == 10
+    visitor.close()
 
 
 def test_the_service_key_may_embed(worker: Worker) -> None:

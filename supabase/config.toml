@@ -457,7 +457,8 @@ enabled = true
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
 
-# The embedder (slice 1.3). The platform's JWT check is off because the function checks for the
-# project's secret key itself, which is narrower: a valid user or anon token is refused too.
+# The embedder (slice 1.3, widened in 2.2). The platform's JWT check is off because the function
+# decides itself: the project's secret key (the worker, batches) or a session's own verified token
+# (one short question, charged to that session; see supabase/functions/embed/index.ts).
 [functions.embed]
 verify_jwt = false
