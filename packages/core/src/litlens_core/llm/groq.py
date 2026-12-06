@@ -82,6 +82,16 @@ def _retry_after(headers: Mapping[str, str]) -> float:
         return 60.0  # no usable hint: assume a while rather than hammer
 
 
+def _is_daily(body: bytes) -> bool:
+    """Does Groq's 429 say the limit is per DAY (TPD, RPD)? Its message names the limit, e.g.
+    "Rate limit reached for model ... on tokens per day (TPD): Limit 200000 ...". Anything we
+    cannot read counts as a per-minute limit, the common and short-lived kind."""
+    message = ""
+    with contextlib.suppress(ValueError):
+        message = str(_obj(_obj(json.loads(body)).get("error")).get("message") or "")
+    return re.search(r"per day|\((?:TPD|RPD)\)", message, re.IGNORECASE) is not None
+
+
 def _obj(value: object) -> Mapping[str, Any]:
     """`value` as a JSON object, or an empty one: provider JSON is never trusted to be shaped."""
     return cast(Mapping[str, Any], value) if isinstance(value, dict) else {}
@@ -137,7 +147,7 @@ class GroqProvider:
     @staticmethod
     def _raise_for(status: int, headers: Mapping[str, str], body: bytes) -> None:
         if status == 429:
-            raise RateLimitedError(_retry_after(headers))
+            raise RateLimitedError(_retry_after(headers), daily=_is_daily(body))
         if status >= 500 or status in (408, 409):
             raise ProviderUnavailableError(f"status {status}")
         if status >= 400:

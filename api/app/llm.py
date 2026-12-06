@@ -91,7 +91,9 @@ def get_client(environ: Mapping[str, str]) -> LLMClient:
 def refusal_for(error: LLMError) -> HTTPException:
     """The honest answer for a model failure: never the provider's own words."""
     if isinstance(error, ProviderExhaustedError):
-        return api_error("provider_exhausted")
+        # Daily limit: nothing helps until tomorrow. Per-minute limit (a rapid run, or several
+        # students at once): it clears in seconds, so say "try again in a minute".
+        return api_error("provider_exhausted" if error.daily else "provider_busy")
     # Anything else (an outage, a rejected request, broken output) is "not answering": the
     # student's next step is the same, and none of the details are theirs to see.
     return api_error("provider_unavailable")

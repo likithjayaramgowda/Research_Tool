@@ -60,6 +60,31 @@ def test_a_model_that_refused_is_not_asked_again_until_its_wait_is_over() -> Non
     assert client.complete(PING, word="x").model == A
 
 
+def test_exhaustion_is_daily_only_when_every_model_is_out_for_the_day() -> None:
+    client, _, _ = make(
+        {
+            A: [RateLimitedError(600, daily=True)],
+            B: [RateLimitedError(900, daily=True)],
+            C: [RateLimitedError(300, daily=True)],
+        }
+    )
+    with pytest.raises(ProviderExhaustedError) as caught:
+        client.complete(PING, word="x")
+    assert caught.value.daily is True
+
+    # One model is only past a per-minute limit: waiting a minute helps, so it is not "daily".
+    client, _, _ = make(
+        {
+            A: [RateLimitedError(600, daily=True)],
+            B: [RateLimitedError(900, daily=True)],
+            C: [RateLimitedError(45)],
+        }
+    )
+    with pytest.raises(ProviderExhaustedError) as caught:
+        client.complete(PING, word="x")
+    assert caught.value.daily is False
+
+
 def test_all_models_limited_with_a_long_wait_refuses_without_sleeping() -> None:
     client, _, clock = make(
         {A: [RateLimitedError(600)], B: [RateLimitedError(900)], C: [RateLimitedError(300)]}

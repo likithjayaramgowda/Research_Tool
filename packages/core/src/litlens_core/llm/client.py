@@ -68,6 +68,8 @@ class LLMClient:
     _aside_until: dict[str, float] = field(default_factory=dict[str, float], init=False)
     #: Why a model is aside: "quota" or "down". Decides which refusal is honest.
     _aside_why: dict[str, str] = field(default_factory=dict[str, str], init=False)
+    #: Whether a model is aside for a per-day limit (as opposed to a per-minute one).
+    _aside_daily: dict[str, bool] = field(default_factory=dict[str, bool], init=False)
 
     def __post_init__(self) -> None:
         if not self.models:
@@ -78,11 +80,14 @@ class LLMClient:
         now = self.clock()
         return [m for m in self.models if self._aside_until.get(m, 0.0) <= now]
 
-    def _put_aside(self, model: str, seconds: float, why: str = "quota") -> None:
+    def _put_aside(
+        self, model: str, seconds: float, why: str = "quota", daily: bool = False
+    ) -> None:
         until = self.clock() + max(seconds, 0.0)
         if until >= self._aside_until.get(model, 0.0):
             self._aside_until[model] = until
             self._aside_why[model] = why
+            self._aside_daily[model] = daily
 
     def _note_limits(self, model: str, limits: Limits) -> None:
         """Put a model aside before it refuses, when its own headers say it is nearly out."""
@@ -103,7 +108,7 @@ class LLMClient:
                 try:
                     return model, attempt(model)
                 except RateLimitedError as error:
-                    self._put_aside(model, error.retry_after)
+                    self._put_aside(model, error.retry_after, daily=error.daily)
                 except ProviderUnavailableError:
                     self._put_aside(model, UNAVAILABLE_PAUSE_S, "down")
             soonest = min(self._aside_until.get(m, 0.0) for m in self.models) - self.clock()
@@ -113,7 +118,10 @@ class LLMClient:
                 continue
             if all(self._aside_why.get(m) == "down" for m in self.models):
                 raise AllUnavailableError("no model in the chain answered")
-            raise ProviderExhaustedError(retry_after=max(soonest, 0.0))
+            raise ProviderExhaustedError(
+                retry_after=max(soonest, 0.0),
+                daily=all(self._aside_daily.get(m, False) for m in self.models),
+            )
 
     # ── free text ───────────────────────────────────────────────────────────────────────────
     def complete(self, prompt: Prompt, **variables: str) -> LLMResult[str]:

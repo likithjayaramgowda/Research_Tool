@@ -437,10 +437,17 @@ def test_a_student_with_no_library_yet_gets_the_refusal_not_an_error(rig: Rig) -
 
 # ── step 7: the model ───────────────────────────────────────────────────────────────────────
 def test_every_model_out_of_quota_is_a_429_with_its_own_code_and_no_refund(rig: Rig) -> None:
-    rig.provider.script[MODEL] = [RateLimitedError(600)]
+    rig.provider.script[MODEL] = [RateLimitedError(600, daily=True)]
     response = rig.ask()
     assert (response.status_code, code(response)) == (429, "provider_exhausted")
     assert [k for k, _ in usage_calls(rig.supabase)] == ["question"]  # charged once, no refund
+
+
+def test_a_per_minute_limit_says_busy_and_is_still_charged(rig: Rig) -> None:
+    rig.provider.script[MODEL] = [RateLimitedError(45)]
+    response = rig.ask()
+    assert (response.status_code, code(response)) == (429, "provider_busy")
+    assert [k for k, _ in usage_calls(rig.supabase)] == ["question"]
 
 
 def test_a_provider_outage_is_a_503(rig: Rig) -> None:

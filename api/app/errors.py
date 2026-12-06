@@ -24,6 +24,7 @@ ErrorCode = (
         "supabase_unavailable",
         "not_configured",
         "provider_exhausted",
+        "provider_busy",
         "provider_unavailable",
         # Questions (slice 2.3).
         "question_empty",
@@ -57,6 +58,9 @@ ERRORS: dict[str, tuple[int, str]] = {
     # ceiling (D24c): live questions wait, precomputed demo answers keep working. Its own code,
     # so a drained provider is told apart from our own ceiling in logs and tuning.
     "provider_exhausted": (429, "The AI service is out of capacity for now. Try again later."),
+    # The per-MINUTE limit: it clears in seconds, so the student is told to try again, not that the
+    # day's allowance is gone.
+    "provider_busy": (429, "LitLens is busy. Try again in a minute."),
     "provider_unavailable": (503, "The AI service is not answering. Try again in a moment."),
     "question_empty": (422, "Type a question first."),
     "question_too_long": (422, "The question is longer than 500 characters."),

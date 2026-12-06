@@ -107,6 +107,33 @@ def test_429_becomes_a_rate_limit_with_the_retry_after_it_gave() -> None:
     assert caught.value.retry_after == 17.0
 
 
+@pytest.mark.parametrize(
+    ("message", "daily"),
+    [
+        ("Rate limit reached ... on tokens per day (TPD): Limit 200000, Used 199990", True),
+        ("Rate limit reached ... on requests per day (RPD): Limit 1000", True),
+        ("Rate limit reached ... on tokens per minute (TPM): Limit 8000, Used 7900", False),
+        ("Rate limit reached ... on requests per minute (RPM): Limit 30", False),
+        ("slow", False),
+    ],
+)
+def test_429_says_whether_the_limit_is_per_day_or_per_minute(message: str, daily: bool) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            429, json={"error": {"message": message}}, headers={"retry-after": "17"}
+        )
+
+    with pytest.raises(RateLimitedError) as caught:
+        provider(handler).complete(ask())
+    assert caught.value.daily is daily
+
+
+def test_a_429_with_an_unreadable_body_counts_as_per_minute() -> None:
+    with pytest.raises(RateLimitedError) as caught:
+        provider(lambda r: httpx2.Response(429, content=b"<html>")).complete(ask())
+    assert caught.value.daily is False
+
+
 def test_429_without_a_usable_hint_assumes_a_long_wait() -> None:
     with pytest.raises(RateLimitedError) as caught:
         provider(lambda r: httpx2.Response(429)).complete(ask())

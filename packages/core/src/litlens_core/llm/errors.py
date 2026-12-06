@@ -12,11 +12,16 @@ class LLMError(Exception):
 
 
 class RateLimitedError(LLMError):
-    """The provider refused this call because a limit was reached (HTTP 429)."""
+    """The provider refused this call because a limit was reached (HTTP 429).
 
-    def __init__(self, retry_after: float) -> None:
+    `daily` is True when the provider said it was a per-day limit (it clears when the day
+    rolls over, not in seconds); a per-minute limit is the common, short case.
+    """
+
+    def __init__(self, retry_after: float, daily: bool = False) -> None:
         super().__init__(f"rate limited, retry after {retry_after:.1f}s")
         self.retry_after = retry_after
+        self.daily = daily
 
 
 class ProviderUnavailableError(LLMError):
@@ -33,11 +38,16 @@ class ProviderRejectedError(LLMError):
 
 
 class ProviderExhaustedError(LLMError):
-    """Every model in the chain is out of quota right now. Not a bug: say so plainly."""
+    """Every model in the chain is out of quota right now. Not a bug: say so plainly.
 
-    def __init__(self, retry_after: float) -> None:
+    `daily` is True only when EVERY model is out for a per-day limit. If even one is only past a
+    per-minute limit, waiting a minute helps, and the student is told so.
+    """
+
+    def __init__(self, retry_after: float, daily: bool = False) -> None:
         super().__init__("every model in the chain is rate limited")
         self.retry_after = retry_after
+        self.daily = daily
 
 
 class AllUnavailableError(LLMError):

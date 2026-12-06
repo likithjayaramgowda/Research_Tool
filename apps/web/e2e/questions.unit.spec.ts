@@ -171,6 +171,13 @@ test.describe("wording", () => {
     expect(refusalMessage("allowance_spent")).not.toBe(refusalMessage("ceiling_reached"));
   });
 
+  test("a busy provider (per minute) is not the daily message and promises no more than a minute", () => {
+    expect(refusalMessage("provider_busy")).not.toBe(refusalMessage("provider_exhausted"));
+    expect(refusalMessage("provider_busy")).toContain("a minute");
+    expect(refusalMessage("provider_busy")).not.toMatch(/today|allowance|used up/i);
+    expect(refusalMessage("provider_exhausted")).toMatch(/today/);
+  });
+
   test("every code the API can refuse a question with has its own sentence", () => {
     for (const code of [
       "question_empty",
@@ -178,6 +185,7 @@ test.describe("wording", () => {
       "allowance_spent",
       "ceiling_reached",
       "provider_exhausted",
+      "provider_busy",
       "provider_unavailable",
       "search_unavailable",
       "supabase_unavailable",

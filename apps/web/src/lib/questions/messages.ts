@@ -7,7 +7,8 @@ import { PAUSED_MESSAGE } from "@/lib/uploads/messages";
  *
  * `ceiling_reached` (our own daily limit) and `provider_exhausted` (the AI service ran dry) share
  * one sentence on purpose (owner's decision, 2026-12-06): the student's next step is the same.
- * The API keeps them apart in its logs.
+ * The API keeps them apart in its logs. `provider_busy` (a per-minute limit) is different: it clears
+ * in seconds, so it must never say the day's allowance is gone.
  */
 const REFUSALS = {
   question_empty: draft("Type a question first."),
@@ -15,6 +16,8 @@ const REFUSALS = {
   allowance_spent: draft("You have used all of today's questions. They come back tomorrow."),
   ceiling_reached: PAUSED_MESSAGE,
   provider_exhausted: PAUSED_MESSAGE,
+  // The per-minute limit, which clears in seconds. Not the daily message: nothing is used up.
+  provider_busy: draft("LitLens is busy. Try again in a minute."),
   provider_unavailable: draft("The AI service is not answering. Try again in a moment."),
   search_unavailable: draft("Searching the papers failed. Try again in a moment."),
   supabase_unavailable: draft("The library could not be reached. Try again."),

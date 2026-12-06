@@ -55,9 +55,15 @@ def test_get_client_builds_once_per_process(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_every_model_out_of_quota_is_the_honest_429_with_its_own_code() -> None:
-    refusal = llm.refusal_for(ProviderExhaustedError(120))
+    refusal = llm.refusal_for(ProviderExhaustedError(7200, daily=True))
     assert refusal.status_code == 429
     assert detail(refusal)["code"] == "provider_exhausted"
+
+
+def test_a_per_minute_limit_is_busy_not_used_up() -> None:
+    refusal = llm.refusal_for(ProviderExhaustedError(45))
+    assert refusal.status_code == 429
+    assert detail(refusal)["code"] == "provider_busy"
 
 
 @pytest.mark.parametrize(
