@@ -51,6 +51,8 @@ class FakeSupabase:
     paper_reads: list[list[dict[str, Any]]] = field(default_factory=list[list[dict[str, Any]]])
     #: Paths (without query) that fail as if the network had dropped.
     unreachable: set[str] = field(default_factory=set[str])
+    #: What record_usage answers.
+    usage: Reply = field(default_factory=lambda: Reply(200, 1))
     calls: list[Call] = field(default_factory=list[Call])
     closed: int = 0
 
@@ -67,6 +69,8 @@ class FakeSupabase:
         match (call.method, call.path):
             case ("GET", "/auth/v1/user"):
                 return self.user
+            case ("POST", "/rest/v1/rpc/record_usage"):
+                return self.usage
             case ("GET", "/rest/v1/collections"):
                 return Reply(200, self.collections)
             case ("POST", "/rest/v1/collections"):

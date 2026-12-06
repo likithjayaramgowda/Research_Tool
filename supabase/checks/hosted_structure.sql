@@ -60,13 +60,13 @@ select n, name, ok, actual from (values
      (select array_agg(p.proname::text order by p.proname)::text from pg_proc p
        where p.pronamespace = 'public'::regnamespace and p.prosecdef)),
  (9, 'record_usage runs with an empty search_path',
-     (select proconfig from pg_proc where oid = 'public.record_usage(text)'::regprocedure) = array['search_path=""'],
-     (select proconfig::text from pg_proc where oid = 'public.record_usage(text)'::regprocedure)),
+     (select proconfig from pg_proc where oid = 'public.record_usage(text, integer)'::regprocedure) = array['search_path=""'],
+     (select proconfig::text from pg_proc where oid = 'public.record_usage(text, integer)'::regprocedure)),
  (10, 'record_usage needs a session: authenticated may call it, anon may not',
-     not has_function_privilege('anon', 'public.record_usage(text)', 'execute')
-       and has_function_privilege('authenticated', 'public.record_usage(text)', 'execute'),
-     format('anon=%s authenticated=%s', has_function_privilege('anon', 'public.record_usage(text)', 'execute'),
-            has_function_privilege('authenticated', 'public.record_usage(text)', 'execute'))),
+     not has_function_privilege('anon', 'public.record_usage(text, integer)', 'execute')
+       and has_function_privilege('authenticated', 'public.record_usage(text, integer)', 'execute'),
+     format('anon=%s authenticated=%s', has_function_privilege('anon', 'public.record_usage(text, integer)', 'execute'),
+            has_function_privilege('authenticated', 'public.record_usage(text, integer)', 'execute'))),
  (11, 'API roles cannot call private.daily_allowance directly',
      not has_function_privilege('authenticated', 'private.daily_allowance(text, boolean)', 'execute'),
      has_function_privilege('authenticated', 'private.daily_allowance(text, boolean)', 'execute')::text),

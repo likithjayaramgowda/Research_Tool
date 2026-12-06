@@ -121,6 +121,11 @@ class UserSupabase:
             raise SupabaseError(f"auth answered {reply.status}")
         return User(id=found["id"], is_anonymous=found.get("is_anonymous") is not False)
 
+    # ── usage ───────────────────────────────────────────────────────────────────────────────
+    def record_usage(self, kind: str, amount: int = 1) -> Reply:
+        """The one metering call (D22): counts `amount` of `kind` for whoever this token is."""
+        return self._call("POST", "/rest/v1/rpc/record_usage", {"kind": kind, "amount": amount})
+
     # ── tables ──────────────────────────────────────────────────────────────────────────────
     def own_collection(self, user_id: str) -> str | None:
         """The user's oldest collection. v1 has one library per student."""

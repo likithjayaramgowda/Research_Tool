@@ -1,0 +1,122 @@
+-- Racing the per-session embedding allowance and the token counters (slice 2.2). Run ONLY by
+-- test_race.py, never directly (see race_global_ceiling.psql for why it is .psql and how the
+-- guards work; the same three guards apply).
+--
+-- One anonymous session (allowance: 10 embeddings a day) fires 25 embedding calls at once:
+-- exactly 10 may succeed. Another session adds 100 tokens twenty times at once: nothing may be
+-- lost, so the total must be exactly 2000 (a read-then-write would lose some).
+\set ON_ERROR_STOP on
+begin;
+
+do $$
+begin
+  if not exists (select 1 from auth.users where email = 'user-a@litlens.test') then
+    raise exception 'refusing to race: this is not a seeded local test database';
+  end if;
+end $$;
+
+create extension if not exists dblink with schema extensions;
+select set_config('race.db_host', :'db_host', true) is not null as host_set \g /dev/null
+
+create function pg_temp.dsn() returns text language sql stable as $$
+  select format('host=%s port=5432 dbname=postgres user=postgres password=postgres',
+                current_setting('race.db_host'))
+$$;
+create function pg_temp.sess(n integer) returns uuid language sql immutable as $$
+  select ('f1000000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid
+$$;
+
+create function pg_temp.clean_up() returns void language plpgsql as $$
+begin
+  perform extensions.dblink_exec('admin',
+    'delete from auth.users where id::text like ''f1000000-0000-0000-0000-0000000000%''');
+end;
+$$;
+
+create temp table outcomes (kind text, ok boolean, message text);
+create temp table final_counts (embeddings integer, input_tokens integer);
+
+do $$
+declare
+  n integer;
+begin
+  perform extensions.dblink_connect('admin', pg_temp.dsn());
+  begin
+    -- Session 1 is anonymous (the embedder), session 2 is signed in (the token adder).
+    perform extensions.dblink_exec('admin', $sql$
+      insert into auth.users (id, is_anonymous) values
+        ('f1000000-0000-0000-0000-000000000001', true),
+        ('f1000000-0000-0000-0000-000000000002', false);
+    $sql$);
+
+    for n in 1..25 loop
+      perform extensions.dblink_connect('e' || n, pg_temp.dsn());
+      perform extensions.dblink_exec('e' || n, format('set %I = %L', 'request.jwt.claims',
+        json_build_object('sub', pg_temp.sess(1), 'role', 'authenticated',
+                          'is_anonymous', true)::text));
+    end loop;
+    for n in 1..20 loop
+      perform extensions.dblink_connect('t' || n, pg_temp.dsn());
+      perform extensions.dblink_exec('t' || n, format('set %I = %L', 'request.jwt.claims',
+        json_build_object('sub', pg_temp.sess(2), 'role', 'authenticated',
+                          'is_anonymous', false)::text));
+    end loop;
+
+    -- Everything is sent before anything is read, so all 45 calls run at once.
+    for n in 1..25 loop
+      perform extensions.dblink_send_query('e' || n, 'select public.record_usage(''embedding'')');
+    end loop;
+    for n in 1..20 loop
+      perform extensions.dblink_send_query('t' || n,
+        'select public.record_usage(''input_tokens'', 100)');
+    end loop;
+
+    for n in 1..25 loop
+      begin
+        perform * from extensions.dblink_get_result('e' || n) as t(r jsonb);
+        insert into outcomes values ('embedding', true, null);
+      exception when others then
+        insert into outcomes values ('embedding', false, sqlerrm);
+      end;
+      perform * from extensions.dblink_get_result('e' || n, false) as t(r jsonb);
+      perform extensions.dblink_disconnect('e' || n);
+    end loop;
+    for n in 1..20 loop
+      begin
+        perform * from extensions.dblink_get_result('t' || n) as t(r jsonb);
+        insert into outcomes values ('tokens', true, null);
+      exception when others then
+        insert into outcomes values ('tokens', false, sqlerrm);
+      end;
+      perform * from extensions.dblink_get_result('t' || n, false) as t(r jsonb);
+      perform extensions.dblink_disconnect('t' || n);
+    end loop;
+
+    insert into final_counts
+      select (select coalesce(sum(embeddings), 0)::integer from public.usage_daily
+               where user_id = pg_temp.sess(1)),
+             (select coalesce(sum(input_tokens), 0)::integer from public.usage_daily
+               where user_id = pg_temp.sess(2));
+  exception when others then
+    perform pg_temp.clean_up();
+    raise;
+  end;
+  perform pg_temp.clean_up();
+  perform extensions.dblink_disconnect('admin');
+end $$;
+
+select json_build_object(
+  'embeddings_succeeded', (select count(*) from outcomes where kind = 'embedding' and ok),
+  'embeddings_refused', (select count(*) from outcomes
+                          where kind = 'embedding' and not ok
+                            and message like '%"allowance_spent"%'),
+  'tokens_succeeded', (select count(*) from outcomes where kind = 'tokens' and ok),
+  'other_errors', (select coalesce(json_agg(message), '[]') from outcomes
+                    where not ok and message not like '%"allowance_spent"%'),
+  'embeddings_counted', (select embeddings from final_counts),
+  'input_tokens_counted', (select input_tokens from final_counts),
+  'leftover', (select count(*) from auth.users
+                where id::text like 'f1000000-0000-0000-0000-0000000000%')
+);
+
+rollback;

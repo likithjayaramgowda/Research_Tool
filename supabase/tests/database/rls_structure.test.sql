@@ -84,14 +84,14 @@ select is(
 );
 
 select is(
-  (select proconfig from pg_proc where oid = 'public.record_usage(text)'::regprocedure),
+  (select proconfig from pg_proc where oid = 'public.record_usage(text, integer)'::regprocedure),
   array['search_path=""'],
   'record_usage runs with an empty search_path'
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.record_usage(text)', 'execute')
-  and has_function_privilege('authenticated', 'public.record_usage(text)', 'execute'),
+  not has_function_privilege('anon', 'public.record_usage(text, integer)', 'execute')
+  and has_function_privilege('authenticated', 'public.record_usage(text, integer)', 'execute'),
   'record_usage needs a session: authenticated may call it, anon may not'
 );
 

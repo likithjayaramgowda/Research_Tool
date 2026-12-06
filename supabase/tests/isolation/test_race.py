@@ -26,6 +26,7 @@ RACE_SQL = Path(__file__).parent / "sql" / "race_global_ceiling.psql"
 
 
 UPLOAD_RACE_SQL = Path(__file__).parent / "sql" / "race_upload_limits.psql"
+EMBEDDING_RACE_SQL = Path(__file__).parent / "sql" / "race_embedding_tokens.psql"
 
 
 def _run_race(container: str, script: Path = RACE_SQL) -> dict[str, Any]:
@@ -81,4 +82,20 @@ def test_simultaneous_uploads_cannot_pass_the_paper_or_size_limit(settings: Sett
         "filler_bytes": 50 * 1024 * 1024,
         "other_errors": [],
         "leftover_racers": 0,
+    }
+
+
+def test_simultaneous_embeddings_respect_the_allowance_and_no_token_is_lost(
+    settings: Settings,
+) -> None:
+    """Slice 2.2: 25 embeddings at once for a session allowed 10; 20 adds of 100 tokens at once."""
+    container = local_db_container(SUPABASE_DIR / "config.toml")
+    assert _run_race(container, EMBEDDING_RACE_SQL) == {
+        "embeddings_succeeded": 10,  # exactly the allowance gets through
+        "embeddings_refused": 15,  # the rest are refused cleanly, with the right code
+        "tokens_succeeded": 20,
+        "other_errors": [],
+        "embeddings_counted": 10,
+        "input_tokens_counted": 2000,  # 20 x 100: no lost update
+        "leftover": 0,
     }

@@ -273,3 +273,52 @@ def test_refusals_carry_a_stable_code_and_placeholder_copy(visitor: Session) -> 
 def test_fresh_users_are_not_the_seeded_ones(alice: Session, bob: Session) -> None:
     """Guards the tests above: alice and bob are genuinely new and distinct."""
     assert len({alice.user_id, bob.user_id, ids.A_USER, ids.B_USER}) == 4
+
+
+# ── how much (slice 2.2): token accounting and embeddings ──────────────────────────────────
+def test_tokens_are_added_to_the_callers_own_row_over_http(alice: Session, bob: Session) -> None:
+    bob_before = (_used(bob, "input_tokens"), _used(bob, "output_tokens"))
+    before = _used(alice, "input_tokens")
+    assert _record(alice, "input_tokens", amount=700) == (200, before + 700)
+    assert _record(alice, "output_tokens", amount=90)[0] == 200
+    assert _used(alice, "input_tokens") == before + 700
+    assert (_used(bob, "input_tokens"), _used(bob, "output_tokens")) == bob_before
+
+
+def test_there_is_no_way_to_name_whose_tokens_to_add(alice: Session, bob: Session) -> None:
+    """The function has no user argument: an extra one is an unknown parameter, not a target."""
+    before = _used(bob, "input_tokens")
+    result = alice.rpc(
+        "record_usage", {"kind": "input_tokens", "amount": 5, "user_id": bob.user_id}
+    )
+    assert result.status != 200
+    assert _used(bob, "input_tokens") == before
+
+
+def test_anonymous_sessions_record_tokens_too(visitor: Session) -> None:
+    before = _used(visitor, "input_tokens")
+    assert _record(visitor, "input_tokens", amount=40) == (200, before + 40)
+
+
+@pytest.mark.parametrize("amount", [0, -1, 50001])
+def test_a_token_amount_outside_the_bounds_is_refused_and_counts_nothing(
+    alice: Session, amount: int
+) -> None:
+    before = _used(alice, "input_tokens")
+    status, _ = _record(alice, "input_tokens", amount=amount)
+    assert status == 400
+    assert _used(alice, "input_tokens") == before
+
+
+def test_questions_cannot_be_charged_in_bulk(alice: Session) -> None:
+    before = _used(alice)
+    assert _record(alice, "question", amount=5)[0] == 400
+    assert _used(alice) == before
+
+
+def test_embeddings_are_metered_per_session(anon: Session) -> None:
+    """`anon` is fresh and only this test embeds with it: ten a day, then the honest refusal."""
+    results = [_record(anon, "embedding") for _ in range(10)]
+    assert results == [(200, n) for n in range(9, -1, -1)]
+    assert _record(anon, "embedding") == SPENT
+    assert _used(anon, "embeddings") == 10
