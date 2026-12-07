@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+import { finalOnly, NO_AUTHOR_ANSWER } from "./support/answers";
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
 import { runWorker, testPdf } from "./support/worker";
@@ -113,6 +114,22 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     );
     for (const text of seen) expect(text).not.toMatch(/[【】†]|NOT COVERED/);
     await tidy();
+  });
+
+  test("with no author or year, the chip names the paper and the references say so", async ({
+    page,
+  }) => {
+    // A canned reply: the seed student's papers are shared between tests, this must not be.
+    await page.route("**/api/v1/questions", (route) => route.fulfill(finalOnly(NO_AUTHOR_ANSWER)));
+    await page.goto("/app");
+    await page.locator("#question").fill(NO_AUTHOR_ANSWER.question);
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+
+    const turn = page.getByTestId("turn").first();
+    const chip = turn.locator("button[data-citation-chip]");
+    await expect(chip).toHaveText("Attention Is All You Need, p. 3");
+    await expect(chip).toHaveAccessibleName("Source: Attention Is All You Need, p. 3");
+    await expect(turn).toContainText("Missing: author, year.");
   });
 
   test("an empty question is not sent", async ({ page }) => {

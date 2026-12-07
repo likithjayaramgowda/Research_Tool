@@ -11,6 +11,8 @@ import {
   referenceText,
   sentenceCase,
   shortName,
+  SHORT_TITLE_MAX,
+  shortTitle,
 } from "../src/lib/citation";
 import { answer, papers, passageById } from "../src/lib/fixtures";
 import type { CitationStyle, Paper } from "../src/lib/types";
@@ -247,17 +249,38 @@ test.describe("a reference missing what a style cannot do without says so", () =
 });
 
 test.describe("labels and names never invent a year or an author", () => {
-  test("a missing year is marked in chips and short names", () => {
+  test("a missing year is marked in short names, and in no chip", () => {
     const paper: Paper = { ...threeAuthors, year: undefined };
-    expect(inTextLabel(paper, 4, "apa", 1)).toBe("Calloway et al., [year missing], p. 4");
-    expect(inTextLabel(paper, 4, "chicago", 1)).toContain("[year missing]");
     expect(shortName(paper, "apa")).toBe("Calloway et al., [year missing]");
     expect(shortName(paper, "mla")).toBe("Calloway et al."); // MLA short names have no year
+    for (const style of ["apa", "chicago", "harvard"] as const) {
+      expect(inTextLabel(paper, 4, style, 1)).toBe(`${shortTitle(paper.title)}, p. 4`);
+    }
+    // MLA chips print no year, so there is no gap to avoid.
+    expect(inTextLabel(paper, 4, "mla", 1)).toBe("Calloway et al. 4");
   });
-  test("missing authors are marked, never replaced with a guess", () => {
+  test("missing authors are marked in short names, never replaced with a guess", () => {
     const paper: Paper = { ...threeAuthors, authors: [] };
-    expect(inTextLabel(paper, 4, "apa", 1)).toBe("[author missing], 2023, p. 4");
     expect(shortName(paper, "harvard")).toBe("[author missing], 2023");
+    for (const style of ["apa", "mla", "chicago", "harvard"] as const) {
+      expect(inTextLabel(paper, 4, style, 1)).toBe(`${shortTitle(paper.title)}, p. 4`);
+    }
+  });
+  test("a chip with neither author nor year names the paper; numbered chips are unchanged", () => {
+    const paper: Paper = {
+      ...threeAuthors,
+      title: "Attention Is All You Need",
+      authors: [],
+      year: undefined,
+    };
+    expect(inTextLabel(paper, 3, "apa", 1)).toBe("Attention Is All You Need, p. 3");
+    expect(inTextLabel(paper, 3, "ieee", 2)).toBe("[2, p. 3]");
+    expect(inTextLabel(paper, 3, "vancouver", 2)).toBe("(2, p. 3)");
+    expect(referenceText(paper, "apa", 1)).toContain("Missing: author, year.");
+  });
+  test("with no title either, the chip keeps its gap marks", () => {
+    const paper: Paper = { ...threeAuthors, title: "  ", authors: [], year: undefined };
+    expect(inTextLabel(paper, 4, "apa", 1)).toBe("[author missing], [year missing], p. 4");
   });
   test("nothing like n.d. or Anonymous ever appears", () => {
     const bare: Paper = { ...threeAuthors, authors: [], year: undefined, journal: undefined };
@@ -277,4 +300,29 @@ test("the copied text is the displayed text: one function feeds both", () => {
       expect(referenceText(paper, style, 2)).toBe(shown);
     }
   }
+});
+
+test.describe("shortTitle: what a chip can hold", () => {
+  test("a short title is kept whole, with its spacing tidied", () => {
+    expect(shortTitle("  Attention Is All  You Need ")).toBe("Attention Is All You Need");
+  });
+  test("the part before a colon is the name", () => {
+    expect(shortTitle("Ragas: Automated Evaluation of Retrieval Augmented Generation")).toBe(
+      "Ragas",
+    );
+    expect(shortTitle(": a title that starts with a colon")).toBe(": a title that starts with a…");
+  });
+  test("a long title is cut between words and says so", () => {
+    expect(shortTitle("Little Red Dots are merger-compacted galaxies")).toBe(
+      "Little Red Dots are…",
+    );
+  });
+  test("one very long word is cut at the limit", () => {
+    expect(shortTitle("a".repeat(60))).toBe(`${"a".repeat(SHORT_TITLE_MAX)}…`);
+  });
+  test("a title of exactly the limit is not cut", () => {
+    const exact = "word ".repeat(6) + "ab";
+    expect(exact).toHaveLength(SHORT_TITLE_MAX);
+    expect(shortTitle(exact)).toBe(exact);
+  });
 });

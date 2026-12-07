@@ -198,9 +198,37 @@ function familyNames(
 
 // --- In-text citations (what a citation chip says) -------------------------------------------
 
+/** The longest title a chip shows. A chip never wraps, so a long one would overflow a phone. */
+export const SHORT_TITLE_MAX = 32;
+
+/**
+ * A title short enough for a chip: what comes before a colon ("Ragas: Automated..." gives
+ * "Ragas"), then whole words up to the limit, with "…" when words were dropped.
+ */
+export function shortTitle(title: string): string {
+  const full = title.trim().replace(/\s+/g, " ");
+  const head = full.split(":")[0].trim() || full;
+  if (head.length <= SHORT_TITLE_MAX) return head;
+  const cut = head.slice(0, SHORT_TITLE_MAX + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${head.slice(0, space > 0 ? space : SHORT_TITLE_MAX).trimEnd()}…`;
+}
+
+/** Would this style's chip show a gap mark? Numbered chips name no author or year. */
+function chipHasGap(paper: Paper, style: CitationStyle): boolean {
+  const { kind } = styleInfo(style);
+  if (kind === "numbered") return false;
+  if (paper.authors.length === 0) return true;
+  return kind === "author-date" && !has(paper.year);
+}
+
 /**
  * The text of a citation chip, for example "Calloway et al., 2023, p. 4" in APA.
  * `number` is the paper's place in the reference list; only the numbered styles use it.
+ *
+ * When the style needs an author or year the paper does not have, the chip names the paper by its
+ * short title instead (D20): "Attention Is All You Need, p. 3". The reference list still marks
+ * the gap, and with no title either, the chip keeps its gap marks.
  */
 export function inTextLabel(
   paper: Paper,
@@ -208,6 +236,9 @@ export function inTextLabel(
   style: CitationStyle,
   number: number,
 ): string {
+  if (chipHasGap(paper, style) && has(paper.title)) {
+    return `${shortTitle(paper.title)}, p. ${page}`;
+  }
   const year = yearText(paper);
   switch (style) {
     case "apa":

@@ -21,8 +21,13 @@ references never invent anything**:
 - A paper missing an author, title or year cannot be formatted in any style. The entry says so
   plainly ("cannot be formatted in APA 7. Missing: year.") instead of rendering a malformed
   reference. A table in `lib/citation.ts` (`REQUIRED_FIELDS`) lets one style differ later.
-- Chips and short names mark a missing year or author the same way. We never write "n.d." or
+- Short names mark a missing year or author the same way. We never write "n.d." or
   "Anonymous": those are style conventions that assert something the data does not say.
+- **Chips (changed 2026-12-07):** where a chip would carry a gap mark (no author, or no year in a
+  style whose chips print one), it names the paper by short title and page instead, such as
+  "Attention Is All You Need, p. 3". The short title is what precedes a colon, cut between words
+  at 32 characters, because a chip never wraps. Numbered chips ("[1, p. 3]") are unchanged. With
+  no title either, the gap marks stay. The References block still says what is missing.
 - "Copy references" copies exactly what is displayed, gaps included. One function
   (`referenceParts`) feeds both the screen and the clipboard, so they cannot differ.
 - `publisher` is on the `Paper` type but is not printed for journal articles, so it has no gap

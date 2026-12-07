@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
 import { THEMES, VIEWPORTS } from "./pages";
+import { finalOnly, NO_AUTHOR_ANSWER } from "./support/answers";
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
 import { runWorker, testPdf } from "./support/worker";
@@ -69,8 +70,8 @@ for (const theme of THEMES) {
   }
 }
 
-// The two states a live run cannot make on demand: the "not found" note and the paused message.
-// The API's reply is intercepted, so neither spends a question.
+// States a live run cannot make on demand: the "not found" note, the paused message, and a chip
+// for a paper with no author or year. The API's reply is intercepted, so none spends a question.
 const NOT_FOUND = {
   status: "no_evidence",
   message: null,
@@ -104,6 +105,11 @@ const STATES = [
       body: JSON.stringify({ detail: { code: "provider_exhausted" } }),
     },
     shows: "Live questions are paused",
+  },
+  {
+    name: "title-chip",
+    reply: finalOnly(NO_AUTHOR_ANSWER),
+    shows: "Attention Is All You Need, p. 3",
   },
 ];
 
