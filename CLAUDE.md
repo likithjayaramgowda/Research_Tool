@@ -73,6 +73,7 @@ Run from the repo root unless noted.
 | Web e2e: lens, theme, axe, screenshots, sign-in, uploads | `pnpm --dir apps/web test:e2e` (needs `supabase start` and `uv`; builds first and starts the API; screenshots go to `docs/screenshots/`) |
 | Process uploaded papers on this machine | `uv run python -m litlens_worker.local --watch` (local Supabase only) |
 | Worker tests against local Supabase | `uv run pytest worker/integration` (uses the local service key; refuses other hosts) |
+| Fill missing authors and year on production (owner; writes to hosted) | `uv run modal run -m litlens_worker.app::refresh_metadata` (ADR 0017) |
 | Deploy the worker (owner) | `uv run modal deploy -m litlens_worker.app` (docs/deploy.md section 7) |
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
@@ -97,6 +98,8 @@ Local environment (slice 0.4; names in `.env.example`, both files git-ignored):
 ## Coding standards
 - Types everywhere: Python passes `pyright` strict; TypeScript is `strict`.
 - Every function gets a test.
+- Run mutation tests in a separate git worktree, never in the working tree: a killed run can leave
+  its mutant behind.
 - Small, focused commits with clear messages (Conventional Commits style: `feat:`, `fix:`, `chore:`, `docs:`).
 - Explain changes for a learner: say what changed and why, not only what.
 - Python: ruff for lint and format (line length 100). Web: ESLint and Prettier.
