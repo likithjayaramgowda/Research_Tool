@@ -211,7 +211,7 @@ def test_a_question_is_answered_with_checked_citations(rig: Rig) -> None:
         P2: "Timed Light and Drift",
     }
     assert answer["papers"][0]["authors"] == [{"family": "Calloway", "given": "Aisha"}]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@3")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@4")
     assert answer["sources_sent"] == 3  # three passages were sent; two were cited
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}
     assert set(answer["timing"]) >= {"embed_s", "search_s", "fetch_s", "first_token_s", "total_s"}
@@ -583,7 +583,7 @@ def test_a_signed_in_answer_is_saved_with_its_citations_model_and_prompt_version
         },
         {"id": "s2", "text": "Timed light reduced drift.", "citations": [C2]},
     ]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@3")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@4")
     assert all(p.headers["Authorization"] == "Bearer a.b.c" for p in posts)
 
 
