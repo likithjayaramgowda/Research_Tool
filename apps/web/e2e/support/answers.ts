@@ -40,6 +40,23 @@ export const NO_AUTHOR_ANSWER = {
   timing: {},
 };
 
+/** "I can't find this", with the model's note about what is missing. */
+export const NOT_FOUND = {
+  status: "no_evidence",
+  message: null,
+  question: "How is faithfulness computed?",
+  sentences: [],
+  sources: [],
+  papers: [],
+  removed: 0,
+  not_covered: "the formula for the faithfulness score",
+  remaining: 9,
+  model: null,
+  prompt_version: null,
+  usage: null,
+  timing: {},
+};
+
 /** The body of a streamed reply that holds only its final event. */
 export const finalOnly = (answer: object) => ({
   status: 200,

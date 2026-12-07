@@ -123,7 +123,7 @@ function halfTagStart(draft: string): number {
 /**
  * What may be shown of the streamed draft. It is not yet checked, so it carries nothing that looks
  * like a citation (`[2]`, `[1, 3]`, `【8†L1-L4】`) and never the "NOT COVERED:" line, whole or half
- * arrived: the checked answer shows that note in its own place.
+ * arrived: only a refusal shows that note, in its own place.
  */
 export function visibleDraft(draft: string): string {
   const tag = NOT_COVERED.exec(draft);

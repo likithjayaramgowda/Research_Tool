@@ -13,6 +13,7 @@ import {
   shortName,
   SHORT_TITLE_MAX,
   shortTitle,
+  sourceName,
 } from "../src/lib/citation";
 import { answer, papers, passageById } from "../src/lib/fixtures";
 import type { CitationStyle, Paper } from "../src/lib/types";
@@ -300,6 +301,34 @@ test("the copied text is the displayed text: one function feeds both", () => {
       expect(referenceText(paper, style, 2)).toBe(shown);
     }
   }
+});
+
+test.describe("sourceName: how the Source panel names a paper", () => {
+  const full = papers[0];
+  const styles: CitationStyle[] = ["apa", "mla", "chicago", "harvard", "ieee", "vancouver"];
+
+  test("a complete paper keeps its short name in every style", () => {
+    for (const style of styles) expect(sourceName(full, style)).toBe(shortName(full, style));
+  });
+
+  test("with no author, every style uses the short title, numbered ones too", () => {
+    const paper: Paper = { ...full, authors: [] };
+    for (const style of styles) expect(sourceName(paper, style)).toBe(shortTitle(paper.title));
+  });
+
+  test("with no year, only MLA, which prints none, keeps the author", () => {
+    const paper: Paper = { ...full, year: undefined };
+    for (const style of styles) {
+      expect(sourceName(paper, style)).toBe(
+        style === "mla" ? shortName(paper, style) : shortTitle(paper.title),
+      );
+    }
+  });
+
+  test("with no title either, the gap marks stay", () => {
+    const paper: Paper = { ...full, authors: [], title: "" };
+    expect(sourceName(paper, "apa")).toBe(shortName(paper, "apa"));
+  });
 });
 
 test.describe("shortTitle: what a chip can hold", () => {

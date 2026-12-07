@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
 import { THEMES, VIEWPORTS } from "./pages";
-import { finalOnly, NO_AUTHOR_ANSWER } from "./support/answers";
+import { finalOnly, NO_AUTHOR_ANSWER, NOT_FOUND } from "./support/answers";
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
 import { runWorker, testPdf } from "./support/worker";
@@ -72,21 +72,6 @@ for (const theme of THEMES) {
 
 // States a live run cannot make on demand: the "not found" note, the paused message, and a chip
 // for a paper with no author or year. The API's reply is intercepted, so none spends a question.
-const NOT_FOUND = {
-  status: "no_evidence",
-  message: null,
-  question: "How is faithfulness computed?",
-  sentences: [],
-  sources: [],
-  papers: [],
-  removed: 0,
-  not_covered: "the formula for the faithfulness score",
-  remaining: 9,
-  model: null,
-  prompt_version: null,
-  usage: null,
-  timing: {},
-};
 const STATES = [
   {
     name: "not-found",
@@ -110,6 +95,8 @@ const STATES = [
     name: "title-chip",
     reply: finalOnly(NO_AUTHOR_ANSWER),
     shows: "Attention Is All You Need, p. 3",
+    // Opens the Source panel, which names the paper the same way.
+    chooseChip: true,
   },
 ];
 
@@ -129,6 +116,10 @@ for (const theme of THEMES) {
         await page.locator("#question").fill("How is faithfulness computed?");
         await page.getByRole("button", { name: "Ask", exact: true }).click();
         await expect(page.getByTestId("turn").first()).toContainText(state.shows);
+        if (state.chooseChip) {
+          await page.locator("button[data-citation-chip]").first().click();
+          await page.waitForTimeout(400);
+        }
         await page.screenshot({
           path: path.join(SHOTS, `question-${state.name}-${theme}-${viewport.name}.png`),
         });

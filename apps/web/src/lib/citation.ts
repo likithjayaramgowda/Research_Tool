@@ -268,6 +268,15 @@ export function shortName(paper: Paper, style: CitationStyle): string {
   return `${familyNames(paper.authors, opts)}, ${yearText(paper)}`;
 }
 
+/**
+ * `shortName` for the Source panel: where it would show a gap, the paper's short title instead, as
+ * on the chips (D20). With no title either, the gap marks stay.
+ */
+export function sourceName(paper: Paper, style: CitationStyle): string {
+  const gap = paper.authors.length === 0 || (style !== "mla" && !has(paper.year));
+  return gap && has(paper.title) ? shortTitle(paper.title) : shortName(paper, style);
+}
+
 // --- Reference list entries ------------------------------------------------------------------
 
 function mlaAuthors(authors: Author[]): string {

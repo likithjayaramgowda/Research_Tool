@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef } from "react";
 
 import { useCitationStyle } from "@/components/citation/citation-style-provider";
 import { Button } from "@/components/ui/button";
-import { shortName } from "@/lib/citation";
+import { shortName, sourceName } from "@/lib/citation";
 import type { Paper, Passage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { scrollToCenter, useLens } from "./lens";
@@ -95,7 +95,10 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
                 <h3 className="font-heading text-base leading-snug">
                   {paper.title || draft("Untitled paper")}
                 </h3>
-                <p className="text-graphite mt-1 text-xs">{shortName(paper, style)}</p>
+                {/* Left out when it would only repeat the title above (D20). */}
+                {sourceName(paper, style) === shortName(paper, style) && (
+                  <p className="text-graphite mt-1 text-xs">{shortName(paper, style)}</p>
+                )}
               </header>
               {list.map((passage) => (
                 <SourcePassage key={passage.id} passage={passage} paper={paper} />

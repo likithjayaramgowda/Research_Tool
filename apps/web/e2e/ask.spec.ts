@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { finalOnly, NO_AUTHOR_ANSWER } from "./support/answers";
+import { finalOnly, NO_AUTHOR_ANSWER, NOT_FOUND } from "./support/answers";
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
 import { runWorker, testPdf } from "./support/worker";
@@ -97,15 +97,16 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       });
     });
     await page.locator("#question").fill("What does the lenticular passage say?");
+    const reply = page.waitForResponse("**/api/v1/questions");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
 
     const turn = page.getByTestId("turn").first();
     await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
     await expect(turn.locator("button[data-citation-chip]").first()).toBeVisible();
     await expect(turn.getByTestId("removed-note")).toHaveCount(0);
-    await expect(turn.getByTestId("not-covered")).toHaveText(
-      "Not in the passages LitLens found: the sample size",
-    );
+    // The reply carries a note, and under an answer it is not shown (D35).
+    expect(await (await reply).text()).toContain('"not_covered":"the sample size"');
+    await expect(turn.getByTestId("not-covered")).toHaveCount(0);
 
     const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
     // The draft really was on screen, several times, so the check below is not an empty one.
@@ -130,6 +131,24 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     await expect(chip).toHaveText("Attention Is All You Need, p. 3");
     await expect(chip).toHaveAccessibleName("Source: Attention Is All You Need, p. 3");
     await expect(turn).toContainText("Missing: author, year.");
+
+    await chip.click();
+    const source = page.getByRole("complementary", { name: /Source/ });
+    await expect(source).toContainText("Attention Is All You Need, page 3");
+    await expect(source).not.toContainText("missing]");
+  });
+
+  test('a "can\'t find this" refusal shows the note about what is missing', async ({ page }) => {
+    await page.route("**/api/v1/questions", (route) => route.fulfill(finalOnly(NOT_FOUND)));
+    await page.goto("/app");
+    await page.locator("#question").fill(NOT_FOUND.question);
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+
+    const turn = page.getByTestId("turn").first();
+    await expect(turn).toHaveAttribute("data-status", "no_evidence");
+    await expect(turn.getByTestId("not-covered")).toHaveText(
+      `Not in the passages LitLens found: ${NOT_FOUND.not_covered}`,
+    );
   });
 
   test("an empty question is not sent", async ({ page }) => {

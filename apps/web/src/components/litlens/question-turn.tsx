@@ -16,7 +16,10 @@ import { type Turn, useConversation } from "./conversation-provider";
 /** What was missing from the passages the model read, in its own words. Apart from the answer,
  * never cited, and in the neutral colours: neither evidence (yellow) nor an error (red). The label
  * speaks only of the passages found, because a top-10 search cannot show that something is not in
- * the papers (D35). */
+ * the papers (D35).
+ *
+ * Shown only with a refusal, never under an answer: there it mostly names details nobody asked
+ * about. The API still sends it with an answer; the screen leaves it out. */
 function NotCovered({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
@@ -47,7 +50,6 @@ export function QuestionTurn({ turn }: { turn: Turn }) {
             {removedNote(turn.data.removed)}
           </p>
         ) : null}
-        <NotCovered text={turn.answer.not_covered} />
       </div>
     );
   }

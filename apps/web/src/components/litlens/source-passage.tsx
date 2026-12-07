@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 
 import { useCitationStyle } from "@/components/citation/citation-style-provider";
-import { shortName } from "@/lib/citation";
+import { sourceName } from "@/lib/citation";
 import type { Paper, Passage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { LENS_DURATION, useLens } from "./lens";
@@ -60,7 +60,7 @@ export function SourcePassage({ passage, paper, state, className }: SourcePassag
         </motion.mark>
       </motion.blockquote>
       <figcaption className="text-graphite mt-2 font-sans text-xs">
-        {paper ? `${shortName(paper, style)}, ` : ""}
+        {paper ? `${sourceName(paper, style)}, ` : ""}
         {passage.pageEnd ? `pages ${passage.page}–${passage.pageEnd}` : `page ${passage.page}`}
       </figcaption>
     </figure>

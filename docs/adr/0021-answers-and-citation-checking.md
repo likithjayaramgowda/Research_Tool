@@ -38,8 +38,8 @@ student, so it was removed.
 
 **"Not covered" is its own field.** The prompt (since `answer@3`) asks for one short phrase naming what
 is missing, on a final line that starts `NOT COVERED:`, never an answer to the question. It is
-parsed out before sentences are split and returned as `not_covered`, shown apart from the answer in
-neutral colours, never with a chip. It is dropped (not shown) if it is longer than **150**
+parsed out before sentences are split and returned as `not_covered`, shown apart in neutral colours,
+never with a chip, and only with a refusal (section "What this does not prove"). It is dropped (not shown) if it is longer than **150**
 characters, contains quotation marks or carries a citation marker or bracket. A tag with nothing
 after it still counts. If it is all the model wrote, the student sees the "I can't find this"
 refusal plus the phrase. It is not saved with the answer (the saved format has no place for it).
@@ -120,16 +120,17 @@ the day". Without a usable header the message decides ("per minute" or "per day"
 be read it counts as the **day's** limit, with a warning in the log: a wrong "busy" invites charged
 retries all day, a wrong "paused" costs nothing.
 
-When every model is aside and the shortest **busy** wait is 10 s or less (`LITLENS_BUSY_WAIT_S`),
+When every model is aside and the shortest **busy** wait is 20 s or less (`LITLENS_BUSY_WAIT_S`; 10 s until 2026-12-08),
 the client waits and tries once more inside the request, so the student only gets a slower answer.
 Day limits and outages are never waited for. `provider_busy` says "LitLens is busy. Try again in a
 minute."; `provider_exhausted`, only when **every** model is out for the day, is the shared paused
 message. A refused question stays charged (ADR 0018), so a busy refusal still costs one.
 
-**Seen against real 429s (2026-12-07).** Groq sent `retry-after` of 12 to 18 s on per-minute
+**Seen against real 429s (2026-12-07).** Groq sent `retry-after` of 15 to 18 s on per-minute
 limits (tokens a minute; for qwen, **input** tokens a minute, 7,000). The client moved to the next
 model each time, and when all three were aside it refused as busy without sleeping, because every
-wait was over 10 s. The wait-and-retry path has still not run against real Groq.
+wait was over the 10 s then allowed, so the default was raised to 20 s. The wait-and-retry path has
+still not run against real Groq.
 
 ## 4. Settings and limits
 `reasoning_effort: low`, an output cap (`max_output_tokens`, 800) and `max_source_chars` (18,000)
@@ -141,6 +142,8 @@ The checker proves a citation **exists** and a quote is **verbatim**. It does **
 cited passage supports the claim: faithfulness is 2.5's evaluation. The "not covered" note is shown
 apart and unchecked, so it is the one piece of model text that reaches the student without a
 check; it is short, quote-free, citation-free, and labelled only as missing from the passages found.
+Since 2026-12-08 the screen shows it only with a "can't find this" refusal, never under an answer,
+because on real runs it mostly named details nobody asked about. The API still sends it either way.
 The numbers above are from `answer@2`; the next section has `answer@3` and `answer@4`.
 
 ## `answer@3` and `answer@4` on real Groq (2026-12-07, back to back, one run each)
