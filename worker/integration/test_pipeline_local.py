@@ -329,3 +329,6 @@ def test_metadata_is_filled_afterwards_without_touching_the_chunks(
     assert kept is not None and kept["metadata_sources"] == row["metadata_sources"]
     assert paper not in store.papers_missing_metadata()
     assert chunks_of(store, paper) == before
+    # A paper still waiting has no metadata either, but its own run will write it.
+    waiting = student.upload(pdfs.normal(), "Waiting.pdf")
+    assert waiting not in store.papers_missing_metadata()
