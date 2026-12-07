@@ -53,10 +53,10 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    does not exist". It is harmless (the files roll back, the guard test in CI proves that, and row
    counts were identical before and after), but it proves nothing. **Do not install pgTAP or any
    other extension on the hosted database to make it work.** The hosted check is
-   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): 22
+   [`supabase/checks/hosted_structure.sql`](../supabase/checks/hosted_structure.sql): 24
    structural assertions mirroring the pgTAP files, as one read-only SELECT:
    ```sh
-   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 22 rows, all ok = true
+   supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql   # 24 rows, all ok = true
    ```
    Whatever you run, take a row-count snapshot first and compare afterwards.
 
@@ -242,6 +242,9 @@ select ordinal, section, kind, page_start, left(text, 120), bboxes -> 0
 
 select msg_id, read_ct, vt, message ->> 'paper_id' from pgmq.q_parse_jobs;   -- waiting or held jobs
 ```
+Fill missing authors and year without re-processing (ADR 0017; deploy the worker first):
+`uv run modal run -m litlens_worker.app::refresh_metadata`. It writes only empty fields.
+
 Run a paper again (it replaces its chunks):
 `select pgmq.send('parse_jobs', jsonb_build_object('paper_id', '<paper id>'));`
 

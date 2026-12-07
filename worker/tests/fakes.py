@@ -55,6 +55,9 @@ class FakeStore:
         self.writes.append(dict(values))
         return True
 
+    def papers_missing_metadata(self) -> list[str]:
+        return [PAPER] if self.row else []
+
     def download(self, path: str) -> bytes | None:
         self.log.append("download")
         return self.data

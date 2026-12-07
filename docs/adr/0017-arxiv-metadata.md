@@ -35,6 +35,17 @@ So the name exactly as arXiv gave it is stored too, as `full`, beside `family` a
 similar styles print a wrong "Initials. Family" for everyone. What would change this: a name list or
 the ORCID/Crossref data giving real splits.
 
+## Filling in later (added 2026-12-07)
+Metadata is written once, at processing. On production one paper had none because it was processed
+before the worker that does the lookup was deployed: worker v1 went out at 10:48 UTC on 2026-12-06,
+the paper was processed by 11:40, and v2, the first with the lookup, went out at 11:50.
+`backfill.py` fills **only empty** authors, year and title for ready papers, reading the PDF's text
+layer for the ID. Chunks are not touched, so saved answers keep their passages. It is run by hand:
+`uv run modal run -m litlens_worker.app::refresh_metadata` (locally:
+`uv run python -m litlens_worker.local --refresh-metadata`). We rejected a schedule (it would spend
+Modal credit re-reading papers arXiv will never know) and re-uploading (new chunk ids would orphan
+saved citations).
+
 ## Consequences
 * Needs one additive migration (`20261206120000_metadata_sources.sql`), applied to hosted before
   the code and worker that write it (D32).

@@ -1,0 +1,126 @@
+"""Filling authors and year after the fact, against a pretend Supabase."""
+
+from dataclasses import dataclass, field
+
+import pytest
+
+from fakes import PAPER, FakeParser, FakeStore
+from litlens_core.document import Author, Block, Box
+from litlens_worker.arxiv import ArxivRecord
+from litlens_worker.backfill import ARXIV_PAUSE_S, refresh_all, refresh_one
+
+STAMP = Block("header_footer", "arXiv:1706.03762v7 [cs.CL]", (Box(1, 0, 0, 0.05, 1),), None)
+RECORD = ArxivRecord("Their Title", (Author("Doe", "Jane", "Jane Doe"),), 2017)
+
+
+@dataclass
+class FakeArxiv:
+    record: ArxivRecord | None = RECORD
+    asked: list[str] = field(default_factory=list[str])
+
+    def lookup(self, arxiv_id: str) -> ArxivRecord | None:
+        self.asked.append(arxiv_id)
+        return self.record
+
+
+def ready(**values: object) -> FakeStore:
+    store = FakeStore()
+    assert store.row is not None
+    empty: dict[str, object] = {"status": "ready", "title": "Mine", "year": None}
+    store.row.update(empty | {"authors": list[str](), "metadata_sources": dict[str, str]()})
+    store.row.update(values)
+    return store
+
+
+def run(store: FakeStore, arxiv: FakeArxiv | None = None, parser: FakeParser | None = None) -> str:
+    return refresh_one(store, parser or FakeParser(blocks=[STAMP]), arxiv or FakeArxiv(), PAPER)
+
+
+def test_empty_authors_and_year_are_filled_and_nothing_else_is_touched() -> None:
+    store, arxiv = ready(metadata_sources={"title": "pdf"}), FakeArxiv()
+    assert run(store, arxiv) == "filled"
+    assert arxiv.asked == ["1706.03762"]
+    assert store.writes == [
+        {
+            "authors": [{"family": "Doe", "given": "Jane", "full": "Jane Doe"}],
+            "year": 2017,
+            "metadata_sources": {"title": "pdf", "authors": "arxiv", "year": "arxiv"},
+        }
+    ]
+    assert "replace" not in store.log  # no chunk is rewritten
+
+
+def test_a_value_the_paper_already_has_is_kept_with_its_source() -> None:
+    store = ready(year=2016, metadata_sources={"year": "pdf"})
+    assert run(store) == "filled"
+    (written,) = store.writes
+    assert "year" not in written and "title" not in written
+    assert written["metadata_sources"] == {"year": "pdf", "authors": "arxiv"}
+
+
+def test_a_missing_title_comes_from_arxiv_too() -> None:
+    store = ready(title=None)
+    run(store)
+    assert store.writes[0]["title"] == "Their Title"
+
+
+def test_nothing_is_written_when_arxiv_adds_nothing() -> None:
+    store = ready(year=2017)
+    assert run(store, FakeArxiv(ArxivRecord("T", (), 2017))) == "nothing_to_fill"
+    assert store.writes == []
+
+
+@pytest.mark.parametrize(
+    ("parser", "arxiv", "result"),
+    [
+        (FakeParser(blocks=[]), FakeArxiv(), "no_arxiv_id"),
+        (FakeParser(blocks=[STAMP]), FakeArxiv(None), "no_answer"),
+    ],
+)
+def test_no_id_or_no_answer_writes_nothing(
+    parser: FakeParser, arxiv: FakeArxiv, result: str
+) -> None:
+    store = ready()
+    assert run(store, arxiv, parser) == result
+    assert store.writes == []
+
+
+@pytest.mark.parametrize("status", ["uploaded", "parsing", "failed"])
+def test_only_ready_papers_are_looked_at(status: str) -> None:
+    store = ready(status=status)
+    assert run(store) == "skipped"
+    assert "download" not in store.log
+
+
+def test_a_missing_or_grown_file_is_left_alone() -> None:
+    missing = ready()
+    missing.data = None
+    assert run(missing) == "skipped"
+    grown = ready(file_size_bytes=1)
+    assert run(grown) == "skipped"
+    assert missing.writes == grown.writes == []
+
+
+def test_a_deleted_paper_is_gone() -> None:
+    store = ready()
+    store.delete()
+    assert run(store) == "gone"
+
+
+def test_one_bad_paper_does_not_stop_the_rest_and_arxiv_is_not_hurried() -> None:
+    class Two(FakeStore):
+        def papers_missing_metadata(self) -> list[str]:
+            return ["bad", PAPER]
+
+        def paper(self, paper_id: str) -> dict[str, object] | None:
+            if paper_id == "bad":
+                raise RuntimeError("text from a paper")
+            return super().paper(paper_id)
+
+    store = Two()
+    assert store.row is not None
+    store.row.update({"status": "ready"})
+    pauses: list[float] = []
+    results = refresh_all(store, FakeParser(blocks=[STAMP]), FakeArxiv(), pauses.append)
+    assert results == {"bad": "error", PAPER: "filled"}
+    assert pauses == [ARXIV_PAUSE_S]

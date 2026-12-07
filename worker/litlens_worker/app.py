@@ -1,12 +1,14 @@
 """Modal: a thin wrapper around the pipeline, and nothing more (ADR 0015).
 
-Three functions:
+Four functions:
 
 * `wake` is a web endpoint the API pokes when an upload finishes. Modal's proxy auth refuses a
   caller without the token pair, so a stranger cannot start anything.
 * `process_queue` does the work, at most two containers at once.
 * `backstop` runs every thirty minutes on a tiny container and starts `process_queue` only if a job
   is waiting: a missed poke, a retry, or a job whose worker died.
+* `refresh_metadata` is run by hand (`modal run -m litlens_worker.app::refresh_metadata`) to fill
+  authors and year for ready papers that lack them (backfill.py). Nothing calls it on its own.
 
 Deploy from the repository root: `uv run modal deploy -m litlens_worker.app` (docs/deploy.md).
 
@@ -157,3 +159,26 @@ def backstop() -> int:
         client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     )
     return start_if_waiting(queue, process_queue.spawn)
+
+
+@app.function(
+    image=parse_image,
+    secrets=[secret],
+    cpu=1.0,
+    memory=2048,
+    timeout=TIMEOUT_SECONDS,
+    max_containers=1,
+    scaledown_window=2,
+    retries=0,
+)
+def refresh_metadata() -> dict[str, str]:
+    from litlens_worker.arxiv import ArxivClient
+    from litlens_worker.backfill import refresh_all
+    from litlens_worker.pdfium_parser import PdfiumParser
+    from litlens_worker.store import SupabaseStore, client
+
+    _log_to_stdout()
+    store = SupabaseStore(
+        client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    )
+    return dict(refresh_all(store, PdfiumParser(), ArxivClient()))

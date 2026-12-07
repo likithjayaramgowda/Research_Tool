@@ -3,6 +3,7 @@
     uv run python -m litlens_worker.local --watch            # keep taking jobs
     uv run python -m litlens_worker.local                    # empty the queue once
     uv run python -m litlens_worker.local --paper <id> --wait 60
+    uv run python -m litlens_worker.local --refresh-metadata  # fill missing authors and year
 
 It asks `supabase status` for the local service-role key and keeps it in this process: no file,
 no environment variable, no output. It refuses any URL that is not on this machine, so it can
@@ -20,8 +21,11 @@ from collections.abc import Callable
 from typing import cast
 from urllib.parse import urlsplit
 
+from litlens_worker.arxiv import ArxivClient
+from litlens_worker.backfill import refresh_all
 from litlens_worker.build import build_pipeline, parsers
 from litlens_worker.jobs import drain
+from litlens_worker.pdfium_parser import PdfiumParser
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -55,6 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     options.add_argument("--parser", choices=["auto", "docling", "pdfium"], default="auto")
     options.add_argument("--models", help="folder of pre-downloaded Docling models")
     options.add_argument("--pause", type=float, default=0, help="seconds between progress writes")
+    options.add_argument(
+        "--refresh-metadata",
+        action="store_true",
+        help="fill missing authors and year for ready papers, then stop",
+    )
     args = options.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # httpx2 logs every request URL at INFO; they are noise here.
@@ -64,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
     store, pipeline = build_pipeline(
         url, key, parsers(args.parser, args.models), lambda: time.sleep(args.pause)
     )
+    if args.refresh_metadata:
+        results = refresh_all(store, PdfiumParser(), ArxivClient())
+        print(json.dumps(results), flush=True)
+        return 0
     deadline = time.monotonic() + args.wait
     while True:
         done = drain(store, pipeline, budget_seconds=3600, only_paper=args.paper)

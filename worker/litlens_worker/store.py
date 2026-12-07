@@ -73,11 +73,27 @@ class SupabaseStore:
             "/rest/v1/papers",
             params={
                 "id": f"eq.{paper_id}",
-                "select": "id,status,storage_path,file_size_bytes,title",
+                "select": (
+                    "id,status,storage_path,file_size_bytes,title,authors,year,metadata_sources"
+                ),
             },
         )
         rows = cast(list[Row], self._ok(response, "reading the paper"))
         return rows[0] if rows else None
+
+    def papers_missing_metadata(self) -> list[str]:
+        """Ready papers with no authors or no year, oldest first."""
+        response = self.http.get(
+            "/rest/v1/papers",
+            params={
+                "status": "eq.ready",
+                "or": "(year.is.null,authors.eq.[])",
+                "select": "id",
+                "order": "created_at",
+            },
+        )
+        rows = cast(list[Row], self._ok(response, "listing papers without metadata"))
+        return [str(row["id"]) for row in rows]
 
     def update_paper(self, paper_id: str, values: Mapping[str, Any]) -> bool:
         """Change one paper. False if there is no such paper any more."""

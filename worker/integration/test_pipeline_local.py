@@ -15,8 +15,12 @@ from student import Student
 from supa import Session, Settings, local_db_container, sign_in_anonymously
 
 import pdfs
+from litlens_core.document import Author, Block, Box, Metadata, ParsedDocument, Progress
+from litlens_worker.arxiv import ArxivRecord, NoLookup
+from litlens_worker.backfill import refresh_one
 from litlens_worker.embedder import EdgeEmbedder
 from litlens_worker.jobs import MAX_ATTEMPTS, VISIBILITY_SECONDS, drain, handle
+from litlens_worker.pdfium_parser import PdfiumParser
 from litlens_worker.pipeline import Embedder, Outcome, Pipeline
 from litlens_worker.store import Row, SupabaseStore
 
@@ -295,3 +299,33 @@ def test_the_service_key_may_embed(worker: Worker) -> None:
         ["retrieval", "retrieval", "a recipe for soup"], lambda _: None
     )
     assert model == "supabase/gte-small" and len(one) == 384 and one == same != other
+
+
+def test_metadata_is_filled_afterwards_without_touching_the_chunks(
+    student: Student, worker: Worker
+) -> None:
+    """A paper processed without the arXiv lookup, then backfilled through the real PostgREST."""
+    store, pipeline = worker
+    paper = student.upload(pdfs.normal(), "Backfill.pdf")
+    run((store, replace(pipeline, arxiv=NoLookup())), paper)
+    assert student.paper(paper)["year"] is None
+    assert paper in store.papers_missing_metadata()
+    before = chunks_of(store, paper)
+
+    class Stamped(PdfiumParser):
+        def parse(self, data: bytes, page_count: int, on_progress: Progress) -> ParsedDocument:
+            stamp = Block("header_footer", "arXiv:1706.03762v7", (Box(1, 0, 0, 1, 1),), None)
+            return ParsedDocument((stamp,), page_count, Metadata(), "stamped")
+
+    class Known:
+        def lookup(self, arxiv_id: str) -> ArxivRecord | None:
+            return ArxivRecord("T", (Author("Doe", "Jane"),), 2017)
+
+    assert refresh_one(store, Stamped(), Known(), paper) == "filled"
+    row = student.paper(paper)
+    assert (row["year"], row["authors"]) == (2017, [{"family": "Doe", "given": "Jane"}])
+    assert row["metadata_sources"]["year"] == "arxiv"
+    kept = store.paper(paper)
+    assert kept is not None and kept["metadata_sources"] == row["metadata_sources"]
+    assert paper not in store.papers_missing_metadata()
+    assert chunks_of(store, paper) == before
