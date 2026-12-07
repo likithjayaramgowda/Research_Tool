@@ -9,12 +9,14 @@ import {
   removedNote,
   unverifiedMessage,
 } from "@/lib/questions/messages";
-import { withoutMarkers } from "@/lib/questions/wire";
+import { visibleDraft } from "@/lib/questions/wire";
 import { Answer } from "./answer";
 import { type Turn, useConversation } from "./conversation-provider";
 
-/** What the papers do not cover, in the model's words. Apart from the answer, never cited, and
- * in the neutral colours: it is neither evidence (yellow) nor an error (red). */
+/** What was missing from the passages the model read, in its own words. Apart from the answer,
+ * never cited, and in the neutral colours: neither evidence (yellow) nor an error (red). The label
+ * speaks only of the passages found, because a top-10 search cannot show that something is not in
+ * the papers (D35). */
 function NotCovered({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
@@ -22,7 +24,7 @@ function NotCovered({ text }: { text: string | null | undefined }) {
       className="border-rule text-graphite border-l-2 px-3 py-1 text-sm"
       data-testid="not-covered"
     >
-      <span className="font-semibold">{draft("Not covered by your papers: ")}</span>
+      <span className="font-semibold">{draft("Not in the passages LitLens found:")} </span>
       {text}
     </aside>
   );
@@ -67,7 +69,7 @@ export function QuestionTurn({ turn }: { turn: Turn }) {
       {turn.phase === "writing" && (
         <>
           <p className="reading text-graphite" data-testid="draft">
-            {withoutMarkers(turn.draft)}
+            {visibleDraft(turn.draft)}
           </p>
           <p role="status" className="text-graphite mt-3 text-xs">
             {draft("Draft, not checked yet. Citations appear once the check is done.")}

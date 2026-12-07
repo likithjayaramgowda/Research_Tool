@@ -11,6 +11,7 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
+import httpx2
 import pytest
 from fake_llm import FakeClock, FakeProvider
 from fake_supabase import ANON_KEY, URL, USER, FakeSupabase
@@ -23,6 +24,7 @@ from app.session import Caller
 from app.supabase import Reply, UserSupabase
 from litlens_core.answer import AnswerSettings
 from litlens_core.llm import (
+    GroqProvider,
     LLMClient,
     ProviderRejectedError,
     ProviderUnavailableError,
@@ -209,7 +211,7 @@ def test_a_question_is_answered_with_checked_citations(rig: Rig) -> None:
         P2: "Timed Light and Drift",
     }
     assert answer["papers"][0]["authors"] == [{"family": "Calloway", "given": "Aisha"}]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@2")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@3")
     assert answer["sources_sent"] == 3  # three passages were sent; two were cited
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}
     assert set(answer["timing"]) >= {"embed_s", "search_s", "fetch_s", "first_token_s", "total_s"}
@@ -581,7 +583,7 @@ def test_a_signed_in_answer_is_saved_with_its_citations_model_and_prompt_version
         },
         {"id": "s2", "text": "Timed light reduced drift.", "citations": [C2]},
     ]
-    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@2")
+    assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@3")
     assert all(p.headers["Authorization"] == "Bearer a.b.c" for p in posts)
 
 
@@ -702,3 +704,91 @@ def test_an_unknown_scope_is_refused_by_validation(rig: Rig) -> None:
     )
     assert response.status_code == 422
     assert usage_calls(rig.supabase) == []
+
+
+# ── 【n】 in, [n]'s meaning out: shown and saved without any bracket (D35) ─────────────────────
+def test_a_lenticular_reply_is_saved_clean_with_its_citations(rig: Rig) -> None:
+    rig.provider.script[MODEL] = [
+        "Bedtimes mattered【1†L1-L4】. Light helped［2］.\nNOT COVERED: the dose"
+    ]
+    response = rig.ask()
+    answer = final(response)
+    assert [s["citations"] for s in answer["sentences"]] == [[C1], [C2]]
+    assert answer["not_covered"] == "the dose"
+    saved = rig.supabase.made("POST", "/rest/v1/messages")[-1].body[0]
+    assert saved["content"] == "Bedtimes mattered. Light helped."
+    assert [s["citations"] for s in saved["answer"]] == [[C1], [C2]]
+    for shown in (json.dumps(answer, ensure_ascii=False), json.dumps(saved, ensure_ascii=False)):
+        assert not any(mark in shown for mark in ("【", "】", "［", "］", "NOT COVERED"))
+
+
+# ── Groq's 429s through the real provider and client (D36) ──────────────────────────────────
+class Groq:
+    """The real Groq provider over a scripted HTTP transport, with a clock that only sleeps."""
+
+    def __init__(self, rig: Rig, monkeypatch: pytest.MonkeyPatch, *refusals: httpx2.Response):
+        self.queue = list(refusals)
+        self.clock = FakeClock()
+        self.calls = 0
+        provider = GroqProvider(
+            "gsk_test", http=httpx2.Client(transport=httpx2.MockTransport(self.handle))
+        )
+        self.client = LLMClient(
+            provider, ["openai/gpt-oss-120b"], sleep=self.clock.sleep, clock=self.clock
+        )
+        services = rig.services
+
+        def with_groq() -> questions.Services:
+            found = services()
+            found.client = lambda: self.client
+            return found
+
+        monkeypatch.setattr(questions, "services", with_groq)
+
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.calls += 1
+        if self.queue:
+            return self.queue.pop(0)
+        chunk = {"choices": [{"delta": {"content": GOOD}}]}
+        return httpx2.Response(200, content=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+
+
+def too_many(retry_after: str | None = None, body: bytes = b"<html>") -> httpx2.Response:
+    headers = {} if retry_after is None else {"retry-after": retry_after}
+    return httpx2.Response(429, headers=headers, content=body)
+
+
+def test_a_three_second_limit_is_waited_out_and_answered(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    groq = Groq(rig, monkeypatch, too_many("3"))
+    assert final(rig.ask())["status"] == "answered"
+    assert (groq.clock.slept, groq.calls) == ([pytest.approx(3)], 2)
+    assert [k for k, _ in usage_calls(rig.supabase)].count("question") == 1
+
+
+def test_a_second_refusal_after_the_wait_is_busy_not_another_wait(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    groq = Groq(rig, monkeypatch, too_many("3"), too_many("3"))
+    response = rig.ask()
+    assert (response.status_code, code(response)) == (429, "provider_busy")
+    assert (len(groq.clock.slept), groq.calls) == (1, 2)
+
+
+def test_a_thirty_second_limit_is_refused_as_busy_without_waiting(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    groq = Groq(rig, monkeypatch, too_many("30"))
+    response = rig.ask()
+    assert (response.status_code, code(response)) == (429, "provider_busy")
+    assert (groq.clock.slept, groq.calls) == ([], 1)
+
+
+def test_no_header_and_an_unreadable_message_gives_the_daily_refusal(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    groq = Groq(rig, monkeypatch, too_many())
+    response = rig.ask()
+    assert (response.status_code, code(response)) == (429, "provider_exhausted")
+    assert groq.clock.slept == []

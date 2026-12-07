@@ -11,7 +11,7 @@
 set -euo pipefail
 
 GREP='@ci|auth-'
-FLOOR=59
+FLOOR=60
 
 listing=$(pnpm exec playwright test --list --grep "$GREP")
 total=$(sed -n 's/^Total: \([0-9][0-9]*\) test.*/\1/p' <<<"$listing")

@@ -9,18 +9,22 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
+import math
 import re
 from collections.abc import Iterator, Mapping
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx2
 
-from .errors import ProviderRejectedError, ProviderUnavailableError, RateLimitedError
+from .errors import BUSY_WAIT_S, ProviderRejectedError, ProviderUnavailableError, RateLimitedError
 from .types import Completion, Delta, Finished, Limits, Request, StreamEvent, Usage
 
 # Anything that later imports httpx (Langfuse tracing, slice 4.2) must see httpx2's classes.
 # This has to happen before such an import, so it is done here, at the first LLM import.
 httpx2.alias_httpx()
+
+log = logging.getLogger("litlens.llm")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 #: Best first: the two production models, then the preview one (previews get withdrawn:
@@ -75,21 +79,44 @@ def read_limits(headers: Mapping[str, str]) -> Limits:
     )
 
 
-def _retry_after(headers: Mapping[str, str]) -> float:
+#: How long a model sits out when its 429 gave no usable retry-after (seconds).
+UNKNOWN_WAIT_S = 60.0
+
+
+def _retry_after(headers: Mapping[str, str]) -> float | None:
+    """Groq's retry-after, in seconds; None if it is missing or not a sensible number."""
     try:
-        return max(float(headers.get("retry-after", "")), 0.0)
+        seconds = float(headers.get("retry-after", ""))
     except ValueError:
-        return 60.0  # no usable hint: assume a while rather than hammer
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
-def _is_daily(body: bytes) -> bool:
-    """Does Groq's 429 say the limit is per DAY (TPD, RPD)? Its message names the limit, e.g.
-    "Rate limit reached for model ... on tokens per day (TPD): Limit 200000 ...". Anything we
-    cannot read counts as a per-minute limit, the common and short-lived kind."""
+def _limit_named(body: bytes) -> Literal["day", "minute"] | None:
+    """The kind of limit Groq's message names, e.g. "... on tokens per day (TPD): ..."."""
     message = ""
     with contextlib.suppress(ValueError):
         message = str(_obj(_obj(json.loads(body)).get("error")).get("message") or "")
-    return re.search(r"per day|\((?:TPD|RPD)\)", message, re.IGNORECASE) is not None
+    if re.search(r"per day|\((?:TPD|RPD)\)", message, re.IGNORECASE):
+        return "day"
+    if re.search(r"per minute|\((?:TPM|RPM)\)", message, re.IGNORECASE):
+        return "minute"
+    return None
+
+
+def rate_limit(headers: Mapping[str, str], body: bytes) -> RateLimitedError:
+    """A 429 as "clears soon" or "out for the day" (D36): the header first, the message second.
+
+    When neither can be read it counts as the day's limit. A wrong "busy" invites the student to
+    retry all day, and every retry is charged; a wrong "paused" costs them nothing.
+    """
+    wait = _retry_after(headers)
+    if wait is not None:
+        return RateLimitedError(wait, daily=wait > BUSY_WAIT_S)
+    named = _limit_named(body)
+    if named is None:
+        log.warning("a 429 had no readable retry-after or limit name: treating it as daily")
+    return RateLimitedError(UNKNOWN_WAIT_S, daily=named != "minute")
 
 
 def _obj(value: object) -> Mapping[str, Any]:
@@ -147,7 +174,7 @@ class GroqProvider:
     @staticmethod
     def _raise_for(status: int, headers: Mapping[str, str], body: bytes) -> None:
         if status == 429:
-            raise RateLimitedError(_retry_after(headers), daily=_is_daily(body))
+            raise rate_limit(headers, body)
         if status >= 500 or status in (408, 409):
             raise ProviderUnavailableError(f"status {status}")
         if status >= 400:

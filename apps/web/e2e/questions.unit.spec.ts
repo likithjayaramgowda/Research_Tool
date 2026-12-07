@@ -15,7 +15,7 @@ import {
   toAnswerData,
   toPaper,
   toPassage,
-  withoutMarkers,
+  visibleDraft,
 } from "../src/lib/questions/wire";
 
 const ANSWER: WireAnswer = {
@@ -57,16 +57,45 @@ test.describe("stream lines", () => {
   });
 
   test("a draft hides the other brackets some models cite with too", () => {
-    expect(withoutMarkers("Errors rose【8】. Light helped［2，3］.")).toBe(
-      "Errors rose. Light helped.",
+    expect(visibleDraft("Errors rose【8】. Light helped［2，3］. Both【1†L3-L7】.")).toBe(
+      "Errors rose. Light helped. Both.",
     );
   });
 
   test("a draft never shows anything that looks like a citation", () => {
-    expect(withoutMarkers("Errors rose [1]. Light helped [2, 3] and more [10].")).toBe(
+    expect(visibleDraft("Errors rose [1]. Light helped [2, 3] and more [10].")).toBe(
       "Errors rose. Light helped and more.",
     );
-    expect(withoutMarkers("Array a[i] is not a citation.")).toBe("Array a[i] is not a citation.");
+    expect(visibleDraft("Array a[i] is not a citation.")).toBe("Array a[i] is not a citation.");
+  });
+
+  for (const tag of [
+    "\nNOT COVERED: ",
+    " NOT COVERED: ",
+    "\nNot covered: ",
+    "\n**NOT COVERED:** ",
+  ]) {
+    test(`no cut of the stream shows a marker or the tag ${JSON.stringify(tag)}`, () => {
+      const full = `Errors rose【8†L1-L4】. Light helped［2，3］ here [1].${tag}the dose`;
+      for (let end = 0; end <= full.length; end++) {
+        const shown = visibleDraft(full.slice(0, end));
+        expect(shown, `cut at ${end}`).not.toMatch(/[【】［］[\]†*]|not\s*cov|\bNOT?\b|dose/i);
+      }
+      expect(visibleDraft(full)).toBe("Errors rose. Light helped here.");
+    });
+  }
+
+  test("a reply that is only the tag shows nothing, however far it has arrived", () => {
+    const full = "NOT COVERED: how it is computed";
+    for (let end = 0; end <= full.length; end++) expect(visibleDraft(full.slice(0, end))).toBe("");
+  });
+
+  test("ordinary words that begin like the tag come back as soon as they differ", () => {
+    expect(visibleDraft("Not all trials agreed.")).toBe("Not all trials agreed.");
+    expect(visibleDraft("The effect is not covered: it grew.")).toBe(
+      "The effect is not covered: it grew.",
+    );
+    expect(visibleDraft("NOTES were kept.")).toBe("NOTES were kept.");
   });
 });
 
@@ -182,6 +211,10 @@ test.describe("wording", () => {
     expect(refusalMessage("provider_busy")).toContain("a minute");
     expect(refusalMessage("provider_busy")).not.toMatch(/today|allowance|used up/i);
     expect(refusalMessage("provider_exhausted")).toMatch(/today/);
+  });
+
+  test("the paused message promises no demo answers until they exist (2.6)", () => {
+    expect(refusalMessage("provider_exhausted")).not.toMatch(/demo/i);
   });
 
   test("every code the API can refuse a question with has its own sentence", () => {

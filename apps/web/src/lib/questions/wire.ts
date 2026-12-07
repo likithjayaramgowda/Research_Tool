@@ -48,7 +48,7 @@ export interface WireAnswer {
   papers: WirePaper[];
   /** Sentences left out because they could not be checked against the sources. */
   removed: number;
-  /** What the model said the papers do not cover. Its own field: never a claim, never cited. */
+  /** What the model said was missing from the passages. Its own field: never a claim or cited. */
   not_covered?: string | null;
   sources_sent?: number;
   remaining: number | null;
@@ -93,11 +93,50 @@ export function splitLines(buffer: string): { lines: string[]; rest: string } {
   return { lines: parts.filter((line) => line.trim() !== ""), rest };
 }
 
-/** The streamed draft without its `[2]` and `[1, 3]` markers: a draft is not yet checked, so it
- * is never shown with anything that looks like a citation. */
-export function withoutMarkers(draft: string): string {
-  // [2], [1, 3], and the 【2】 / ［2］ brackets some models write instead.
-  return draft.replace(/\s*[[【［]\s*\d{1,3}(?:\s*[,，]\s*\d{1,3})*\s*[\]】］]/g, "");
+// The "not covered" tag as the API's checker finds it (verify.py): at the start of a line in any
+// case, elsewhere only in capitals; markdown stars and a missing colon count too.
+const NOT_COVERED = new RegExp(
+  [
+    "^[ \\t]*(?:[-*•#>_]+[ \\t]*)?[Nn][Oo][Tt][ \\t]+[Cc][Oo][Vv][Ee][Rr][Ee][Dd][ \\t]*[*_]*[ \\t]*:",
+    "(?<![A-Za-z])[*_]{0,2}NOT[ \\t]+COVERED[ \\t]*[*_]{0,2}[ \\t]*:",
+    "^[ \\t*_#]*NOT COVERED[ \\t*_]*$",
+  ].join("|"),
+  "m",
+);
+const TAG = "NOT COVERED:";
+
+/** Where a tag that has only half arrived begins ("...errors. NOT COV"), else the text's end. */
+function halfTagStart(draft: string): number {
+  const lineStart = draft.lastIndexOf("\n") + 1;
+  for (let i = lineStart; i < draft.length; i++) {
+    if (i > lineStart && /[A-Za-z]/.test(draft[i - 1])) continue;
+    const tail = draft
+      .slice(i)
+      .replace(/[*_]/g, "")
+      .replace(/[ \t]+/g, " ");
+    const opensLine = /^[ \t\-*•#>_]*$/.test(draft.slice(lineStart, i));
+    if (tail && TAG.startsWith(opensLine ? tail.toUpperCase() : tail)) return i;
+  }
+  return draft.length;
+}
+
+/**
+ * What may be shown of the streamed draft. It is not yet checked, so it carries nothing that looks
+ * like a citation (`[2]`, `[1, 3]`, `【8†L1-L4】`) and never the "NOT COVERED:" line, whole or half
+ * arrived: the checked answer shows that note in its own place.
+ */
+export function visibleDraft(draft: string): string {
+  const tag = NOT_COVERED.exec(draft);
+  const body = draft.slice(0, tag ? tag.index : halfTagStart(draft));
+  return (
+    body
+      .replace(/\s*\[\s*\d{1,3}(?:\s*,\s*\d{1,3})*\s*\]/g, "")
+      // Some models' own brackets, whatever is inside them.
+      .replace(/\s*[【［][^】］]*[】］]/g, "")
+      // A marker that has only half arrived.
+      .replace(/\s*(?:\[[\d,\s]*|[【［][^】］]*)$/, "")
+      .replace(/[\s*_#]+$/, "")
+  );
 }
 
 function text(value: string | null | undefined): string | undefined {

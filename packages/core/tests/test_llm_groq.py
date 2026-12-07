@@ -107,37 +107,64 @@ def test_429_becomes_a_rate_limit_with_the_retry_after_it_gave() -> None:
     assert caught.value.retry_after == 17.0
 
 
+TPD = "Rate limit reached ... on tokens per day (TPD): Limit 200000, Used 199990"
+TPM = "Rate limit reached ... on tokens per minute (TPM): Limit 8000, Used 7900"
+
+
+def limited(message: str | None = None, retry_after: str | None = None) -> RateLimitedError:
+    headers = {} if retry_after is None else {"retry-after": retry_after}
+    body = b"<html>" if message is None else json.dumps({"error": {"message": message}}).encode()
+    with pytest.raises(RateLimitedError) as caught:
+        provider(lambda r: httpx2.Response(429, content=body, headers=headers)).complete(ask())
+    return caught.value
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "message", "daily"),
+    [
+        ("3", TPD, False),  # the header comes first: it clears in seconds whatever the words say
+        ("60", None, False),
+        ("61", TPM, True),  # too long to call "try again in a minute"
+        ("7200", TPM, True),
+    ],
+)
+def test_429_is_classified_by_retry_after_first(
+    retry_after: str, message: str | None, daily: bool
+) -> None:
+    error = limited(message, retry_after)
+    assert (error.retry_after, error.daily) == (float(retry_after), daily)
+
+
+@pytest.mark.parametrize("header", [None, "soon", "-5", "nan", "inf"])
 @pytest.mark.parametrize(
     ("message", "daily"),
     [
-        ("Rate limit reached ... on tokens per day (TPD): Limit 200000, Used 199990", True),
+        (TPD, True),
         ("Rate limit reached ... on requests per day (RPD): Limit 1000", True),
-        ("Rate limit reached ... on tokens per minute (TPM): Limit 8000, Used 7900", False),
+        (TPM, False),
         ("Rate limit reached ... on requests per minute (RPM): Limit 30", False),
-        ("slow", False),
     ],
 )
-def test_429_says_whether_the_limit_is_per_day_or_per_minute(message: str, daily: bool) -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            429, json={"error": {"message": message}}, headers={"retry-after": "17"}
-        )
-
-    with pytest.raises(RateLimitedError) as caught:
-        provider(handler).complete(ask())
-    assert caught.value.daily is daily
+def test_without_a_usable_header_the_message_decides(
+    header: str | None, message: str, daily: bool
+) -> None:
+    error = limited(message, header)
+    assert (error.retry_after, error.daily) == (60.0, daily)
 
 
-def test_a_429_with_an_unreadable_body_counts_as_per_minute() -> None:
-    with pytest.raises(RateLimitedError) as caught:
-        provider(lambda r: httpx2.Response(429, content=b"<html>")).complete(ask())
-    assert caught.value.daily is False
+@pytest.mark.parametrize("message", [None, "slow", ""])
+def test_when_neither_can_be_read_it_is_the_daily_limit_and_a_warning_is_logged(
+    message: str | None, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert limited(message).daily is True
+    assert "treating it as daily" in caplog.text
+    assert KEY not in caplog.text
 
 
-def test_429_without_a_usable_hint_assumes_a_long_wait() -> None:
-    with pytest.raises(RateLimitedError) as caught:
-        provider(lambda r: httpx2.Response(429)).complete(ask())
-    assert caught.value.retry_after >= 30
+def test_a_readable_429_logs_no_warning(caplog: pytest.LogCaptureFixture) -> None:
+    limited(TPM)
+    limited(None, "5")
+    assert caplog.text == "" or "treating it as daily" not in caplog.text
 
 
 @pytest.mark.parametrize("status", [500, 502, 503, 408])

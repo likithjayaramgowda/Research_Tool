@@ -302,3 +302,54 @@ def test_structured_answers_also_fall_back_across_models() -> None:
     client, _, _ = make({A: [RateLimitedError(60)], B: ['{"label": "b", "score": 9}']})
     result = client.structured(PING, Verdict, word="x")
     assert (result.model, result.output.score) == (B, 9)
+
+
+# ── waiting for a busy model (D36) ──────────────────────────────────────────────────────────
+@pytest.mark.parametrize(("wait", "waits"), [(10.0, True), (10.5, False)])
+def test_a_busy_wait_of_ten_seconds_or_less_is_waited_out(wait: float, waits: bool) -> None:
+    client, _, clock = make({A: [RateLimitedError(wait), "back"]})
+    if waits:
+        assert client.complete(PING, word="x").output == "back"
+        assert clock.slept == [pytest.approx(wait)]
+    else:
+        with pytest.raises(ProviderExhaustedError):
+            client.complete(PING, word="x")
+        assert clock.slept == []
+
+
+def test_a_days_limit_is_never_waited_for() -> None:
+    client, _, clock = make({A: [RateLimitedError(5, daily=True), "back"]})
+    with pytest.raises(ProviderExhaustedError) as caught:
+        client.complete(PING, word="x")
+    assert caught.value.daily is True and clock.slept == []
+
+
+def test_the_shortest_busy_model_sets_the_wait_not_a_daily_or_a_down_one() -> None:
+    client, _, clock = make(
+        {
+            A: [RateLimitedError(1, daily=True)],
+            B: [ProviderUnavailableError("503")],
+            C: [RateLimitedError(8), "c back"],
+        }
+    )
+    assert client.complete(PING, word="x").model == C
+    assert clock.slept == [pytest.approx(8)]
+
+
+def test_a_total_outage_is_not_waited_for() -> None:
+    client, _, clock = make({A: [ProviderUnavailableError("503")]})
+    with pytest.raises(AllUnavailableError):
+        client.complete(PING, word="x")
+    assert clock.slept == []
+
+
+@pytest.mark.parametrize(("reset", "daily"), [(7200.0, True), (30.0, False)])
+def test_headers_with_no_requests_left_for_long_count_as_out_for_the_day(
+    reset: float, daily: bool
+) -> None:
+    client, provider, clock = make({A: ["a"]})
+    provider.limits = Limits(remaining_requests=0, reset_requests_s=reset)
+    client.complete(PING, word="x")
+    with pytest.raises(ProviderExhaustedError) as caught:
+        client.complete(PING, word="x")
+    assert caught.value.daily is daily and clock.slept == []

@@ -151,3 +151,25 @@ def test_the_scripted_model_quotes_the_first_source_and_nothing_else() -> None:
     assert text == expected + 'The passage begins "Light reduced drift by" [1].'
     streamed = "".join(e.text for e in llm.EchoProvider().stream(request) if isinstance(e, Delta))
     assert streamed.split() == text.split()
+
+
+def test_the_busy_wait_is_a_setting_with_a_default_of_ten_seconds() -> None:
+    assert llm.busy_wait_s({}) == 10.0
+    assert llm.busy_wait_s({"LITLENS_BUSY_WAIT_S": "2.5"}) == 2.5
+    client = llm.build_client({"GROQ_API_KEY": "gsk_x", "LITLENS_BUSY_WAIT_S": "0"})
+    assert client is not None and client.max_wait_s == 0
+
+
+@pytest.mark.parametrize("value", ["soon", "-1", "nan", "inf"])
+def test_an_unusable_busy_wait_raises(value: str) -> None:
+    with pytest.raises(ValueError):
+        llm.busy_wait_s({"LITLENS_BUSY_WAIT_S": value})
+
+
+def test_the_scripted_model_has_a_lenticular_reply_for_the_browser_test() -> None:
+    user = "[1] A Paper (p. 2)\nLight reduced drift by half. More.\n\nQuestion: lenticular?"
+    text = llm.EchoProvider()._answer(Request("echo", (Message("user", user),)))  # pyright: ignore[reportPrivateUsage]
+    assert "【1】" in text and "【1†L1-L4】" in text and "\nNOT COVERED: " in text
+    # The word in a SOURCE changes nothing: only the question does.
+    other = "[1] lenticular (p. 2)\nlenticular lenses bend light here.\n\nQuestion: why?"
+    assert "【" not in llm.EchoProvider()._answer(Request("echo", (Message("user", other),)))  # pyright: ignore[reportPrivateUsage]

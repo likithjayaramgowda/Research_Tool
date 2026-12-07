@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+import time
 from collections.abc import Iterator, Mapping
 from urllib.parse import urlsplit
 
@@ -21,6 +23,7 @@ from litlens_core.llm import (
     Request,
     Usage,
 )
+from litlens_core.llm.client import MAX_WAIT_S
 from litlens_core.llm.types import StreamEvent
 
 GROQ_KEY_ENV = "GROQ_API_KEY"
@@ -28,6 +31,8 @@ GROQ_KEY_ENV = "GROQ_API_KEY"
 #: ignored: a deployed site can never answer from the script below, whatever its environment says.
 FAKE_ENV = "LITLENS_FAKE_LLM"
 SUPABASE_URL_ENV = "NEXT_PUBLIC_SUPABASE_URL"
+#: The longest a question waits inside the request for a busy model before refusing (D36).
+BUSY_WAIT_ENV = "LITLENS_BUSY_WAIT_S"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -36,6 +41,10 @@ def fake_allowed(environ: Mapping[str, str]) -> bool:
     if environ.get(FAKE_ENV, "") != "1":
         return False
     return urlsplit(environ.get(SUPABASE_URL_ENV, "")).hostname in LOCAL_HOSTS
+
+
+#: A question containing this word gets the reply in 【n】 brackets.
+LENTICULAR_WORD = "lenticular"
 
 
 class EchoProvider:
@@ -48,23 +57,46 @@ class EchoProvider:
 
     def _answer(self, request: Request) -> str:
         text = request.messages[-1].content
+        lenticular = LENTICULAR_WORD in text.rsplit("Question:", 1)[-1]
         found = re.search(r"^\[1\] [^\n]*\n([^\n]+)", text, re.MULTILINE)
         body = found.group(1).strip() if found else ""
         first = re.split(r"(?<=[.!?]) ", body, maxsplit=1)[0].rstrip(".!? ")
         words = body.split()[:4]
         quoted = f' The passage begins "{" ".join(words)}" [1].' if len(words) == 4 else ""
+        if lenticular:
+            # As gpt-oss sometimes writes: its own brackets, and a "not covered" last line.
+            quoted = quoted.replace("[1]", "【1†L1-L4】")
+            return f"{first}【1】.{quoted}\nNOT COVERED: the sample size"
         return f"{first} [1].{quoted}"
 
     def complete(self, request: Request) -> Completion:
         return Completion(self._answer(request), Usage(10, 5))
 
     def stream(self, request: Request) -> Iterator[StreamEvent]:
-        for word in self._answer(request).split(" "):
-            yield Delta(word + " ")
+        answer = self._answer(request)
+        if LENTICULAR_WORD in request.messages[-1].content.rsplit("Question:", 1)[-1]:
+            # Slowly and in tiny pieces, so markers and the tag arrive cut in half on screen.
+            for start in range(0, len(answer), 3):
+                time.sleep(0.04)
+                yield Delta(answer[start : start + 3])
+        else:
+            for word in answer.split(" "):
+                yield Delta(word + " ")
         yield Finished(Usage(10, 5))
 
 
 _client: LLMClient | None = None
+
+
+def busy_wait_s(environ: Mapping[str, str]) -> float:
+    """The setting, or the default. A value that is set but unusable raises, like the others."""
+    raw = environ.get(BUSY_WAIT_ENV, "")
+    if raw == "":
+        return MAX_WAIT_S
+    seconds = float(raw)
+    if not (math.isfinite(seconds) and seconds >= 0):
+        raise ValueError(f"{BUSY_WAIT_ENV} must be 0 or more seconds")
+    return seconds
 
 
 def build_client(environ: Mapping[str, str]) -> LLMClient | None:
@@ -74,7 +106,7 @@ def build_client(environ: Mapping[str, str]) -> LLMClient | None:
     key = environ.get(GROQ_KEY_ENV, "")
     if not key:
         return None
-    return LLMClient(GroqProvider(key), GROQ_MODELS)
+    return LLMClient(GroqProvider(key), GROQ_MODELS, max_wait_s=busy_wait_s(environ))
 
 
 def get_client(environ: Mapping[str, str]) -> LLMClient:

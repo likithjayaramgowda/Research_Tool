@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
@@ -9,6 +9,32 @@ import { runWorker, testPdf } from "./support/worker";
 
 const library = (page: Page) => page.getByRole("complementary", { name: "Library" });
 const QUESTION = "How does retrieval augmented generation work?";
+
+/** Uploads and processes one test paper; returns how to delete it again. */
+async function uploadAndProcess(page: Page, request: APIRequestContext, name: string) {
+  await page.goto("/app");
+  await expect(library(page).getByText("Opening your library")).toHaveCount(0);
+  await library(page).locator('input[type="file"]').setInputFiles(testPdf("normal", name));
+  await expect(library(page).getByTestId("library-paper").filter({ hasText: name })).toContainText(
+    "Uploaded, waiting to be processed",
+  );
+  const session = await sessionFromCookies(await page.context().cookies());
+  const found = await request.get(
+    `${supabaseUrl()}/rest/v1/papers?select=id&original_filename=eq.${name}`,
+    { headers: asSession(session) },
+  );
+  const [{ id }] = (await found.json()) as { id: string }[];
+  expect((await runWorker(id)).result).toBe("ready");
+  // Leave the seed student's library as it was: other suites count what is in it.
+  return async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await library(page)
+      .getByRole("button", { name: `Delete ${name}` })
+      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+}
 
 test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
   test.use({ storageState: USER_STATE });
@@ -23,28 +49,7 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       // reading are tried at the size under test.
       await page.setViewportSize({ width: 1280, height: 800 });
       const name = `ask-${label}-${crypto.randomUUID().slice(0, 8)}.pdf`;
-      await page.goto("/app");
-      await expect(library(page).getByText("Opening your library")).toHaveCount(0);
-      await library(page).locator('input[type="file"]').setInputFiles(testPdf("normal", name));
-      await expect(
-        library(page).getByTestId("library-paper").filter({ hasText: name }),
-      ).toContainText("Uploaded, waiting to be processed");
-      const session = await sessionFromCookies(await page.context().cookies());
-      const found = await request.get(
-        `${supabaseUrl()}/rest/v1/papers?select=id&original_filename=eq.${name}`,
-        { headers: asSession(session) },
-      );
-      const [{ id }] = (await found.json()) as { id: string }[];
-      expect((await runWorker(id)).result).toBe("ready");
-      // Leave the seed student's library as it was: other suites count what is in it.
-      const tidy = async () => {
-        await page.setViewportSize({ width: 1280, height: 800 });
-        await library(page)
-          .getByRole("button", { name: `Delete ${name}` })
-          .click();
-        await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
-      };
+      const tidy = await uploadAndProcess(page, request, name);
 
       await page.setViewportSize(viewport);
       const box = page.locator("#question");
@@ -71,6 +76,44 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       await tidy();
     });
   }
+
+  test("a reply in 【n】 brackets shows chips, and no bracket or raw tag at any moment", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const name = `ask-lenticular-${crypto.randomUUID().slice(0, 8)}.pdf`;
+    const tidy = await uploadAndProcess(page, request, name);
+
+    // Keep every text the conversation ever showed, however briefly.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      new MutationObserver(() => seen.push(document.body.innerText)).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+    await page.locator("#question").fill("What does the lenticular passage say?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+
+    const turn = page.getByTestId("turn").first();
+    await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+    await expect(turn.locator("button[data-citation-chip]").first()).toBeVisible();
+    await expect(turn.getByTestId("removed-note")).toHaveCount(0);
+    await expect(turn.getByTestId("not-covered")).toHaveText(
+      "Not in the passages LitLens found: the sample size",
+    );
+
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    // The draft really was on screen, several times, so the check below is not an empty one.
+    expect(seen.filter((text) => text.includes("Draft, not checked yet")).length).toBeGreaterThan(
+      3,
+    );
+    for (const text of seen) expect(text).not.toMatch(/[【】†]|NOT COVERED/);
+    await tidy();
+  });
 
   test("an empty question is not sent", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });

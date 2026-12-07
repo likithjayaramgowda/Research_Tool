@@ -4,8 +4,9 @@ import { draft } from "@/lib/copy";
  * The sentence shown for each refusal. The codes come from the API (api/app/errors.py); the last
  * two are the browser's own, for steps that never reach it.
  */
+// Slice 2.6 adds "The demo answers still work." back, once the demo has precomputed answers.
 export const PAUSED_MESSAGE = draft(
-  "Live questions are paused: the AI allowance for today is used up. The demo answers still work.",
+  "Live questions are paused: the AI allowance for today is used up.",
 );
 
 const MESSAGES = {

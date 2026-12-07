@@ -6,6 +6,10 @@ plain refusals a spent allowance gets (D24c, open item 8).
 
 from __future__ import annotations
 
+#: The longest wait that still counts as "busy, try again in a minute" (seconds). A limit that
+#: takes longer than this to clear is reported as out for the day (D36).
+BUSY_WAIT_S = 60.0
+
 
 class LLMError(Exception):
     """Base class: anything that stopped a model call."""
@@ -14,8 +18,8 @@ class LLMError(Exception):
 class RateLimitedError(LLMError):
     """The provider refused this call because a limit was reached (HTTP 429).
 
-    `daily` is True when the provider said it was a per-day limit (it clears when the day
-    rolls over, not in seconds); a per-minute limit is the common, short case.
+    `daily` is True when it will not clear within about a minute: the provider asked for a longer
+    wait than BUSY_WAIT_S, or named a per-day limit, or said nothing readable at all (D36).
     """
 
     def __init__(self, retry_after: float, daily: bool = False) -> None:
@@ -40,7 +44,7 @@ class ProviderRejectedError(LLMError):
 class ProviderExhaustedError(LLMError):
     """Every model in the chain is out of quota right now. Not a bug: say so plainly.
 
-    `daily` is True only when EVERY model is out for a per-day limit. If even one is only past a
+    `daily` is True only when EVERY model is out for the day. If even one is only past a
     per-minute limit, waiting a minute helps, and the student is told so.
     """
 

@@ -1,4 +1,4 @@
-"""POST /api/v1/questions: ask the papers a question (slice 2.3, ADR 0021 and 0022).
+"""POST /api/v1/questions: ask the papers a question (slice 2.3, ADR 0021).
 
 The steps, in this order, and why the order matters:
 

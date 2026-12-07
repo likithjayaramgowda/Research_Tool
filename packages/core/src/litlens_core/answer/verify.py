@@ -13,11 +13,12 @@ What this does NOT check, on purpose and honestly: that a cited passage really s
 A model can cite a real passage that says something else. Catching that needs a judge (an LLM or an
 entailment model) and is measured by the faithfulness evals in slice 2.5, not guaranteed here.
 
-Not covered. Saying "the papers do not cover this" is not a claim, so it is not a sentence of the
-answer at all. The prompt asks for it on its own final line, "NOT COVERED: ...", and it is parsed
-into a separate field (`Verification.not_covered`), shown apart from the answer and never with a
-citation chip. Nothing in the body of the answer may go without a citation, so there is no
-sentence that can carry an unchecked claim past this checker.
+Not covered. Saying "this is missing" is not a claim, so it is not a sentence of the answer at
+all. The prompt asks for it on its own final line, "NOT COVERED: ...", and it is parsed into a
+separate field (`Verification.not_covered`), shown apart from the answer and never with a citation
+chip. It is only ever about the passages that were sent: a top-10 search can show that something is
+in the papers, never that it is not (D35). Nothing in the body of the answer may go without a
+citation, so there is no sentence that can carry an unchecked claim past this checker.
 """
 
 from __future__ import annotations
@@ -44,14 +45,22 @@ _ABBREVIATIONS = frozenset(
 )
 # The line a model writes when the papers do not cover (part of) the question.
 NOT_COVERED_TAG = "NOT COVERED:"
-# At the start of a line, in any case; after a sentence on the same line, only in capitals, so a
-# claim that happens to say "...is not covered: ..." is not mistaken for the tag.
-_NOT_COVERED = re.compile(r"(?i:^[ \t]*not covered:)[ \t]*|(?<=\s)NOT COVERED:[ \t]*", re.MULTILINE)
-#: Longer than this and it is not a note but an essay: dropped, so it cannot carry a claim.
-NOT_COVERED_MAX_CHARS = 300
-# Some models write citations in full-width or lenticular brackets: 【8】, ［8］. The number is
-# checked exactly like [8] afterwards; only the brackets are normalised.
-_ALT_BRACKETS = re.compile(r"[【［]\s*(\d{1,3}(?:\s*[,，]\s*\d{1,3})*)\s*[】］]")
+# The tag, however the model dresses it up, because a raw one must never reach the reader. At the
+# start of a line in any case; anywhere else only in capitals, so a claim that happens to say
+# "...is not covered: ..." is not mistaken for it. Markdown stars and a missing colon count too.
+_NOT_COVERED = re.compile(
+    r"(?i:^[ \t]*(?:[-*•#>_]+[ \t]*)?not[ \t]+covered[ \t]*[*_]*[ \t]*:[*_]*)[ \t]*"
+    r"|(?<![A-Za-z])[*_]{0,2}NOT[ \t]+COVERED[ \t]*[*_]{0,2}[ \t]*:[*_]{0,2}[ \t]*"
+    r"|^[ \t*_#]*NOT COVERED[ \t*_]*$",
+    re.MULTILINE,
+)
+#: One short phrase naming what is missing. Longer than this and it could be an answer: dropped.
+NOT_COVERED_MAX_CHARS = 150
+# Some models write citations in full-width or lenticular brackets: 【8】, ［8］, and gpt-oss adds
+# line references (【8†L3-L7】). The number is checked exactly like [8]; the rest is thrown away.
+_ALT_BRACKETS = re.compile(r"[【［]\s*(\d{1,3}(?:\s*[,，]\s*\d{1,3})*)\s*(?:†[^】］\n]*)?[】］]")
+# A marker cut off at the very end of a sentence (a reply that hit its length limit).
+_CUT_MARKER = re.compile(r"\s*[【［]\s*\d[^】］]{0,20}$")
 _STRAIGHT_QUOTED = re.compile(r'"([^"]*)"')
 _CURLY_QUOTED = re.compile(r"“([^”]*)”")
 
@@ -74,7 +83,7 @@ class CheckedSentence:
 @dataclass(frozen=True)
 class Verification:
     sentences: tuple[CheckedSentence, ...]
-    #: What the model said the papers do not cover, or None. Never a claim, never cited.
+    #: What the model said was missing from the passages, or None. Never a claim, never cited.
     not_covered: str | None = None
 
     @property
@@ -138,7 +147,7 @@ def _split_line(line: str) -> list[str]:
 
 def _clean(sentence: str) -> str:
     """The sentence without its markers, and without the gap they leave before punctuation."""
-    text = _CITATION.sub("", sentence)
+    text = _CUT_MARKER.sub("", _CITATION.sub("", sentence))
     text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
@@ -235,16 +244,18 @@ def split_not_covered(text: str) -> tuple[str, str | None]:
     None if there is no tag, or the note is unusable; "" if the tag has nothing after it (the model
     said "not covered" and did not say what: that still counts as saying it).
 
-    The note is plain words about what is missing. It is dropped, never shown, if it is too long,
-    quotes anything or carries a citation marker: a note that does any of those is making claims.
+    The note is a short phrase naming what is missing. It is dropped, never shown, if it is too
+    long, quotes anything or carries a citation marker: any of those means it is making claims.
     """
     found = _NOT_COVERED.search(text)
     if found is None:
         return text, None
-    body, note = text[: found.start()], " ".join(text[found.end() :].split())
+    # A second tag inside the note is removed too, so no raw tag is ever shown.
+    body = text[: found.start()]
+    note = " ".join(_NOT_COVERED.sub(" ", text[found.end() :]).split())
     if len(note) > NOT_COVERED_MAX_CHARS:
         return body, None
-    if _CITATION.search(note) or '"' in note or "“" in note or "”" in note:
+    if _CITATION.search(note) or any(mark in note for mark in '"“”【】［］'):
         return body, None
     return body, note
 

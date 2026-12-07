@@ -300,3 +300,45 @@ def test_nothing_survives_is_a_refusal() -> None:
 
 def test_an_empty_answer_is_a_refusal() -> None:
     assert decide(verify("", SOURCES)) == "unverified"
+
+
+# ── nothing raw reaches the reader (D35) ────────────────────────────────────────────────────
+def test_the_note_is_capped_at_150_characters() -> None:
+    assert verify("Fine [1].\nNOT COVERED: " + "x" * 150, SOURCES).not_covered == "x" * 150
+    assert verify("Fine [1].\nNOT COVERED: " + "x" * 151, SOURCES).not_covered is None
+
+
+@pytest.mark.parametrize("marker", ["【1†L3-L7】", "【1†source】", "［1］", "【 1 】"])
+def test_line_references_in_a_models_own_brackets_are_thrown_away(marker: str) -> None:
+    (sentence,) = verify(f"Errors rose by 31%{marker}.", SOURCES).sentences
+    assert sentence.citations == (1,) and sentence.ok
+    assert "【" not in sentence.text and "［" not in sentence.text
+
+
+def test_a_marker_cut_off_at_the_end_is_not_shown() -> None:
+    (sentence,) = verify("Errors rose by 31% [1] 【2†L", SOURCES).sentences
+    assert sentence.text == "Errors rose by 31%"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "\nNOT COVERED: the dose",
+        " NOT COVERED: the dose",
+        "NOT COVERED: the dose",
+        "\n**NOT COVERED:** the dose",
+        "\n**Not covered**: the dose",
+        "\n- Not covered: the dose",
+        "\nNOT COVERED\nthe dose",
+        "\nNOT COVERED : the dose",
+        "\nNOT COVERED:\nNOT COVERED: the dose",
+    ],
+)
+def test_the_tag_in_any_dress_never_stays_in_the_answer_or_the_note(tag: str) -> None:
+    verification = verify(f"Errors rose by 31% [1].{tag}", SOURCES)
+    assert [s.text for s in verification.sentences] == ["Errors rose by 31%."]
+    assert verification.not_covered == "the dose"
+
+
+def test_a_note_with_the_other_brackets_is_dropped() -> None:
+    assert verify("Fine [1].\nNOT COVERED: see 【table】", SOURCES).not_covered is None

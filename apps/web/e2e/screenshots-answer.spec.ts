@@ -68,3 +68,67 @@ for (const theme of THEMES) {
     });
   }
 }
+
+// The two states a live run cannot make on demand: the "not found" note and the paused message.
+// The API's reply is intercepted, so neither spends a question.
+const NOT_FOUND = {
+  status: "no_evidence",
+  message: null,
+  question: "How is faithfulness computed?",
+  sentences: [],
+  sources: [],
+  papers: [],
+  removed: 0,
+  not_covered: "the formula for the faithfulness score",
+  remaining: 9,
+  model: null,
+  prompt_version: null,
+  usage: null,
+  timing: {},
+};
+const STATES = [
+  {
+    name: "not-found",
+    reply: {
+      status: 200,
+      contentType: "application/x-ndjson",
+      body: JSON.stringify({ type: "final", answer: NOT_FOUND }) + "\n",
+    },
+    shows: "Not in the passages LitLens found:",
+  },
+  {
+    name: "paused",
+    reply: {
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: { code: "provider_exhausted" } }),
+    },
+    shows: "Live questions are paused",
+  },
+];
+
+for (const theme of THEMES) {
+  for (const viewport of VIEWPORTS) {
+    for (const state of STATES) {
+      test(`question ${state.name} ${theme} ${viewport.name}px`, async ({ browser }) => {
+        const context = await browser.newContext({
+          viewport: { width: viewport.width, height: viewport.height },
+          colorScheme: theme,
+          reducedMotion: "reduce",
+          storageState: USER_STATE,
+        });
+        const page = await context.newPage();
+        await page.route("**/api/v1/questions", (route) => route.fulfill(state.reply));
+        await page.goto("/app");
+        await page.locator("#question").fill("How is faithfulness computed?");
+        await page.getByRole("button", { name: "Ask", exact: true }).click();
+        await expect(page.getByTestId("turn").first()).toContainText(state.shows);
+        await page.screenshot({
+          path: path.join(SHOTS, `question-${state.name}-${theme}-${viewport.name}.png`),
+        });
+        expect(await serious(page)).toEqual([]);
+        await context.close();
+      });
+    }
+  }
+}

@@ -6,9 +6,10 @@ of the errors in `errors`; this module decides what to do about them:
 * A model that hits a limit is put aside for as long as the provider said (retry-after, or the
   reset time in the rate-limit headers) and the next model in the chain is tried. A model that
   is nearly out (the headers say so after a good call) is put aside before it can refuse.
-* When every model is aside, a short wait is worth it (once); a long one is not, because the
-  student is watching a spinner. Then ProviderExhaustedError says so, and the API turns that into an
-  honest refusal.
+* When every model is aside and one is only busy (a per-minute limit) for a short while, the
+  client waits and tries again, once, so the student just gets a slower answer. A long wait is not
+  worth it, because the student is watching a spinner. Then ProviderExhaustedError says so, and the
+  API turns that into an honest refusal.
 * One request is never sent in a tight loop: each pass over the chain either succeeds, sleeps,
   or ends.
 """
@@ -23,6 +24,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from .errors import (
+    BUSY_WAIT_S,
     AllUnavailableError,
     InvalidOutputError,
     LLMError,
@@ -44,9 +46,9 @@ from .types import (
     Usage,
 )
 
-#: The longest the client will sleep to let a limit clear (seconds). Longer than this and the
-#: student gets the honest refusal instead of a spinner.
-MAX_WAIT_S = 3.0
+#: The longest the client will sleep to let a per-minute limit clear (seconds). Longer than this
+#: and the student gets the honest refusal instead of a spinner. A setting in the API (D36).
+MAX_WAIT_S = 10.0
 #: How long a model that failed for a reason other than quota sits out (seconds).
 UNAVAILABLE_PAUSE_S = 5.0
 #: A model with fewer tokens left in its minute than this is put aside until the minute resets.
@@ -92,7 +94,12 @@ class LLMClient:
     def _note_limits(self, model: str, limits: Limits) -> None:
         """Put a model aside before it refuses, when its own headers say it is nearly out."""
         if limits.remaining_requests == 0 and limits.reset_requests_s is not None:
-            self._put_aside(model, min(limits.reset_requests_s, MAX_HEADER_PAUSE_S))
+            # Groq's request headers count per DAY, so a far-off reset means out for the day.
+            self._put_aside(
+                model,
+                min(limits.reset_requests_s, MAX_HEADER_PAUSE_S),
+                daily=limits.reset_requests_s > BUSY_WAIT_S,
+            )
         elif (
             limits.remaining_tokens is not None
             and limits.remaining_tokens < LOW_TOKENS
@@ -111,10 +118,17 @@ class LLMClient:
                     self._put_aside(model, error.retry_after, daily=error.daily)
                 except ProviderUnavailableError:
                     self._put_aside(model, UNAVAILABLE_PAUSE_S, "down")
-            soonest = min(self._aside_until.get(m, 0.0) for m in self.models) - self.clock()
-            if soonest <= self.max_wait_s and not waited:
+            now = self.clock()
+            soonest = min(self._aside_until.get(m, 0.0) for m in self.models) - now
+            # Only a busy model is worth waiting for: not an outage, not a day's limit.
+            busy = [
+                self._aside_until[m] - now
+                for m in self.models
+                if self._aside_why.get(m) == "quota" and not self._aside_daily[m]
+            ]
+            if busy and min(busy) <= self.max_wait_s and not waited:
                 waited = True
-                self.sleep(max(soonest, 0.0))
+                self.sleep(max(min(busy), 0.0))
                 continue
             if all(self._aside_why.get(m) == "down" for m in self.models):
                 raise AllUnavailableError("no model in the chain answered")
