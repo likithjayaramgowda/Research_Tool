@@ -8,7 +8,8 @@ Four functions:
 * `backstop` runs every thirty minutes on a tiny container and starts `process_queue` only if a job
   is waiting: a missed poke, a retry, or a job whose worker died.
 * `refresh_metadata` is run by hand (`modal run -m litlens_worker.app::refresh_metadata`) to fill
-  authors and year for ready papers that lack them (backfill.py). Nothing calls it on its own.
+  authors and year for ready papers that lack them (backfill.py). A dry run unless `--write` is
+  given. Nothing calls it on its own.
 
 Deploy from the repository root: `uv run modal deploy -m litlens_worker.app` (docs/deploy.md).
 
@@ -171,7 +172,7 @@ def backstop() -> int:
     scaledown_window=2,
     retries=0,
 )
-def refresh_metadata() -> dict[str, str]:
+def refresh_metadata(write: bool = False) -> dict[str, dict[str, object]]:
     from litlens_worker.arxiv import ArxivClient
     from litlens_worker.backfill import refresh_all
     from litlens_worker.pdfium_parser import PdfiumParser
@@ -181,4 +182,5 @@ def refresh_metadata() -> dict[str, str]:
     store = SupabaseStore(
         client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     )
-    return dict(refresh_all(store, PdfiumParser(), ArxivClient()))
+    outcomes = refresh_all(store, PdfiumParser(), ArxivClient(), write=write)
+    return {paper_id: dict(outcome) for paper_id, outcome in outcomes.items()}

@@ -242,8 +242,10 @@ select ordinal, section, kind, page_start, left(text, 120), bboxes -> 0
 
 select msg_id, read_ct, vt, message ->> 'paper_id' from pgmq.q_parse_jobs;   -- waiting or held jobs
 ```
-Fill missing authors and year without re-processing (ADR 0017; deploy the worker first):
-`uv run modal run -m litlens_worker.app::refresh_metadata`. It writes only empty fields.
+Fill missing authors and year without re-processing (ADR 0017; deploy the worker first).
+`uv run modal run -m litlens_worker.app::refresh_metadata` is a **dry run**: it logs each paper id
+and the fields it would fill, and writes nothing. Add `--write` to fill them. Either way only empty
+fields are touched.
 
 Run a paper again (it replaces its chunks):
 `select pgmq.send('parse_jobs', jsonb_build_object('paper_id', '<paper id>'));`

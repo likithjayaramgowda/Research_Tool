@@ -19,8 +19,11 @@ ID. The owner agreed on 2026-12-06.
   found. A later run that finds less keeps the sources of the values it kept. Students can write
   only `title` (D31), so they cannot touch it.
 * **Never fails a paper:** the call has a 5-second limit and any error, slow answer or odd XML is
-  "no answer". The log carries the error type only. The request carries the ID and a generic
-  user-agent: no user, paper text or key. One request per paper, within arXiv's asked-for rate.
+  "no answer". The log carries the error type only. The request carries the ID and a fixed
+  user-agent that names the worker and its public repository
+  (`litlens-worker/0.1 (…; github.com/likithjayaramgowda/Research_Tool)`), so arXiv can tell who is
+  calling. The repository address includes the owner's account name. Nothing about the student is
+  sent: no user, paper text or key. One request per paper, within arXiv's asked-for rate.
 * **Year** is the year of the first version (`published`), as arXiv's own citation uses.
 
 ## Name splitting: a guess, kept honest
@@ -40,7 +43,8 @@ Metadata is written once, at processing. On production one paper had none becaus
 before the worker that does the lookup was deployed: worker v1 went out at 10:48 UTC on 2026-12-06,
 the paper was processed by 11:40, and v2, the first with the lookup, went out at 11:50.
 `backfill.py` fills **only empty** authors, year and title for ready papers, reading the PDF's text
-layer for the ID. Chunks are not touched, so saved answers keep their passages. It is run by hand:
+layer for the ID. It is a **dry run** unless asked to write (`--write`): it returns each paper's id
+and the values it would fill, and logs only ids and field names. Chunks are not touched, so saved answers keep their passages. It is run by hand:
 `uv run modal run -m litlens_worker.app::refresh_metadata` (locally:
 `uv run python -m litlens_worker.local --refresh-metadata`). We rejected a schedule (it would spend
 Modal credit re-reading papers arXiv will never know) and re-uploading (new chunk ids would orphan

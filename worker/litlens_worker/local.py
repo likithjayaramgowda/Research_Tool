@@ -3,7 +3,8 @@
     uv run python -m litlens_worker.local --watch            # keep taking jobs
     uv run python -m litlens_worker.local                    # empty the queue once
     uv run python -m litlens_worker.local --paper <id> --wait 60
-    uv run python -m litlens_worker.local --refresh-metadata  # fill missing authors and year
+    uv run python -m litlens_worker.local --refresh-metadata  # say what is missing (dry run)
+    uv run python -m litlens_worker.local --refresh-metadata --write  # fill it
 
 It asks `supabase status` for the local service-role key and keeps it in this process: no file,
 no environment variable, no output. It refuses any URL that is not on this machine, so it can
@@ -62,8 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     options.add_argument(
         "--refresh-metadata",
         action="store_true",
-        help="fill missing authors and year for ready papers, then stop",
+        help="list missing authors and year that arXiv can fill for ready papers, then stop",
     )
+    options.add_argument("--write", action="store_true", help="with --refresh-metadata: fill them")
     args = options.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # httpx2 logs every request URL at INFO; they are noise here.
@@ -74,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         url, key, parsers(args.parser, args.models), lambda: time.sleep(args.pause)
     )
     if args.refresh_metadata:
-        results = refresh_all(store, PdfiumParser(), ArxivClient())
+        results = refresh_all(store, PdfiumParser(), ArxivClient(), write=args.write)
         print(json.dumps(results), flush=True)
         return 0
     deadline = time.monotonic() + args.wait

@@ -6,6 +6,9 @@ arXiv lookup was deployed (found on production, 2026-12-07) stays empty for good
 It changes nothing but those three fields and where they came from, and only where they are empty.
 No chunk is touched and nothing is embedded, so saved answers keep pointing at the same passages.
 Only the PDF's text layer is read (pypdfium2, no models), to find the arXiv ID it prints.
+
+It is a dry run unless `write=True`: it says what it would fill and changes nothing. The values go
+back to the caller; the log gets only paper ids and field names.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from typing import Literal, Protocol, cast
+from typing import Literal, Protocol, TypedDict, cast
 
 from litlens_core.document import Parser
 from litlens_worker.arxiv import ArxivLookup, find_arxiv_id
@@ -27,8 +30,21 @@ log = logging.getLogger("litlens.worker")
 ARXIV_PAUSE_S = 3.0
 
 Result = Literal[
-    "filled", "nothing_to_fill", "no_arxiv_id", "no_answer", "skipped", "gone", "error"
+    "would_fill",
+    "filled",
+    "nothing_to_fill",
+    "no_arxiv_id",
+    "no_answer",
+    "skipped",
+    "gone",
+    "error",
 ]
+
+
+class Outcome(TypedDict):
+    result: Result
+    #: The empty fields arXiv can fill (dry run) or has filled; {} for every other result.
+    fills: Row
 
 
 class BackfillStore(Store, Protocol):
@@ -45,27 +61,37 @@ def _values(paper: Row, title: str | None, authors: list[Row], year: int | None)
     return values
 
 
-def refresh_one(store: Store, parser: Parser, arxiv: ArxivLookup, paper_id: str) -> Result:
+def refresh_one(
+    store: Store, parser: Parser, arxiv: ArxivLookup, paper_id: str, *, write: bool = False
+) -> Outcome:
+    def nothing(result: Result) -> Outcome:
+        return {"result": result, "fills": {}}
+
     paper = store.paper(paper_id)
     if paper is None:
-        return "gone"
+        return nothing("gone")
     if paper["status"] != "ready":
-        return "skipped"  # its own processing run writes the metadata
+        return nothing("skipped")  # its own processing run writes the metadata
     data = store.download(str(paper["storage_path"]))
     # A file that grew since it was approved is not the file that was processed (open item 13).
     if data is None or len(data) > int(paper["file_size_bytes"]):
-        return "skipped"
+        return nothing("skipped")
     document = parser.parse(data, check_pdf(data), lambda _fraction: None)
     arxiv_id = find_arxiv_id(document.blocks)
     if arxiv_id is None:
-        return "no_arxiv_id"
+        return nothing("no_arxiv_id")
     record = arxiv.lookup(arxiv_id)
     if record is None:
-        return "no_answer"
+        return nothing("no_answer")
     values = _values(paper, record.title, [author_row(a) for a in record.authors], record.year)
     if not values:
-        return "nothing_to_fill"
-    return "filled" if store.update_paper(paper_id, values) else "gone"
+        return nothing("nothing_to_fill")
+    fills = {name: value for name, value in values.items() if name != "metadata_sources"}
+    if not write:
+        return {"result": "would_fill", "fills": fills}
+    if not store.update_paper(paper_id, values):
+        return nothing("gone")
+    return {"result": "filled", "fills": fills}
 
 
 def refresh_all(
@@ -73,17 +99,21 @@ def refresh_all(
     parser: Parser,
     arxiv: ArxivLookup,
     sleep: Callable[[float], None] = time.sleep,
-) -> dict[str, Result]:
+    *,
+    write: bool = False,
+) -> dict[str, Outcome]:
     """Every ready paper that lacks authors or a year. One bad paper never stops the rest."""
-    results: dict[str, Result] = {}
+    outcomes: dict[str, Outcome] = {}
     for number, paper_id in enumerate(store.papers_missing_metadata()):
         if number:
             sleep(ARXIV_PAUSE_S)
         try:
-            results[paper_id] = refresh_one(store, parser, arxiv, paper_id)
+            outcome = refresh_one(store, parser, arxiv, paper_id, write=write)
         except Exception as error:
             # The type only: a fault's text may quote the paper.
             log.warning("metadata for paper %s failed: %s", paper_id, type(error).__name__)
-            results[paper_id] = "error"
-        log.info("metadata for paper %s: %s", paper_id, results[paper_id])
-    return results
+            outcome: Outcome = {"result": "error", "fills": {}}
+        outcomes[paper_id] = outcome
+        fields = ", ".join(sorted(outcome["fills"])) or "none"
+        log.info("metadata for paper %s: %s (fields: %s)", paper_id, outcome["result"], fields)
+    return outcomes

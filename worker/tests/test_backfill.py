@@ -1,6 +1,8 @@
 """Filling authors and year after the fact, against a pretend Supabase."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import pytest
 
@@ -33,7 +35,33 @@ def ready(**values: object) -> FakeStore:
 
 
 def run(store: FakeStore, arxiv: FakeArxiv | None = None, parser: FakeParser | None = None) -> str:
-    return refresh_one(store, parser or FakeParser(blocks=[STAMP]), arxiv or FakeArxiv(), PAPER)
+    parser, arxiv = parser or FakeParser(blocks=[STAMP]), arxiv or FakeArxiv()
+    return refresh_one(store, parser, arxiv, PAPER, write=True)["result"]
+
+
+def test_a_dry_run_says_what_it_would_fill_and_writes_nothing() -> None:
+    store = ready()
+    outcome = refresh_one(store, FakeParser(blocks=[STAMP]), FakeArxiv(), PAPER)
+    assert outcome == {
+        "result": "would_fill",
+        "fills": {
+            "authors": [{"family": "Doe", "given": "Jane", "full": "Jane Doe"}],
+            "year": 2017,
+        },
+    }
+    assert store.writes == []
+
+
+def test_a_paper_deleted_before_the_write_is_gone_and_reports_no_fills() -> None:
+    class Vanishing(FakeStore):
+        def update_paper(self, paper_id: str, values: Mapping[str, Any]) -> bool:
+            return False
+
+    store = Vanishing()
+    assert store.row is not None
+    store.row.update({"status": "ready"})
+    outcome = refresh_one(store, FakeParser(blocks=[STAMP]), FakeArxiv(), PAPER, write=True)
+    assert outcome == {"result": "gone", "fills": {}}
 
 
 def test_empty_authors_and_year_are_filled_and_nothing_else_is_touched() -> None:
@@ -107,7 +135,10 @@ def test_a_deleted_paper_is_gone() -> None:
     assert run(store) == "gone"
 
 
-def test_one_bad_paper_does_not_stop_the_rest_and_arxiv_is_not_hurried() -> None:
+@pytest.mark.parametrize(("write", "result"), [(False, "would_fill"), (True, "filled")])
+def test_one_bad_paper_does_not_stop_the_rest_and_arxiv_is_not_hurried(
+    write: bool, result: str, caplog: pytest.LogCaptureFixture
+) -> None:
     class Two(FakeStore):
         def papers_missing_metadata(self) -> list[str]:
             return ["bad", PAPER]
@@ -121,6 +152,13 @@ def test_one_bad_paper_does_not_stop_the_rest_and_arxiv_is_not_hurried() -> None
     assert store.row is not None
     store.row.update({"status": "ready"})
     pauses: list[float] = []
-    results = refresh_all(store, FakeParser(blocks=[STAMP]), FakeArxiv(), pauses.append)
-    assert results == {"bad": "error", PAPER: "filled"}
+    with caplog.at_level("INFO", logger="litlens.worker"):
+        results = refresh_all(
+            store, FakeParser(blocks=[STAMP]), FakeArxiv(), pauses.append, write=write
+        )
+    assert {paper: o["result"] for paper, o in results.items()} == {"bad": "error", PAPER: result}
     assert pauses == [ARXIV_PAUSE_S]
+    assert bool(store.writes) is write
+    # The log names fields, never their values or a fault's text.
+    assert "authors" in caplog.text
+    assert "Doe" not in caplog.text and "text from a paper" not in caplog.text

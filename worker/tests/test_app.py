@@ -68,3 +68,21 @@ def test_the_image_installs_exactly_what_the_lock_says() -> None:
 def test_nothing_heavy_is_imported_to_load_the_app() -> None:
     top = SOURCE.split("APP_NAME =")[0]
     assert "from litlens_worker.build" not in top.split("if TYPE_CHECKING:")[0]
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_the_metadata_run_writes_only_when_asked(
+    write: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[bool] = []
+
+    def refresh_all(*_args: object, write: bool) -> dict[str, dict[str, object]]:
+        asked.append(write)
+        return {"p": {"result": "filled", "fills": {}}}
+
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "not-a-key")
+    monkeypatch.setattr("litlens_worker.backfill.refresh_all", refresh_all)
+    run = app.refresh_metadata.local
+    assert (run(write=True) if write else run()) == {"p": {"result": "filled", "fills": {}}}
+    assert asked == [write]

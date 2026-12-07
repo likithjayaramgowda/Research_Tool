@@ -321,7 +321,10 @@ def test_metadata_is_filled_afterwards_without_touching_the_chunks(
         def lookup(self, arxiv_id: str) -> ArxivRecord | None:
             return ArxivRecord("T", (Author("Doe", "Jane"),), 2017)
 
-    assert refresh_one(store, Stamped(), Known(), paper) == "filled"
+    dry = refresh_one(store, Stamped(), Known(), paper)
+    assert (dry["result"], dry["fills"]["year"]) == ("would_fill", 2017)
+    assert student.paper(paper)["year"] is None
+    assert refresh_one(store, Stamped(), Known(), paper, write=True)["result"] == "filled"
     row = student.paper(paper)
     assert (row["year"], row["authors"]) == (2017, [{"family": "Doe", "given": "Jane"}])
     assert row["metadata_sources"]["year"] == "arxiv"
