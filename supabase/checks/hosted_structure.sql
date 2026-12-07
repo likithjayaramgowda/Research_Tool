@@ -146,6 +146,24 @@ select n, name, ok, actual from (values
      (select format('delete=%s truncate=%s tables=%s', pubdelete, pubtruncate,
         (select coalesce(string_agg(schemaname || '.' || tablename, ','), 'none')
            from pg_publication_tables where pubname = 'supabase_realtime'))
-        from pg_publication where pubname = 'supabase_realtime'))
+        from pg_publication where pubname = 'supabase_realtime')),
+ (23, 'hybrid_search exists once and runs as the caller (security invoker), for authenticated only',
+     (select count(*) = 1 and not bool_or(p.prosecdef)
+         and not bool_or(has_function_privilege('anon', p.oid, 'execute'))
+         and bool_and(has_function_privilege('authenticated', p.oid, 'execute'))
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'hybrid_search'),
+     (select coalesce(string_agg(format('definer=%s anon=%s authenticated=%s', p.prosecdef,
+               has_function_privilege('anon', p.oid, 'execute'),
+               has_function_privilege('authenticated', p.oid, 'execute')), '; '), 'missing')
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'hybrid_search')),
+ -- The new policy kept the old one's name, so it is told apart by what it says.
+ (24, 'chunks has one policy: select, authenticated, through papers (the per-row functions are gone)',
+     (select count(*) = 1
+         and bool_and(cmd = 'SELECT' and roles = array['authenticated']::name[]
+           and qual like '%FROM papers p%' and qual like '%p.id = chunks.paper_id%'
+           and qual not like '%can_read_collection%' and qual not like '%paper_collection%')
+        from pg_policies where schemaname = 'public' and tablename = 'chunks'),
+     (select coalesce(string_agg(cmd || ' ' || regexp_replace(qual, '\s+', ' ', 'g'), '; '), 'no policies')
+        from pg_policies where schemaname = 'public' and tablename = 'chunks'))
 ) as t(n, name, ok, actual)
 order by n;

@@ -10,7 +10,7 @@
 -- and not trivially so: every list is checked to hold what we expect. Everything is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(23);
 
 insert into auth.users (id, is_anonymous) values
   ('c0000000-0000-0000-0000-000000000001', false),
@@ -108,5 +108,51 @@ select is(
 select ok(
   (select qual from pg_policies where schemaname = 'public' and tablename = 'chunks') not like '%can_read_collection%',
   'the policy no longer calls the per-row functions');
+-- The demo, in full: what the anonymous session and the student with no library see over the WHOLE
+-- database is every demo chunk and nothing else, and there is at least one (slice 2.6 relies on it).
+create temp view demo_chunks as
+  select coalesce(array_agg(ch.id::text order by ch.id), '{}') as ids
+    from public.chunks ch join public.papers p on p.id = ch.paper_id
+   where p.collection_id = '00000000-0000-0000-0000-0000000000de';
+select ok((select cardinality(ids) > 0 from demo_chunks), 'the demo collection has chunks to see');
+select is(pg_temp.whole('anonymous', 'new'), (select ids from demo_chunks),
+  'an anonymous session sees exactly the demo chunks');
+select is(pg_temp.whole('stranger', 'new'), (select ids from demo_chunks),
+  'a student with no library sees exactly the demo chunks');
+
+-- Layers. The collections policy also hides other people's rows, so a hole in the papers policy
+-- could hide behind it. Relax it (inside this transaction only): papers and chunks must still keep
+-- the owner's rows from another student, and from an anonymous session carrying the owner's id.
+drop policy "collections: owner or demo reads" on public.collections;
+create policy "collections: owner or demo reads" on public.collections
+  for select to authenticated using (true);
+
+create function pg_temp.sees(uid text, anonymous boolean) returns text[] language plpgsql as $$
+declare found text[];
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', uid, 'role', 'authenticated', 'is_anonymous', anonymous)::text, true);
+  set local role authenticated;
+  select array(
+    select 'paper ' || right(id::text, 2) from public.papers where id::text like 'c1000000-%'
+    union all
+    select 'chunk ' || right(id::text, 2) from public.chunks where id::text like 'c2000000-%'
+    order by 1) into found;
+  reset role;
+  return found;
+end $$;
+
+select is(pg_temp.sees('c0000000-0000-0000-0000-000000000002', false),
+  array['chunk 04', 'chunk 05', 'paper 03', 'paper dd'],
+  'collections relaxed: another student still sees only their own and the demo');
+select is(pg_temp.sees('c0000000-0000-0000-0000-000000000001', true),
+  array['chunk 05', 'paper dd'],
+  'collections relaxed: an anonymous session with the owner''s id still sees only the demo');
+select is(pg_temp.sees('c0000000-0000-0000-0000-000000000001', false),
+  array['chunk 01', 'chunk 02', 'chunk 03', 'chunk 05', 'paper 01', 'paper 02', 'paper dd'],
+  'collections relaxed: the owner still sees their own, so the check is not blind');
+select is((select count(*)::int from pg_policies where schemaname = 'public'
+            and tablename = 'collections' and cmd = 'SELECT' and qual = 'true'), 1,
+  'the relaxation really was in place while those three ran');
 select * from finish();
 rollback;
