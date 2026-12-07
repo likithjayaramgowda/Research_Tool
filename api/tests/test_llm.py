@@ -153,8 +153,8 @@ def test_the_scripted_model_quotes_the_first_source_and_nothing_else() -> None:
     assert streamed.split() == text.split()
 
 
-def test_the_busy_wait_is_a_setting_with_a_default_of_ten_seconds() -> None:
-    assert llm.busy_wait_s({}) == 10.0
+def test_the_busy_wait_is_a_setting_with_a_default_of_twenty_seconds() -> None:
+    assert llm.busy_wait_s({}) == 20.0
     assert llm.busy_wait_s({"LITLENS_BUSY_WAIT_S": "2.5"}) == 2.5
     client = llm.build_client({"GROQ_API_KEY": "gsk_x", "LITLENS_BUSY_WAIT_S": "0"})
     assert client is not None and client.max_wait_s == 0

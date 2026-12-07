@@ -48,7 +48,7 @@ from .types import (
 
 #: The longest the client will sleep to let a per-minute limit clear (seconds). Longer than this
 #: and the student gets the honest refusal instead of a spinner. A setting in the API (D36).
-MAX_WAIT_S = 10.0
+MAX_WAIT_S = 20.0
 #: How long a model that failed for a reason other than quota sits out (seconds).
 UNAVAILABLE_PAUSE_S = 5.0
 #: A model with fewer tokens left in its minute than this is put aside until the minute resets.

@@ -305,8 +305,8 @@ def test_structured_answers_also_fall_back_across_models() -> None:
 
 
 # ── waiting for a busy model (D36) ──────────────────────────────────────────────────────────
-@pytest.mark.parametrize(("wait", "waits"), [(10.0, True), (10.5, False)])
-def test_a_busy_wait_of_ten_seconds_or_less_is_waited_out(wait: float, waits: bool) -> None:
+@pytest.mark.parametrize(("wait", "waits"), [(20.0, True), (20.5, False)])
+def test_a_busy_wait_of_twenty_seconds_or_less_is_waited_out(wait: float, waits: bool) -> None:
     client, _, clock = make({A: [RateLimitedError(wait), "back"]})
     if waits:
         assert client.complete(PING, word="x").output == "back"
