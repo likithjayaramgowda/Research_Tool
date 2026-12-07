@@ -74,15 +74,34 @@ Measured locally (30 papers, about 2,300 chunks among 26,000): about **180 ms pe
   evaluated over every chunk (as the table owner, with that caller's claims) and compared with
   what the `authenticated` role really gets. The sets are also checked to be what they should be,
   so "equal" cannot mean "equally empty".
-* **Mutation tests of the policy** (each applied, then the file run): `using (true)`, an
-  uncorrelated `exists`, a wrong join column, owner-only without the demo, `to authenticated, anon`,
-  the old per-row functions back, and "ready papers only": all caught (1 to 13 checks each). One
-  mutant is **not** caught and cannot be: an extra `auth.uid()` condition inside the new policy
-  never widens what the `papers` and `collections` policies already allow, so it behaves the same.
-  That is the point of the design, and the reason this policy is now **only as safe as the
-  `papers` policy**: a second mutation (the `papers` policy using `auth.uid()` instead of
-  `signed_in_uid()`) is also caught by nothing here, because the `collections` policy it queries
-  is a second layer that still refuses an anonymous session. Two layers are doing the work.
+* **Mutation tests** (each applied to the local database, then the file run):
+
+  | Mutant | Checks that fail |
+  |---|---|
+  | chunks: `using (true)` | 17 |
+  | chunks: uncorrelated `exists` | 17 |
+  | chunks: wrong join column | 18 |
+  | chunks: demo branch dropped (own papers only) | 18 |
+  | chunks: `to authenticated, anon` | 1 |
+  | chunks: the old per-row functions back | 1 |
+  | chunks: ready papers only | 5 |
+  | papers: demo branch dropped | 18 |
+  | papers: `auth.uid()` for `signed_in_uid()` | 1 (the layer test) |
+  | papers: any visible collection | 3 |
+  | collections: demo branch dropped | 15 |
+  | chunks: an extra `auth.uid()` or demo condition | **none**: equivalent |
+
+  The one survivor only narrows rows the `papers` policy has already filtered, so it behaves the
+  same. The `chunks` policy is therefore **only as safe as the `papers` policy**.
+* **The layers are tested one at a time.** The `collections` policy also hides other people's rows,
+  so it **masked** the `auth.uid()` mutant of the `papers` policy: masked, not equivalent. The test
+  file now relaxes the `collections` policy to `using (true)` inside its transaction and checks that
+  `papers` and `chunks` still hide the owner's rows from another student and from an anonymous
+  session carrying the owner's id.
+* **The demo is not vacuous:** the anonymous session and a student with no library see exactly
+  the demo collection's chunks, over the whole database, and there is at least one (2.6 needs it).
+* **Hosted** (2026-12-07): `supabase/checks/hosted_structure.sql` checks 23 (`hybrid_search` is
+  `security invoker`) and 24 (the one `chunks` policy is the new one) passed with the other 22.
 * The hosted timing script is `supabase/checks/hybrid_search_timing.sql`.
 
 ## Consequences

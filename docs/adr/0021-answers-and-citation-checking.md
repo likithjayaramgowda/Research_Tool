@@ -36,14 +36,22 @@ first (real model output, see below); the number is checked exactly the same.
 sources do not..." sentence through uncited; that was the one place unchecked text could reach the
 student, so it was removed.
 
-**"Not covered" is its own field.** The prompt asks for it on a final line that starts
-`NOT COVERED:`. It is parsed out before sentences are split, and returned as `not_covered`, shown
-apart from the answer in neutral colours and never with a chip. It is dropped (not shown) if it is
-longer than 300 characters, contains quotation marks or carries a citation marker, because a note
-that does any of those is making claims. A tag with nothing after it still counts as "not
-covered". If it is all the model wrote, the student sees the "I can't find this in your papers"
-refusal plus the model's words; that is an answer, not an `unverified` failure. It is not saved
-with the answer (the saved format has no place for it).
+**"Not covered" is its own field.** The prompt (`answer@3`) asks for one short phrase naming what
+is missing, on a final line that starts `NOT COVERED:`, never an answer to the question. It is
+parsed out before sentences are split and returned as `not_covered`, shown apart from the answer in
+neutral colours, never with a chip. It is dropped (not shown) if it is longer than **150**
+characters, contains quotation marks or carries a citation marker or bracket. A tag with nothing
+after it still counts. If it is all the model wrote, the student sees the "I can't find this"
+refusal plus the phrase. It is not saved with the answer (the saved format has no place for it).
+
+**The label never claims absence:** "Not in the passages LitLens found:". A top-10 search can show
+that something is in the papers, never that it is not.
+
+**Nothing raw is shown, including while streaming.** The browser's draft drops every citation
+marker (also `【8†L1-L4】`), a marker that has only half arrived, and the `NOT COVERED:` line from
+its first letters on. A unit test cuts a reply at every position; a browser test records every
+state of the page while a `【n】` reply streams. Saved sentences carry no brackets at all: the
+chips are drawn from each sentence's list of cited chunk ids.
 
 **What happens to a failing sentence:** it is **removed and counted**, never shown with a
 citation. The answer says how many were removed. The answer becomes a refusal (`unverified`)
@@ -73,29 +81,50 @@ Same seven questions, before and after (not a rate: seven questions, one run eac
 | Refused `unverified` | 2 | 0 |
 | "Not found" (with the model's note) | 0 | 1 |
 | Sentences removed in answered replies | 0 | 0 |
-The one "not found" (how RAGAS computes faithfulness) is probably a **retrieval** miss: the passage
-that defines it exists (RAGAS paper, chunk 7, "Faithfulness We say that th...") and an earlier run
-answered this question from it, but I did not check whether it was among the ten sent this time.
-2.5 should measure retrieval recall separately from answer quality.
+**The one "not found" was not a retrieval miss** (checked 2026-12-07; an earlier version of this
+ADR guessed that it was). For "How is faithfulness computed in RAGAS?" the defining passage (RAGAS
+paper, chunk 7, which holds the formula) was **sent, as source 6 of 10**, under the paper's title
+"Ragas: Automated Evaluation of Retrieval Augmented Generation". The model refused with the
+evidence in hand.
 
-## 3c. A short wait is not the daily limit
-Groq's 429 says which limit it is in its message ("tokens per day (TPD)" and so on). A per-minute
-limit, easy to hit in a quick run because one question is about 3,000 of the 8,000 tokens a minute,
-is now `provider_busy`: "LitLens is busy. Try again in a minute." Only when **every** model in the
-chain is out for the day is it `provider_exhausted` (the shared "paused" message). A limit whose
-message cannot be read counts as per-minute. As before, a question that is refused after being
-charged is not refunded (ADR 0018), so a busy refusal still costs one question.
+| Defining passage (chunk 7) | Rank |
+|---|---|
+| Meaning search | 5 (similarity 0.851) |
+| Keyword search | not found |
+| Fused, as sent | 6 |
+
+Keyword search missed it because it requires every word of the question and the chunk never says
+"RAGAS". Only one chunk in the library matched all of them (an ARES passage). The model's replies,
+verbatim: with `answer@1`, "The sources do not provide information on how faithfulness is computed
+in RAGAS."; with `answer@2`, `NOT COVERED:` with nothing after it. Why it refused is **not known**.
+Two untested suspects: the formula parsed flat (`F = |V | |S|`, the fraction bar is lost) and it
+sits near the end of a long chunk whose start repeats the previous one. 2.5 scores recall@10
+apart from the answer, and this is its first case of good recall with a bad answer.
+
+## 3c. Busy or out for the day (D36)
+A 429 is classified by Groq's `retry-after` header first: up to 60 s is "busy", longer is "out for
+the day". Without a usable header the message decides ("per minute" or "per day"). If neither can
+be read it counts as the **day's** limit, with a warning in the log: a wrong "busy" invites charged
+retries all day, a wrong "paused" costs nothing.
+
+When every model is aside and the shortest **busy** wait is 10 s or less (`LITLENS_BUSY_WAIT_S`),
+the client waits and tries once more inside the request, so the student only gets a slower answer.
+Day limits and outages are never waited for. `provider_busy` says "LitLens is busy. Try again in a
+minute."; `provider_exhausted`, only when **every** model is out for the day, is the shared paused
+message. A refused question stays charged (ADR 0018), so a busy refusal still costs one.
 
 ## 4. Settings and limits
 `reasoning_effort: low`, an output cap (`max_output_tokens`, 800) and `max_source_chars` (18,000)
-bound cost. The prompt is versioned (`answer@2`; `answer@1` stays registered, unchanged) and its
+bound cost. The prompt is versioned (`answer@3`; versions 1 and 2 stay registered, unchanged) and its
 stamp is saved with each answer.
 
 ## What this does not prove
 The checker proves a citation **exists** and a quote is **verbatim**. It does **not** prove the
 cited passage supports the claim: faithfulness is 2.5's evaluation. The "not covered" note is shown
 apart and unchecked, so it is the one piece of model text that reaches the student without a
-check; it is short, quote-free, citation-free, and labelled as what the papers do not cover.
+check; it is short, quote-free, citation-free, and labelled only as missing from the passages found.
+`answer@3` has **not** been run against a
+real model yet; the numbers above are from `answer@2`.
 
 ## Real run (local, real Groq, five papers, final run)
 Seven questions, 21,664 tokens in and 975 out in all: 2.5K to 3.6K in and 97 to 208 out per
