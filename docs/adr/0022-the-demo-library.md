@@ -21,14 +21,17 @@ sentence that says more than its passage does (open item 19).
   worker, so the Groq key stays out of Modal and the service key stays out of the laptop.
 - **A person publishes.** A review sheet puts each sentence beside its passages. The only edit
   allowed is removing a sentence. No "not covered" note is stored (D35).
-- **No migration.** `demo_answers` already holds the question, sentences, model, prompt version
-  and date.
+- **Publishing is one transaction** (`replace_demo_answers`, service role only): the whole new
+  set, or, if any row is refused, the whole old one.
+- **A cited demo paper cannot be processed again.** The pipeline itself refuses, so neither
+  `demo_add --again` nor a queued job can give cited passages new ids. To reprocess one, publish a
+  set that does not cite it first.
+- **No cards or gaps tabs on `/demo`** until there is real data for them.
 
 ## Consequences
 - Drafting showed the gap open item 19 describes: answers that passed every automatic check
   included a metric attributed to the wrong paper. Review is not optional.
-- Publishing deletes all answers and inserts the new set in two requests. A failure between them
-  leaves none until it is run again.
-- Reprocessing a demo paper breaks the answers that cite it until they are drafted again.
+- The refusal is in the worker, not the database: `replace_chunks` called by hand would still
+  replace cited passages.
 - The sample desk moved to the unlinked `/design/desk`, where the lens and citation-style tests
   keep their fixed data.

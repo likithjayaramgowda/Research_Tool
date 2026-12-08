@@ -34,3 +34,15 @@ how to write it, so they re-format the moment the style changes.
 ## Update
 See [ADR 0006](0006-citation-styles-in-the-shell.md): references now degrade gracefully when
 metadata is missing, and this decision is conditional on what slice 1.2 shows the parser extracts.
+
+## Update, 2026-12-08: arXiv preprints
+A paper with an arXiv ID (`papers.arxiv_id`) and no journal is formatted as a preprint in all six
+styles, with arXiv in place of the journal and the DOI arXiv assigns
+(`https://doi.org/10.48550/arXiv.<id>`, per https://info.arxiv.org/help/doi.html). Nothing about a
+journal is then marked missing.
+
+- APA 7 follows the owner's wording and a university guide (guides.lib.monash.edu/apa-7/articles).
+- MLA, Chicago, Harvard, IEEE and Vancouver were **not** confirmed against their official guides
+  (blocked or behind a login). They follow secondary guides and convention.
+- The parser does not read journal names today, so an arXiv paper that was later published is
+  also cited as a preprint.

@@ -73,7 +73,7 @@ Run from the repo root unless noted.
 | Web e2e: lens, theme, axe, screenshots, sign-in, uploads | `pnpm --dir apps/web test:e2e` (needs `supabase start` and `uv`; builds first and starts the API; screenshots go to `docs/screenshots/`) |
 | Process uploaded papers on this machine | `uv run python -m litlens_worker.local --watch` (local Supabase only) |
 | Worker tests against local Supabase | `uv run pytest worker/integration` (uses the local service key; refuses other hosts) |
-| Fill missing authors and year on production (owner) | `uv run modal run -m litlens_worker.app::refresh_metadata` is a dry run; add `--write` to write to hosted (ADR 0017) |
+| Fill missing authors, year and arXiv ID on production (owner) | `uv run modal run -m litlens_worker.app::refresh_metadata` is a dry run; add `--write` to write to hosted (ADR 0017) |
 | Add the demo papers (owner, writes hosted) | `uv run modal run -m litlens_worker.app::demo_add --folder <PDFs>` (docs/deploy.md section 9) |
 | Draft or publish demo answers (owner) | `uv run python scripts/demo_answers.py draft` / `publish --approved 1,2` (needs `GROQ_API_KEY`) |
 | Deploy the worker (owner) | `uv run modal deploy -m litlens_worker.app` (docs/deploy.md section 7) |

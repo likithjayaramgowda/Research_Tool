@@ -53,5 +53,5 @@ saved citations).
 ## Consequences
 * Needs one additive migration (`20261206120000_metadata_sources.sql`), applied to hosted before
   the code and worker that write it (D32).
-* Adds a network call to the worker's last stage; at most 5 seconds, usually about 0.2 s.
+* Adds a network call to the worker's last stage; at most 15 seconds (5 until 2026-12-08, when four of nine demo papers timed out), usually about 0.2 s.
 * Only arXiv papers benefit. Other papers keep what the PDF shows, or nothing.

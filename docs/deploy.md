@@ -274,8 +274,8 @@ PDFs in one folder, named `<arxiv id><version>.pdf`, then:
 ```sh
 uv run modal run -m litlens_worker.app::demo_add --folder <folder>
 ```
-A file whose SHA-256 is not the listed one is refused. A paper already `ready` is left alone, so
-published answers keep their passages. If it reports authors or year not from arXiv (arXiv was
+A file whose SHA-256 is not the listed one is refused. A paper already `ready` is left alone (its
+title and arXiv ID are still set from the list), so published answers keep their passages. If it reports authors or year not from arXiv (arXiv was
 slow), run `refresh_metadata` (section 8: dry run first), then `demo_add` again to check.
 
 **Answers.** Edit `docs/demo/questions.json`, then:
@@ -288,9 +288,14 @@ person approved (open item 19); `--without` drops single sentences:
 ```sh
 uv run python scripts/demo_answers.py publish --approved 1,2,5 --without 2.3
 ```
-`publish` replaces all published answers with the ones given. Processing a demo paper again
-(`--again`) gives its passages new ids, so draft, review and publish again afterwards; until then
-an answer whose passage is gone is not served, and the question goes to the live path.
+`publish` replaces all published answers with the ones given, in one transaction. A demo paper
+that published answers cite is refused processing, even with `--again`, because its passages
+would get new ids. To reprocess one, first publish a set that does not cite it.
+
+**First release with migration `20261208090000`** (D32: database first, before any push):
+`supabase db push`, then deploy the worker (section 7), then `demo_add` (sets each demo paper's
+arXiv ID; no reprocessing), then publish. `refresh_metadata` (dry run first) fills the arXiv ID
+of earlier uploads.
 
 Search timing on the hosted demo (read only):
 `supabase db query --remote -f supabase/checks/hybrid_search_timing_demo.sql`
