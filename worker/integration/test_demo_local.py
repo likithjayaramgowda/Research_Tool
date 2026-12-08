@@ -14,7 +14,7 @@ from app.questions import precomputed
 from app.supabase import Connection, UserSupabase
 from litlens_worker.demo import DemoAnswer, DemoPaper, DemoStore, add_paper, publish, search
 from litlens_worker.pipeline import Pipeline
-from litlens_worker.store import Row, SupabaseStore
+from litlens_worker.store import Row, StoreError, SupabaseStore
 
 QUESTION = "What was measured in the demo integration test?"
 
@@ -62,6 +62,22 @@ def test_a_demo_paper_is_added_searched_answered_and_read_by_a_visitor(
         }
         assert publish(demo, [answer]) == 1
 
+        # A set the database refuses leaves the published one exactly as it was.
+        published = demo.http.get("/rest/v1/demo_answers?select=*").json()
+        with pytest.raises(StoreError):
+            demo.replace_answers(
+                [{"position": 1, **answer}, {"position": 1, **answer, "question": "Another?"}]
+            )
+        assert demo.http.get("/rest/v1/demo_answers?select=*").json() == published
+
+        # With an answer citing it, the paper cannot be processed again by any route.
+        assert store.has_published_answers(paper)
+        kept = demo.chunks([mine[0]["id"]])
+        refused = add_paper(store, demo, pipeline, entry, data, again=True)
+        assert refused["problems"][0] == "not processed again: published answers cite it"
+        assert pipeline.process(paper).cited_by_demo
+        assert demo.chunks([mine[0]["id"]]) == kept
+
         connection = Connection(settings.url)
         token = sign_in_anonymously(settings)
         as_visitor = UserSupabase(settings.url, settings.anon_key, token, connection.send)
@@ -71,5 +87,6 @@ def test_a_demo_paper_is_added_searched_answered_and_read_by_a_visitor(
         connection.close()
     finally:
         publish(demo, [])
+        assert not store.has_published_answers(paper)
         store.http.delete("/rest/v1/papers", params={"id": f"eq.{paper}"}).raise_for_status()
         store.remove_file(f"demo/{paper}.pdf")

@@ -1,9 +1,9 @@
-"""Fill in authors, year and title for papers that are ready and still lack them.
+"""Fill in authors, year, title and arXiv ID for ready papers that still lack them.
 
 Why this exists: metadata is written once, when a paper is processed. A paper processed before the
 arXiv lookup was deployed (found on production, 2026-12-07) stays empty for good. This asks again.
 
-It changes nothing but those three fields and where they came from, and only where they are empty.
+It changes nothing but those four fields and where they came from, and only where they are empty.
 No chunk is touched and nothing is embedded, so saved answers keep pointing at the same passages.
 Only the PDF's text layer is read (pypdfium2, no models), to find the arXiv ID it prints.
 
@@ -51,13 +51,12 @@ class BackfillStore(Store, Protocol):
     def papers_missing_metadata(self) -> list[str]: ...
 
 
-def _values(paper: Row, title: str | None, authors: list[Row], year: int | None) -> Row:
-    """Only the empty fields arXiv can fill, each with its source (D20, D33)."""
-    found = {"title": title, "authors": authors, "year": year}
+def _values(paper: Row, found: Row, source: str) -> Row:
+    """Only the empty fields among those found, each with where it came from (D20, D33)."""
     values: Row = {name: value for name, value in found.items() if value and not paper.get(name)}
     if values:
         sources = cast(dict[str, str], paper.get("metadata_sources") or {})
-        values["metadata_sources"] = {**sources, **dict.fromkeys(values, "arxiv")}
+        values["metadata_sources"] = {**sources, **dict.fromkeys(values, source)}
     return values
 
 
@@ -80,10 +79,21 @@ def refresh_one(
     arxiv_id = find_arxiv_id(document.blocks)
     if arxiv_id is None:
         return nothing("no_arxiv_id")
-    record = arxiv.lookup(arxiv_id)
-    if record is None:
-        return nothing("no_answer")
-    values = _values(paper, record.title, [author_row(a) for a in record.authors], record.year)
+    # The ID is printed on the paper, so it needs no answer from arXiv.
+    values = _values(paper, {"arxiv_id": arxiv_id}, "pdf")
+    if not all(paper.get(name) for name in ("title", "authors", "year")):
+        record = arxiv.lookup(arxiv_id)
+        if record is None:
+            if not values:
+                return nothing("no_answer")
+        else:
+            found = {
+                "title": record.title,
+                "authors": [author_row(a) for a in record.authors],
+                "year": record.year,
+            }
+            more = _values({**paper, **values}, found, "arxiv")
+            values = {**values, **more}
     if not values:
         return nothing("nothing_to_fill")
     fills = {name: value for name, value in values.items() if name != "metadata_sources"}

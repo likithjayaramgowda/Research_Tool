@@ -28,15 +28,15 @@ log = logging.getLogger("litlens.worker")
 
 API_URL = "https://export.arxiv.org/api/query"
 #: The whole lookup, connecting and reading, may take this long; a paper never waits longer.
-TIMEOUT_SECONDS = 5.0
+TIMEOUT_SECONDS = 15.0
 #: A paper's text is never sent, and neither is anything about the user: only a name for us.
 USER_AGENT = (
     "litlens-worker/0.1 (research paper reader; github.com/likithjayaramgowda/Research_Tool)"
 )
 
 # "arXiv:2309.15217v2 [cs.CL] 19 Sep 2023", and the pre-2007 form "arXiv:hep-th/9901001v1".
-_NEW = re.compile(r"arXiv:\s?(\d{4}\.\d{4,5})(?:v\d+)?", re.IGNORECASE)
-_OLD = re.compile(r"arXiv:\s?([a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?", re.IGNORECASE)
+_NEW = re.compile(r"arXiv:\s?(\d{4}\.\d{4,5})(?:v\d+)?", re.IGNORECASE | re.ASCII)
+_OLD = re.compile(r"arXiv:\s?([a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?", re.IGNORECASE | re.ASCII)
 _ATOM = "{http://www.w3.org/2005/Atom}"
 
 

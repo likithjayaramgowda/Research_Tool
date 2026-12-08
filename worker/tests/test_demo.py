@@ -9,7 +9,7 @@ import httpx2
 import pytest
 
 import pdfs
-from fakes import FakeEmbedder, FakeParser, FakeStore, pipeline
+from fakes import PAPER, FakeEmbedder, FakeParser, FakeStore, pipeline
 from litlens_core.document import Author
 from litlens_worker.arxiv import ArxivRecord
 from litlens_worker.demo import (
@@ -90,7 +90,13 @@ def test_a_listed_paper_is_stored_in_the_demo_and_processed_to_ready() -> None:
     result = add_paper(store, demo_store(sent), made, ENTRY, DATA)
     assert result["problems"] == [] and (result["year"], result["authors"]) == (2023, 1)
     assert store.row and store.row["title"] == result["title"] == "Ragas"
-    assert store.row["metadata_sources"] == {"title": "arxiv", "authors": "arxiv", "year": "arxiv"}
+    assert store.row["arxiv_id"] == "2309.15217"
+    assert store.row["metadata_sources"] == {
+        "title": "arxiv",
+        "authors": "arxiv",
+        "year": "arxiv",
+        "arxiv_id": "pdf",
+    }
     upload, insert = sent.seen
     found = paper_id("2309.15217")
     assert upload.url.path == f"/storage/v1/object/papers/demo/{found}.pdf"
@@ -119,12 +125,61 @@ def test_a_ready_paper_is_processed_again_only_when_asked(again: bool, parses: i
         title="Ragas",
         authors=[{"family": "Es"}],
         year=2023,
+        arxiv_id="2309.15217",
         metadata_sources={"authors": "arxiv", "year": "arxiv"},
     )
     sent = Recorder(store)
     made, parser = with_arxiv(store)
     result = add_paper(store, demo_store(sent), made, ENTRY, DATA, again=again)
     assert parser.calls == parses and result["problems"] == [] and sent.seen == []
+
+
+def ready_demo_store(cited: bool) -> FakeStore:
+    store = FakeStore(data=DATA, cited=cited)
+    assert store.row
+    store.row.update(
+        collection_id=DEMO_COLLECTION_ID,
+        status="ready",
+        title="Ragas",
+        authors=[{"family": "Es"}],
+        year=2023,
+        metadata_sources={"authors": "arxiv", "year": "arxiv"},
+    )
+    return store
+
+
+def test_a_paper_with_published_answers_is_not_processed_again_even_when_asked() -> None:
+    store = ready_demo_store(cited=True)
+    made, parser = with_arxiv(store)
+    result = add_paper(store, demo_store(Recorder(store)), made, ENTRY, DATA, again=True)
+    assert result["problems"] == ["not processed again: published answers cite it"]
+    assert parser.calls == 0 and "replace" not in store.log and "download" not in store.log
+    # The ID from the list is still filled in: that touches no passage.
+    (written,) = store.writes
+    assert written["arxiv_id"] == "2309.15217" and "status" not in written
+    assert written["metadata_sources"]["arxiv_id"] == "arxiv"
+
+
+@pytest.mark.parametrize("status", ["ready", "uploaded", "failed"])
+def test_the_pipeline_itself_refuses_so_a_queued_job_cannot_either(status: str) -> None:
+    store = ready_demo_store(cited=True)
+    assert store.row
+    store.row["status"] = status
+    outcome = pipeline(store).process(PAPER)
+    assert (outcome.result, outcome.cited_by_demo) == ("skipped", True)
+    assert store.writes == [] and "replace" not in store.log
+
+
+def test_a_demo_paper_no_answer_cites_is_processed() -> None:
+    store = ready_demo_store(cited=False)
+    assert pipeline(store).process(PAPER).result == "ready"
+    assert "cited?" in store.log
+
+
+def test_a_students_paper_is_never_asked_about_demo_answers() -> None:
+    store = FakeStore(data=DATA, cited=True)
+    assert pipeline(store).process(PAPER).result == "ready"
+    assert "cited?" not in store.log
 
 
 def test_ready_without_arxiv_authors_and_year_is_reported() -> None:
@@ -205,8 +260,10 @@ def publisher(rows: list[Row]) -> tuple[DemoStore, list[httpx2.Request]]:
 def test_publishing_replaces_the_answers_in_order() -> None:
     demo, seen = publisher([passage()])
     assert publish(demo, [answer("One?"), answer("Two?")]) == 2
-    assert [r.method for r in seen] == ["GET", "DELETE", "POST"]
-    rows = json.loads(seen[2].content)
+    # One write: the function that replaces the whole set in one transaction.
+    assert [r.method for r in seen] == ["GET", "POST"]
+    assert seen[1].url.path == "/rest/v1/rpc/replace_demo_answers"
+    rows = json.loads(seen[1].content)["new_answers"]
     assert [(r["position"], r["question"]) for r in rows] == [(1, "One?"), (2, "Two?")]
     assert rows[0]["model"] == "m" and rows[0]["created_at"].startswith("2026-12-08")
 
@@ -214,7 +271,9 @@ def test_publishing_replaces_the_answers_in_order() -> None:
 def test_publishing_nothing_removes_the_answers() -> None:
     demo, seen = publisher([])
     assert publish(demo, []) == 0
-    assert [r.method for r in seen] == ["DELETE"]
+    (call,) = seen
+    assert call.url.path == "/rest/v1/rpc/replace_demo_answers"
+    assert json.loads(call.content) == {"new_answers": []}
 
 
 @pytest.mark.parametrize(

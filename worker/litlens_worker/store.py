@@ -15,6 +15,8 @@ from urllib.parse import quote
 import httpx2
 
 BUCKET = "papers"
+#: The one demo collection (D21): a fixed id, written into the first migration.
+DEMO_COLLECTION_ID = "00000000-0000-0000-0000-0000000000de"
 Row = dict[str, Any]
 
 
@@ -37,6 +39,7 @@ class Store(Protocol):
     def download(self, path: str) -> bytes | None: ...
     def remove_file(self, path: str) -> None: ...
     def replace_chunks(self, paper_id: str, rows: list[Row]) -> bool: ...
+    def has_published_answers(self, paper_id: str) -> bool: ...
 
 
 class Queue(Protocol):
@@ -74,7 +77,8 @@ class SupabaseStore:
             params={
                 "id": f"eq.{paper_id}",
                 "select": (
-                    "id,status,storage_path,file_size_bytes,title,authors,year,metadata_sources"
+                    "id,collection_id,status,storage_path,file_size_bytes,"
+                    "title,authors,year,arxiv_id,metadata_sources"
                 ),
             },
         )
@@ -82,12 +86,12 @@ class SupabaseStore:
         return rows[0] if rows else None
 
     def papers_missing_metadata(self) -> list[str]:
-        """Ready papers with no authors or no year, oldest first."""
+        """Ready papers with no authors, year or arXiv ID, oldest first."""
         response = self.http.get(
             "/rest/v1/papers",
             params={
                 "status": "eq.ready",
-                "or": "(year.is.null,authors.eq.[])",
+                "or": "(year.is.null,authors.eq.[],arxiv_id.is.null)",
                 "select": "id",
                 "order": "created_at",
             },
@@ -107,6 +111,29 @@ class SupabaseStore:
 
     def replace_chunks(self, paper_id: str, rows: list[Row]) -> bool:
         return self._rpc("replace_chunks", {"paper": paper_id, "new_chunks": rows}) is True
+
+    def has_published_answers(self, paper_id: str) -> bool:
+        """Does any precomputed demo answer cite a passage of this paper?"""
+        response = self.http.get("/rest/v1/demo_answers", params={"select": "answer"})
+        answers = cast(list[Row], self._ok(response, "reading the demo answers"))
+        cited = {
+            str(chunk_id)
+            for row in answers
+            for sentence in cast(list[Row], row["answer"])
+            for chunk_id in cast(list[str], sentence.get("citations") or [])
+        }
+        if not cited:
+            return False
+        response = self.http.get(
+            "/rest/v1/chunks",
+            params={
+                "select": "id",
+                "paper_id": f"eq.{paper_id}",
+                "id": f"in.({','.join(sorted(cited))})",
+                "limit": "1",
+            },
+        )
+        return bool(self._ok(response, "reading the cited passages"))
 
     # ── files ───────────────────────────────────────────────────────────────────────────────
     def download(self, path: str) -> bytes | None:

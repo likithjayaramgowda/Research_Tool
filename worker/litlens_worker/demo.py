@@ -24,18 +24,16 @@ from urllib.parse import quote
 import httpx2
 
 from litlens_worker.embedder import Embedder
-from litlens_worker.store import BUCKET, Row, Store, StoreError
+from litlens_worker.store import BUCKET, DEMO_COLLECTION_ID, Row, Store, StoreError
 
 if TYPE_CHECKING:
     from litlens_worker.pipeline import Pipeline
 
-#: The one demo collection (D21): a fixed id, written into the first migration.
-DEMO_COLLECTION_ID = "00000000-0000-0000-0000-0000000000de"
 #: The columns the question API reads (api/app/supabase.py), plus what `publish` checks.
 CHUNK_COLUMNS = (
     "id,paper_id,section,page_start,page_end,text,"
     "papers(id,title,authors,year,journal,volume,issue,page_range,doi,"
-    "publisher,page_count,metadata_sources,collection_id,status)"
+    "publisher,page_count,arxiv_id,metadata_sources,collection_id,status)"
 )
 MAX_QUESTION_CHARS = 500
 
@@ -114,14 +112,10 @@ class DemoStore:
         return cast(list[Row], _ok(response, "reading passages"))
 
     def replace_answers(self, rows: list[Row]) -> None:
-        """Delete all, then insert in one statement. A failed insert leaves the demo with no
-        precomputed answers until it is run again; it never leaves half a set."""
-        _ok(
-            self.http.delete("/rest/v1/demo_answers", params={"position": "gte.0"}),
-            "removing the old answers",
-        )
-        if rows:
-            _ok(self.http.post("/rest/v1/demo_answers", json=rows), "adding the answers")
+        """Replace every precomputed answer in one transaction: all of the new set, or, if any
+        row is refused, all of the old one."""
+        response = self.http.post("/rest/v1/rpc/replace_demo_answers", json={"new_answers": rows})
+        _ok(response, "replacing the answers")
 
 
 def add_paper(
@@ -135,8 +129,8 @@ def add_paper(
 ) -> Row:
     """One listed paper, from its bytes to ready. Returns what was stored, and any problem.
 
-    A paper that is already ready is left alone unless `again`: processing it again would give
-    its passages new ids and break the published answers that cite them.
+    A paper that is already ready is left alone unless `again`. Even then the pipeline refuses
+    if published answers cite it, and that is reported as a problem.
     """
     if hashlib.sha256(data).hexdigest() != entry["sha256"]:
         raise DemoRefusedError(f"{entry['arxiv_id']}: this is not the listed file")
@@ -156,17 +150,22 @@ def add_paper(
             }
         )
     stats: Mapping[str, Any] = {}
+    problems: list[str] = []
     if existing is None or existing["status"] != "ready" or again:
-        stats = pipeline.process(found).stats
+        outcome = pipeline.process(found)
+        stats = outcome.stats
+        if outcome.cited_by_demo:
+            problems.append("not processed again: published answers cite it")
     row = store.paper(found) or {}
     sources = cast(dict[str, str], row.get("metadata_sources") or {})
-    # arXiv's own title, from the list: PDFs often print theirs in capitals, and the PDF's
-    # title otherwise wins (D33). Demo papers only.
-    if row.get("status") == "ready" and row.get("title") != entry["title"]:
-        sources = {**sources, "title": "arxiv"}
-        store.update_paper(found, {"title": entry["title"], "metadata_sources": sources})
-        row = {**row, "title": entry["title"]}
-    problems: list[str] = []
+    # From the list: arXiv's own title (PDFs often print theirs in capitals, and the PDF's title
+    # otherwise wins, D33) and the ID. Demo papers only; the passages are not touched.
+    listed = {"title": entry["title"], "arxiv_id": entry["arxiv_id"]}
+    changed = {name: value for name, value in listed.items() if row.get(name) != value}
+    if row.get("status") == "ready" and changed:
+        sources = {**sources, **dict.fromkeys(changed, "arxiv")}
+        store.update_paper(found, {**changed, "metadata_sources": sources})
+        row = {**row, **changed}
     if row.get("status") != "ready":
         problems.append(f"status is {row.get('status')}")
     problems.extend(

@@ -30,6 +30,7 @@ def ready(**values: object) -> FakeStore:
     assert store.row is not None
     empty: dict[str, object] = {"status": "ready", "title": "Mine", "year": None}
     store.row.update(empty | {"authors": list[str](), "metadata_sources": dict[str, str]()})
+    store.row.update({"arxiv_id": "1706.03762"})
     store.row.update(values)
     return store
 
@@ -162,3 +163,25 @@ def test_one_bad_paper_does_not_stop_the_rest_and_arxiv_is_not_hurried(
     # The log names fields, never their values or a fault's text.
     assert "authors" in caplog.text
     assert "Doe" not in caplog.text and "text from a paper" not in caplog.text
+
+
+def test_a_paper_missing_only_its_arxiv_id_gets_it_without_asking_arxiv() -> None:
+    arxiv = FakeArxiv()
+    store = ready(arxiv_id=None, year=2017, authors=[{"family": "Doe"}])
+    assert run(store, arxiv) == "filled"
+    assert arxiv.asked == []
+    assert store.writes == [{"arxiv_id": "1706.03762", "metadata_sources": {"arxiv_id": "pdf"}}]
+
+
+def test_the_printed_id_is_filled_even_when_arxiv_does_not_answer() -> None:
+    store = ready(arxiv_id=None)
+    assert run(store, FakeArxiv(None)) == "filled"
+    assert store.writes == [{"arxiv_id": "1706.03762", "metadata_sources": {"arxiv_id": "pdf"}}]
+
+
+def test_the_id_and_what_arxiv_says_are_written_together_each_with_its_source() -> None:
+    store = ready(arxiv_id=None)
+    assert run(store) == "filled"
+    (written,) = store.writes
+    assert written["arxiv_id"] == "1706.03762" and written["year"] == 2017
+    assert written["metadata_sources"] == {"arxiv_id": "pdf", "authors": "arxiv", "year": "arxiv"}

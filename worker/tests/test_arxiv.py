@@ -122,7 +122,7 @@ def test_the_real_request_has_a_short_timeout_and_no_user_data(
     assert ArxivClient().lookup("2309.15217") is not None
     assert seen["url"].startswith("https://export.arxiv.org/")
     assert seen["params"] == {"id_list": "2309.15217", "max_results": "1"}
-    assert seen["timeout"].read == 5.0 and seen["timeout"].connect == 5.0
+    assert seen["timeout"].read == 15.0 and seen["timeout"].connect == 15.0
     assert set(seen["headers"]) == {"User-Agent"} and "@" not in seen["headers"]["User-Agent"]
 
 
@@ -227,7 +227,9 @@ def test_arxiv_with_no_answer_does_not_fail_the_paper() -> None:
     outcome = p.process(PAPER)
     assert outcome.result == "ready" and outcome.stats["arxiv_answered"] is False
     assert store.row is not None and "year" not in store.row
-    assert store.row["metadata_sources"] == {"title": "pdf"}
+    # The printed ID is kept even when arXiv says nothing: it is what the paper shows.
+    assert store.row["metadata_sources"] == {"title": "pdf", "arxiv_id": "pdf"}
+    assert store.row["arxiv_id"]
 
 
 def test_a_real_client_whose_network_is_down_does_not_fail_the_paper() -> None:
@@ -252,3 +254,9 @@ def test_a_multi_word_family_name_is_kept_whole_beside_the_guess() -> None:
 def test_a_pdf_author_has_no_full_name_to_store() -> None:
     values = metadata_values(doc(PDF), None, None)
     assert values["authors"] == [{"family": "Pdf", "given": "Writer"}]
+
+
+def test_only_ascii_digits_make_an_arxiv_id() -> None:
+    # The database refuses other digits, which would stop the paper from becoming ready.
+    stamp = Block("body", "arXiv:\u0662\u0663\u0660\u0669.15217", (Box(1, 0, 0, 1, 1),), None)
+    assert find_arxiv_id([stamp]) is None

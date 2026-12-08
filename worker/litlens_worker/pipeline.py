@@ -25,7 +25,7 @@ from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_
 from litlens_worker.embedder import Embedder
 from litlens_worker.errors import PaperGoneError, Reason, RefusedError
 from litlens_worker.preflight import check_pdf
-from litlens_worker.store import Row, Store
+from litlens_worker.store import DEMO_COLLECTION_ID, Row, Store
 
 log = logging.getLogger("litlens.worker")
 
@@ -37,6 +37,8 @@ RUNNABLE = frozenset({"uploaded", "reading", "parsing", "chunking", "embedding",
 class Outcome:
     result: Literal["ready", "failed", "gone", "skipped"]
     reason: Reason | None = None
+    #: Skipped because published demo answers cite this paper's passages.
+    cited_by_demo: bool = False
     #: Numbers for the logs and the slice report.
     stats: dict[str, Any] = field(default_factory=dict[str, Any])
 
@@ -73,6 +75,7 @@ def metadata_values(
     current_title: object,
     arxiv: ArxivRecord | None = None,
     earlier_sources: object = None,
+    arxiv_id: str | None = None,
 ) -> Row:
     """Only what a source actually said (D20), and which source, in `metadata_sources`.
 
@@ -109,6 +112,8 @@ def metadata_values(
         put("journal", found.journal, "pdf")
     if found.doi:
         put("doi", found.doi, "pdf")
+    if arxiv_id:
+        put("arxiv_id", arxiv_id, "pdf")
     if sources:
         values["metadata_sources"] = sources
     return values
@@ -136,6 +141,12 @@ class Pipeline:
         if paper["status"] not in RUNNABLE:
             # Still "uploading": no job should exist, and the file may be half there.
             return Outcome("skipped")
+        if paper.get("collection_id") == DEMO_COLLECTION_ID and self.store.has_published_answers(
+            paper_id
+        ):
+            # New passages get new ids, and the published answers cite the old ones.
+            log.warning("paper %s not processed again: published answers cite it", paper_id)
+            return Outcome("skipped", cited_by_demo=True)
         try:
             return self._run(paper_id, paper, last_attempt)
         except PaperGoneError:
@@ -213,7 +224,11 @@ class Pipeline:
                 "status": "ready",
                 "progress": 100,
                 **metadata_values(
-                    document, paper.get("title"), record, paper.get("metadata_sources")
+                    document,
+                    paper.get("title"),
+                    record,
+                    paper.get("metadata_sources"),
+                    arxiv_id,
                 ),
             },
         )

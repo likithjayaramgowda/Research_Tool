@@ -25,6 +25,8 @@ class FakeStore:
     log: list[str] = field(default_factory=list[str])
     writes: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     chunks: list[Row] = field(default_factory=list[Row])
+    #: Whether published demo answers cite this paper.
+    cited: bool = False
     #: Called before each paper write, so a test can delete the paper at a chosen moment.
     before_write: Callable[[Mapping[str, Any]], None] = lambda _: None
 
@@ -72,6 +74,10 @@ class FakeStore:
             return False
         self.chunks = rows
         return True
+
+    def has_published_answers(self, paper_id: str) -> bool:
+        self.log.append("cited?")
+        return self.cited
 
     # ── queue ───────────────────────────────────────────────────────────────────────────────
     def read(self, visibility_seconds: int, only_paper: str | None = None) -> Job | None:

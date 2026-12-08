@@ -96,3 +96,35 @@ def test_a_failure_carries_the_status_and_nothing_from_the_body() -> None:
     with pytest.raises(StoreError) as error:
         one.paper(PAPER)
     assert "500" in str(error.value) and "secret detail" not in str(error.value)
+
+
+def cited(*ids: str) -> list[dict[str, object]]:
+    return [{"answer": [{"id": "s1", "text": "t", "citations": list(ids)}]}, {"answer": []}]
+
+
+@pytest.mark.parametrize(("rows", "found"), [([{"id": "c1"}], True), ([], False)])
+def test_whether_published_answers_cite_this_paper(rows: list[object], found: bool) -> None:
+    one, seen = store(
+        httpx2.Response(200, json=cited("c2", "c1", "c2")), httpx2.Response(200, json=rows)
+    )
+    assert one.has_published_answers(PAPER) is found
+    assert seen[1].url.params["paper_id"] == f"eq.{PAPER}"
+    assert seen[1].url.params["id"] == "in.(c1,c2)"
+
+
+def test_with_nothing_published_no_passage_is_read() -> None:
+    one, seen = store(httpx2.Response(200, json=cited()))
+    assert one.has_published_answers(PAPER) is False
+    assert len(seen) == 1
+
+
+def test_not_knowing_what_is_published_is_an_error_not_a_no() -> None:
+    one, _ = store(httpx2.Response(500))
+    with pytest.raises(StoreError):
+        one.has_published_answers(PAPER)
+
+
+def test_papers_without_an_arxiv_id_are_looked_at_again() -> None:
+    one, seen = store(httpx2.Response(200, json=[{"id": PAPER}]))
+    assert one.papers_missing_metadata() == [PAPER]
+    assert "arxiv_id.is.null" in seen[0].url.params["or"]
