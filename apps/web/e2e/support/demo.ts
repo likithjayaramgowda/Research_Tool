@@ -19,6 +19,7 @@ export const DEMO_PAPERS = listed.map((entry, index) => ({
   doi: null,
   publisher: null,
   page_count: 10,
+  arxiv_id: entry.arxiv_id,
   original_filename: `${entry.arxiv_id}${entry.version}.pdf`,
 }));
 

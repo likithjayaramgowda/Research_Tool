@@ -28,6 +28,9 @@ test.describe("the demo desk", { tag: "@ci" }, () => {
     await expect(page.getByTestId("suggested-question")).toHaveText(SUGGESTED);
     await expect(page.getByText("Sample library")).toHaveCount(0);
     await expect(page.getByText("Sample answer")).toHaveCount(0);
+    // No cards or gaps until there is real data for them: no tab bar at all.
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(page.getByRole("tabpanel")).toHaveCount(0);
   });
 
   test("a suggested question shows its prepared answer and its source", async ({ page }) => {
@@ -42,9 +45,27 @@ test.describe("the demo desk", { tag: "@ci" }, () => {
     expect(asked).toEqual([{ question: SUGGESTED[0], scope: "demo" }]);
     const turn = page.getByTestId("turn").first();
     await expect(turn.getByTestId("precomputed-note")).toBeVisible();
+    const reference = turn.locator("[data-reference]");
+    await expect(reference).toContainText(
+      `arXiv. https://doi.org/10.48550/arXiv.${DEMO_PAPERS[0].arxiv_id}`,
+    );
+    await expect(reference.locator("[data-reference-gap]")).toHaveCount(0);
     await turn.locator("button[data-citation-chip]").click();
     await expect(page.getByRole("complementary", { name: "Source" })).toContainText(
       "Test passage for the prepared answer.",
+    );
+  });
+
+  test("a long reference link wraps inside its card on a narrow phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await mockDemoLibrary(page);
+    await page.route("**/api/v1/questions", (route) => route.fulfill(finalOnly(PREPARED)));
+    await page.goto("/demo");
+    await page.getByRole("button", { name: SUGGESTED[0] }).click();
+    const reference = page.locator("[data-reference]");
+    await expect(reference).toBeVisible();
+    expect(await reference.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+      0,
     );
   });
 

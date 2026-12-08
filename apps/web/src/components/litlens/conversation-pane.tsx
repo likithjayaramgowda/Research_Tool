@@ -20,7 +20,7 @@ import { QuestionTurn } from "./question-turn";
 /** The longest question the API takes (api: litlens_core.answer.settings.MAX_QUESTION_CHARS). */
 const MAX_QUESTION = 500;
 
-/** The middle pane: ask a question, read paper cards, check for gaps. */
+/** The middle pane: ask a question, and (outside the demo) read paper cards and gaps. */
 export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
@@ -35,6 +35,66 @@ export function ConversationPane() {
   };
 
   const left = session?.allowance ? questionsLeftText(session.allowance) : null;
+  const demo = scope === "demo" && !sample;
+  const answers = (
+    <>
+      <form className="flex flex-col items-start gap-3" onSubmit={submit}>
+        <label htmlFor="question" className="text-sm font-semibold">
+          {scope === "demo" ? draft("Ask the demo papers") : draft("Ask your papers")}
+        </label>
+        <Textarea
+          id="question"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={MAX_QUESTION}
+          placeholder={
+            demo
+              ? draft("For example, how can hallucinations be detected?")
+              : draft("For example, does irregular sleep affect attention?")
+          }
+          className="max-w-2xl"
+        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button type="submit" disabled={busy || text.trim() === ""}>
+            {busy ? draft("Asking") : "Ask"}
+          </Button>
+          {left && (
+            <span className="text-graphite text-xs" data-testid="questions-left">
+              {left}
+            </span>
+          )}
+        </div>
+      </form>
+
+      {scope !== "demo" && turns.length === 0 && (
+        <EmptyState
+          title={draft("Ask a question.")}
+          description={draft(
+            "Every sentence of the answer points to the passage it came from. If the papers do not say, LitLens says so.",
+          )}
+        />
+      )}
+      {/* Newest first, so the answer to what you just asked sits under the box you typed in. */}
+      <section className="flex flex-col gap-6" aria-label={draft("Answers")}>
+        {[...turns].reverse().map((turn) => (
+          <QuestionTurn key={turn.id} turn={turn} />
+        ))}
+      </section>
+      {demo && <SuggestedQuestions />}
+      {sample && (
+        <section className="flex flex-col gap-3" aria-label={draft("Sample answer")}>
+          <p className="text-graphite text-sm" data-testid="sample-note">
+            {draft("Sample answer, written by hand. Questions you ask are answered live.")}
+          </p>
+          <Answer answer={answer} />
+        </section>
+      )}
+    </>
+  );
+  // The demo has real papers and answers but no cards or gaps yet, so it gets no tabs for them:
+  // sample data beside real papers would read as being about them.
+  if (demo) return <div className="flex flex-col gap-6">{answers}</div>;
+
   return (
     <Tabs defaultValue="answers" className="gap-6">
       <TabsList>
@@ -44,57 +104,7 @@ export function ConversationPane() {
       </TabsList>
 
       <TabsContent value="answers" className="flex flex-col gap-6">
-        <form className="flex flex-col items-start gap-3" onSubmit={submit}>
-          <label htmlFor="question" className="text-sm font-semibold">
-            {scope === "demo" ? draft("Ask the demo papers") : draft("Ask your papers")}
-          </label>
-          <Textarea
-            id="question"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            maxLength={MAX_QUESTION}
-            placeholder={
-              scope === "demo" && !sample
-                ? draft("For example, how can hallucinations be detected?")
-                : draft("For example, does irregular sleep affect attention?")
-            }
-            className="max-w-2xl"
-          />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button type="submit" disabled={busy || text.trim() === ""}>
-              {busy ? draft("Asking") : "Ask"}
-            </Button>
-            {left && (
-              <span className="text-graphite text-xs" data-testid="questions-left">
-                {left}
-              </span>
-            )}
-          </div>
-        </form>
-
-        {scope !== "demo" && turns.length === 0 && (
-          <EmptyState
-            title={draft("Ask a question.")}
-            description={draft(
-              "Every sentence of the answer points to the passage it came from. If the papers do not say, LitLens says so.",
-            )}
-          />
-        )}
-        {/* Newest first, so the answer to what you just asked sits under the box you typed in. */}
-        <section className="flex flex-col gap-6" aria-label={draft("Answers")}>
-          {[...turns].reverse().map((turn) => (
-            <QuestionTurn key={turn.id} turn={turn} />
-          ))}
-        </section>
-        {scope === "demo" && !sample && <SuggestedQuestions />}
-        {sample && (
-          <section className="flex flex-col gap-3" aria-label={draft("Sample answer")}>
-            <p className="text-graphite text-sm" data-testid="sample-note">
-              {draft("Sample answer, written by hand. Questions you ask are answered live.")}
-            </p>
-            <Answer answer={answer} />
-          </section>
-        )}
+        {answers}
       </TabsContent>
 
       <TabsContent value="cards" className="flex flex-col gap-6">
