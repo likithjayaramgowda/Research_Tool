@@ -40,7 +40,7 @@ export async function listDemoPapers(client: SupabaseClient): Promise<DemoPaper[
   const { data, error } = await client
     .from("papers")
     .select(
-      "id, title, authors, year, journal, volume, issue, page_range, doi, publisher, page_count, original_filename",
+      "id, title, authors, year, journal, volume, issue, page_range, doi, publisher, page_count, arxiv_id, original_filename",
     )
     .eq("collection_id", DEMO_COLLECTION_ID)
     .eq("status", "ready")

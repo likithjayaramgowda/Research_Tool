@@ -41,6 +41,8 @@ export interface Paper {
   articlePages?: string;
   /** Not printed for journal articles; kept for when books and reports are supported. */
   publisher?: string;
+  /** The arXiv ID the paper prints, without a version. With no journal, cited as a preprint. */
+  arxivId?: string;
   /** Number of pages in the uploaded PDF. */
   pageCount: number;
   status: PaperStatus;

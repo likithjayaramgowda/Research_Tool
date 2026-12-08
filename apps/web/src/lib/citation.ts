@@ -5,8 +5,9 @@
  * switching style just re-runs these functions. They are pure (no React, no browser) so they are
  * easy to test. Relative imports only, so the test runner can load this file too.
  *
- * Covers journal articles, which is what LitLens papers are. Not covered yet: DOIs, editors,
- * books, and style rules for 7 or more authors. Always check against your own style guide.
+ * Covers journal articles and arXiv preprints (an arXiv ID and no journal). Not covered yet:
+ * journal DOIs, editors, books, and style rules for 7 or more authors. Always check against your
+ * own style guide.
  */
 import type { AnswerData, Author, CitationStyle, Paper } from "./types";
 import { draft } from "@/lib/copy";
@@ -306,6 +307,61 @@ function apaAuthors(authors: Author[]): string {
   return `${names.slice(0, -1).join(", ")}, & ${names[names.length - 1]}`;
 }
 
+/** True for a paper known from arXiv with no journal: nothing about a journal is "missing". */
+export function isPreprint(paper: Paper): boolean {
+  return has(paper.arxivId) && !has(paper.journal);
+}
+
+/**
+ * A preprint's entry: arXiv in place of the journal, and the DOI arXiv gives every article
+ * (https://info.arxiv.org/help/doi.html). It has no version, so it leads to the latest one.
+ */
+function preprintParts(paper: Paper, style: CitationStyle, number: number): Part[] {
+  const id = paper.arxivId!.trim();
+  const year = String(paper.year).trim();
+  const doi = `10.48550/arXiv.${id}`;
+  const url = `https://doi.org/${doi}`;
+  const sentence = sentenceCase(paper.title);
+  switch (style) {
+    case "apa":
+      return [
+        plain(`${apaAuthors(paper.authors)} (${year}). `),
+        { text: sentence, italic: true },
+        plain(`. arXiv. ${url}`),
+      ];
+    case "mla":
+      return [
+        plain(`${mlaAuthors(paper.authors)} “${paper.title}.” `),
+        { text: "arXiv", italic: true },
+        plain(`, ${year}, ${url}.`),
+      ];
+    case "chicago":
+      return [
+        plain(
+          `${chicagoAuthors(paper.authors)}. ${year}. “${paper.title}.” Preprint, arXiv. ${url}.`,
+        ),
+      ];
+    case "harvard":
+      return [
+        plain(
+          `${joinWithAnd(paper.authors.map(harvardName), "and", false)} (${year}) ‘${sentence}’. arXiv. Available at: ${url}.`,
+        ),
+      ];
+    case "ieee":
+      return [
+        plain(
+          `[${number}] ${joinWithAnd(paper.authors.map(ieeeName), "and", true)}, “${sentence},” ${year}, arXiv:${id}. doi: ${doi}.`,
+        ),
+      ];
+    case "vancouver":
+      return [
+        plain(
+          `${number}. ${paper.authors.map(vancouverName).join(", ")}. ${sentence} [preprint]. arXiv; ${year}. Available from: ${url}`,
+        ),
+      ];
+  }
+}
+
 /**
  * The full reference-list entry for a paper, as parts so journals and volumes can be italic and
  * gaps can be marked. The same parts are shown on screen and copied, so the two cannot differ.
@@ -315,6 +371,7 @@ function apaAuthors(authors: Author[]): string {
 export function referenceParts(paper: Paper, style: CitationStyle, number: number): Part[] {
   const missing = missingRequired(paper, style);
   if (missing.length > 0) return [{ text: unusableMessage(style, missing), unusable: true }];
+  if (isPreprint(paper)) return preprintParts(paper, style, number);
 
   const year = String(paper.year).trim();
   const journal = field(paper.journal, "journal", { italic: true });

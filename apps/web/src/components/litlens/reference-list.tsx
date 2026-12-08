@@ -48,7 +48,11 @@ export function ReferenceList({ references, style }: ReferenceListProps) {
           <li
             key={paper.id}
             data-reference=""
-            className={cn("font-serif text-sm leading-relaxed", hanging && "pl-6 -indent-6")}
+            // A preprint's DOI link is one long word: let it break rather than leave the card.
+            className={cn(
+              "font-serif text-sm leading-relaxed wrap-anywhere",
+              hanging && "pl-6 -indent-6",
+            )}
           >
             {referenceParts(paper, style, number).map((part, i) =>
               part.gap ? (

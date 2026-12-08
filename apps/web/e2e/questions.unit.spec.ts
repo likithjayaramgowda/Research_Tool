@@ -263,6 +263,12 @@ test.describe("the answer, as the components draw it", () => {
     expect(first.removed).toBe(2);
   });
 
+  test("a paper keeps its arXiv ID, which is what makes it a preprint", () => {
+    const wire = { id: "p", title: "T", authors: [], year: 2023, journal: null, volume: null };
+    const rest = { issue: null, page_range: null, doi: null, publisher: null, page_count: 3 };
+    expect(toPaper({ ...wire, ...rest, arxiv_id: "2309.15217" }).arxivId).toBe("2309.15217");
+  });
+
   test("a paper keeps exactly what the API knew and invents nothing", () => {
     const paper = toPaper({
       id: "p",
@@ -277,6 +283,7 @@ test.describe("the answer, as the components draw it", () => {
       publisher: null,
       page_count: null,
     });
+    expect(paper.arxivId).toBeUndefined();
     expect(paper.title).toBe("");
     expect(paper.year).toBeUndefined();
     expect(paper.volume).toBeUndefined();

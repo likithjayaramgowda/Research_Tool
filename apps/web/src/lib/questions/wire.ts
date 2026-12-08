@@ -21,6 +21,8 @@ export interface WirePaper {
   doi: string | null;
   publisher: string | null;
   page_count: number | null;
+  /** Absent in answers served before the column existed. */
+  arxiv_id?: string | null;
 }
 
 export interface WireSource {
@@ -159,6 +161,7 @@ export function toPaper(wire: WirePaper): Paper {
     issue: text(wire.issue),
     articlePages: text(wire.page_range),
     publisher: text(wire.publisher),
+    arxivId: text(wire.arxiv_id),
     pageCount: wire.page_count ?? 0,
     status: "ready",
   };

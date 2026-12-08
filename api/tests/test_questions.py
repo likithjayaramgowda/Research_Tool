@@ -67,6 +67,7 @@ def chunk_row(chunk_id: str, paper_id: str, text: str, page: int, title: str) ->
             "doi": None,
             "publisher": None,
             "page_count": 18,
+            "arxiv_id": "2309.15217",
             "metadata_sources": {"title": "pdf"},
         },
     }
@@ -211,6 +212,7 @@ def test_a_question_is_answered_with_checked_citations(rig: Rig) -> None:
         P2: "Timed Light and Drift",
     }
     assert answer["papers"][0]["authors"] == [{"family": "Calloway", "given": "Aisha"}]
+    assert answer["papers"][0]["arxiv_id"] == "2309.15217"  # the web cites it as a preprint
     assert (answer["model"], answer["prompt_version"]) == (MODEL, "answer@4")
     assert answer["sources_sent"] == 3  # three passages were sent; two were cited
     assert answer["usage"] == {"input_tokens": 4700, "output_tokens": 120}

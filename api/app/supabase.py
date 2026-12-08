@@ -241,7 +241,7 @@ class UserSupabase:
                 "select": (
                     "id,paper_id,section,page_start,page_end,text,"
                     "papers(id,title,authors,year,journal,volume,issue,page_range,doi,"
-                    "publisher,page_count,metadata_sources)"
+                    "publisher,page_count,arxiv_id,metadata_sources)"
                 ),
                 "id": f"in.({','.join(chunk_ids)})",
             }

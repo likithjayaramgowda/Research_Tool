@@ -148,6 +148,7 @@ def _paper(row: Row) -> Row:
         "page_range": row.get("page_range"),
         "doi": row.get("doi"),
         "publisher": row.get("publisher"),
+        "arxiv_id": row.get("arxiv_id"),
         "page_count": row.get("page_count"),
         "metadata_sources": row.get("metadata_sources") or {},
     }

@@ -5,6 +5,7 @@ import {
   gapText,
   inTextLabel,
   isCitationStyle,
+  isPreprint,
   missingRequired,
   referenceOrder,
   referenceParts,
@@ -366,5 +367,64 @@ test.describe("shortTitle: what a chip can hold", () => {
     const exact = "word ".repeat(6) + "ab";
     expect(exact).toHaveLength(SHORT_TITLE_MAX);
     expect(shortTitle(exact)).toBe(exact);
+  });
+});
+
+test.describe("arXiv preprints", () => {
+  const preprint: Paper = {
+    id: "x",
+    title: "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+    authors: [
+      { family: "Es", given: "Shahul" },
+      { family: "James", given: "Jithin" },
+    ],
+    year: 2023,
+    arxivId: "2309.15217",
+    pageCount: 8,
+    status: "ready",
+  };
+  const url = "https://doi.org/10.48550/arXiv.2309.15217";
+  const title = "Ragas: Automated evaluation of retrieval augmented generation";
+  const expected: Record<CitationStyle, string> = {
+    apa: `Es, S., & James, J. (2023). ${title}. arXiv. ${url}`,
+    mla: `Es, Shahul, and Jithin James. “${preprint.title}.” arXiv, 2023, ${url}.`,
+    chicago: `Es, Shahul, and Jithin James. 2023. “${preprint.title}.” Preprint, arXiv. ${url}.`,
+    harvard: `Es, S. and James, J. (2023) ‘${title}’. arXiv. Available at: ${url}.`,
+    ieee: `[3] S. Es and J. James, “${title},” 2023, arXiv:2309.15217. doi: 10.48550/arXiv.2309.15217.`,
+    vancouver: `3. Es S, James J. ${title} [preprint]. arXiv; 2023. Available from: ${url}`,
+  };
+
+  for (const [style, text] of Object.entries(expected) as [CitationStyle, string][]) {
+    test(`${style} cites arXiv and marks nothing missing`, () => {
+      expect(referenceText(preprint, style, 3)).toBe(text);
+      expect(referenceParts(preprint, style, 3).some((p) => p.gap)).toBe(false);
+    });
+  }
+
+  test("APA italicises the title; MLA italicises arXiv", () => {
+    const italic = (style: CitationStyle) =>
+      referenceParts(preprint, style, 1)
+        .filter((p) => p.italic)
+        .map((p) => p.text);
+    expect(italic("apa")).toEqual([title]);
+    expect(italic("mla")).toEqual(["arXiv"]);
+  });
+
+  test("with a journal it is a journal article, gaps and all", () => {
+    const published = { ...preprint, journal: "A Journal" };
+    expect(isPreprint(published)).toBe(false);
+    expect(referenceText(published, "apa", 1)).toContain("A Journal, [volume missing]");
+    expect(referenceText(published, "apa", 1)).not.toContain("arXiv");
+  });
+
+  test("with no arXiv ID the journal is still marked missing", () => {
+    const unknown = { ...preprint, arxivId: undefined };
+    expect(isPreprint(unknown)).toBe(false);
+    expect(referenceText(unknown, "apa", 1)).toContain("[journal missing]");
+  });
+
+  test("without authors it still cannot be formatted", () => {
+    const [only] = referenceParts({ ...preprint, authors: [] }, "apa", 1);
+    expect(only.unusable).toBe(true);
   });
 });
