@@ -110,6 +110,9 @@ class LLMClient:
     def _through_chain[T](self, attempt: Callable[[str], T]) -> tuple[str, T]:
         """Run `attempt(model)` on the first model that works, sitting out those that cannot."""
         waited = False
+        # Passes allowed for a pause that ended while other models were being asked. Bounded, so
+        # a model that keeps saying "retry after 0 s" cannot keep us here.
+        free_passes = len(self.models)
         while True:
             for model in self._ready():
                 try:
@@ -126,6 +129,10 @@ class LLMClient:
                 for m in self.models
                 if self._aside_why.get(m) == "quota" and not self._aside_daily[m]
             ]
+            if busy and min(busy) <= 0 and free_passes:
+                # Ready already: ask it again without spending the one wait.
+                free_passes -= 1
+                continue
             if busy and min(busy) <= self.max_wait_s and not waited:
                 waited = True
                 self.sleep(max(min(busy), 0.0))

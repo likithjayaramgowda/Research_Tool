@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import pytest
 from fake_llm import FakeClock, FakeProvider
 from pydantic import BaseModel, ConfigDict
@@ -9,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from litlens_core.llm import (
     PING,
     AllUnavailableError,
+    Completion,
     InvalidOutputError,
     Limits,
     LLMClient,
@@ -17,6 +20,7 @@ from litlens_core.llm import (
     ProviderRejectedError,
     ProviderUnavailableError,
     RateLimitedError,
+    Request,
     Usage,
 )
 
@@ -110,6 +114,42 @@ def test_the_wait_happens_once_per_call_not_in_a_loop() -> None:
         client.complete(PING, word="x")
     assert len(clock.slept) == 1
     assert len(provider.seen) == 4  # two models, before and after the single pause
+
+
+@dataclass
+class SlowProvider(FakeProvider):
+    """Calls to `slow` take time, so another model's pause can end while one is being asked."""
+
+    clock: FakeClock = field(default_factory=FakeClock)
+    slow: str = B
+    seconds: float = 6.0
+
+    def complete(self, request: Request) -> Completion:
+        if request.model == self.slow:
+            self.clock.now += self.seconds
+        return super().complete(request)
+
+
+def test_a_pause_that_ended_meanwhile_does_not_use_up_the_one_wait() -> None:
+    # Seen with real 429s (2026-12-08): the wait was spent on 0 s and the question refused.
+    clock = FakeClock()
+    script: dict[str, list[str | Exception]] = {
+        A: [RateLimitedError(5), RateLimitedError(9), "answered"],
+        B: [RateLimitedError(30)],
+    }
+    provider = SlowProvider(script, clock=clock)
+    client = LLMClient(provider, [A, B], sleep=clock.sleep, clock=clock)
+    assert client.complete(PING, word="x").output == "answered"
+    assert clock.slept == [pytest.approx(9)]
+
+
+def test_models_that_keep_asking_for_no_wait_are_not_asked_for_ever() -> None:
+    now = RateLimitedError(0.0)
+    client, provider, clock = make({A: [now], B: [now]})
+    with pytest.raises(ProviderExhaustedError):
+        client.complete(PING, word="x")
+    # The first pass, one free pass per model, and one after the single (empty) wait.
+    assert len(provider.seen) == 8 and clock.slept == [0.0]
 
 
 def test_an_outage_moves_on_and_a_total_outage_is_not_called_quota() -> None:
