@@ -265,6 +265,36 @@ Vercel if the poke did not get through.
 `uv run python -m litlens_worker.local --watch`. For Docling, first
 `uv sync --all-packages --extra parse`.
 
+## 9. The demo library (slice 2.6, ADR 0022)
+Only the worker writes the demo (D31). Both steps below are run by hand and change **production**.
+
+**Papers.** List each one in `apps/web/src/lib/demo/papers.json` (arXiv ID, version, title, licence
+URL, SHA-256 of the PDF) after checking its licence on its arXiv page (CC BY only, D14). Put the
+PDFs in one folder, named `<arxiv id><version>.pdf`, then:
+```sh
+uv run modal run -m litlens_worker.app::demo_add --folder <folder>
+```
+A file whose SHA-256 is not the listed one is refused. A paper already `ready` is left alone, so
+published answers keep their passages. If it reports authors or year not from arXiv (arXiv was
+slow), run `refresh_metadata` (section 8: dry run first), then `demo_add` again to check.
+
+**Answers.** Edit `docs/demo/questions.json`, then:
+```sh
+set -a; . ./.env.local; set +a                       # GROQ_API_KEY
+uv run python scripts/demo_answers.py draft          # or --only 3,5
+```
+Read `docs/demo/review-sheet.md`: every sentence beside the passages it cites. Publish only what a
+person approved (open item 19); `--without` drops single sentences:
+```sh
+uv run python scripts/demo_answers.py publish --approved 1,2,5 --without 2.3
+```
+`publish` replaces all published answers with the ones given. Processing a demo paper again
+(`--again`) gives its passages new ids, so draft, review and publish again afterwards; until then
+an answer whose passage is gone is not served, and the question goes to the live path.
+
+Search timing on the hosted demo (read only):
+`supabase db query --remote -f supabase/checks/hybrid_search_timing_demo.sql`
+
 ## Check a cron run
 - **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means
   the run went through the rewrite, passed the secret check and reached the database.
