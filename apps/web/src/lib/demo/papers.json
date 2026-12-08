@@ -8,6 +8,14 @@
     "sha256": "6eaf694cd39a7273d2ff020676cafec1c9eefeea616bbed43e77ff2cefc5b5fa"
   },
   {
+    "arxiv_id": "2309.15217",
+    "version": "v2",
+    "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "6c24762a3f277fd120ed1adf34b01420ecf92f18ff6d1b5435fa0a09cb804ecb"
+  },
+  {
     "arxiv_id": "2310.01558",
     "version": "v2",
     "title": "Making Retrieval-Augmented Language Models Robust to Irrelevant Context",
