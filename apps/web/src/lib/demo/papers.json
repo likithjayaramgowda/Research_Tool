@@ -1,0 +1,74 @@
+[
+  {
+    "arxiv_id": "2303.08896",
+    "version": "v3",
+    "title": "SelfCheckGPT: Zero-Resource Black-Box Hallucination Detection for Generative Large Language Models",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "6eaf694cd39a7273d2ff020676cafec1c9eefeea616bbed43e77ff2cefc5b5fa"
+  },
+  {
+    "arxiv_id": "2310.01558",
+    "version": "v2",
+    "title": "Making Retrieval-Augmented Language Models Robust to Irrelevant Context",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "e178520f788d43a161f55908938b93d48fb6d929fd2c0d7c408ea52208842908"
+  },
+  {
+    "arxiv_id": "2310.11511",
+    "version": "v1",
+    "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "d9eaa1398abac0df67a9d0933a5bf8b6d9d83d2e72da2a486073cd842dd52978"
+  },
+  {
+    "arxiv_id": "2311.09476",
+    "version": "v2",
+    "title": "ARES: An Automated Evaluation Framework for Retrieval-Augmented Generation Systems",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "16f092b08cce88da551a15a978b51721199e93dc95df406089813411fa51ebec"
+  },
+  {
+    "arxiv_id": "2312.06648",
+    "version": "v3",
+    "title": "Dense X Retrieval: What Retrieval Granularity Should We Use?",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "307d756e825845e1b8c60306151c5c53d95d025d5352e3afd22030208911d3d1"
+  },
+  {
+    "arxiv_id": "2401.05856",
+    "version": "v1",
+    "title": "Seven Failure Points When Engineering a Retrieval Augmented Generation System",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "e5f7855c1233955890ed9fc58b5f554f8409a97f257181d5bd0b5278162dd1fd"
+  },
+  {
+    "arxiv_id": "2404.12272",
+    "version": "v1",
+    "title": "Who Validates the Validators? Aligning LLM-Assisted Evaluation of LLM Outputs with Human Preferences",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "878149396d6ff3e025295192dda661d09894284d6790a4775de70eddad963f05"
+  },
+  {
+    "arxiv_id": "2407.11005",
+    "version": "v2",
+    "title": "RAGBench: Explainable Benchmark for Retrieval-Augmented Generation Systems",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "16aace98845b357ad8285d88e2277b4f878b44a7498817454230a114a2d71d92"
+  },
+  {
+    "arxiv_id": "2408.08067",
+    "version": "v2",
+    "title": "RAGChecker: A Fine-grained Framework for Diagnosing Retrieval-Augmented Generation",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-08",
+    "sha256": "1034bf8f0b909895540e093f2d42d6d81f1dfae51711fcf1b0379dc834c084c2"
+  }
+]

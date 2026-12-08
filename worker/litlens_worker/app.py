@@ -1,6 +1,6 @@
 """Modal: a thin wrapper around the pipeline, and nothing more (ADR 0015).
 
-Four functions:
+Four functions run the service:
 
 * `wake` is a web endpoint the API pokes when an upload finishes. Modal's proxy auth refuses a
   caller without the token pair, so a stranger cannot start anything.
@@ -11,6 +11,10 @@ Four functions:
   authors and year for ready papers that lack them (backfill.py). A dry run unless `--write` is
   given. Nothing calls it on its own.
 
+Three more write the demo library, only when the owner runs them (demo.py, docs/deploy.md):
+`add_demo_paper` (through `modal run -m litlens_worker.app::demo_add --folder <PDFs>`),
+`demo_search` and `publish_demo_answers` (both through scripts/demo_answers.py).
+
 Deploy from the repository root: `uv run modal deploy -m litlens_worker.app` (docs/deploy.md).
 
 The pipeline itself is imported inside the functions, because the two images differ: the small
@@ -19,6 +23,7 @@ one has no Docling.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Callable
@@ -29,6 +34,7 @@ from typing import TYPE_CHECKING
 import modal
 
 if TYPE_CHECKING:
+    from litlens_worker.demo import DemoAnswer, DemoPaper, DemoStore
     from litlens_worker.pipeline import Pipeline
     from litlens_worker.store import Queue
 
@@ -184,3 +190,76 @@ def refresh_metadata(write: bool = False) -> dict[str, dict[str, object]]:
     )
     outcomes = refresh_all(store, PdfiumParser(), ArxivClient(), write=write)
     return {paper_id: dict(outcome) for paper_id, outcome in outcomes.items()}
+
+
+# ── the demo library ────────────────────────────────────────────────────────────────────────
+def _demo_store() -> DemoStore:
+    from litlens_worker.demo import DemoStore
+    from litlens_worker.store import client
+
+    return DemoStore(client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]))
+
+
+@app.function(
+    image=parse_image,
+    secrets=[secret],
+    cpu=4.0,
+    memory=4096,
+    timeout=TIMEOUT_SECONDS,
+    max_containers=1,
+    scaledown_window=SCALEDOWN_SECONDS,
+    retries=0,
+)
+def add_demo_paper(entry: DemoPaper, data: bytes, again: bool = False) -> dict[str, object]:
+    from litlens_worker.demo import add_paper
+
+    _log_to_stdout()
+    queue, pipeline = _pipeline()
+    return add_paper(queue, _demo_store(), pipeline, entry, data, again=again)  # type: ignore[arg-type]
+
+
+@app.function(
+    image=light_image, secrets=[secret], max_containers=1, timeout=300, scaledown_window=30
+)
+def demo_search(
+    questions: list[str], match_count: int, candidates: int, rrf_k: int
+) -> list[dict[str, object]]:
+    from litlens_worker.demo import search
+    from litlens_worker.embedder import EdgeEmbedder
+
+    demo = _demo_store()
+    return search(
+        demo,
+        EdgeEmbedder(demo.http),
+        questions,
+        match_count=match_count,
+        candidates=candidates,
+        rrf_k=rrf_k,
+    )
+
+
+@app.function(
+    image=light_image, secrets=[secret], max_containers=1, timeout=120, scaledown_window=2
+)
+def publish_demo_answers(answers: list[DemoAnswer]) -> int:
+    from litlens_worker.demo import publish
+
+    return publish(_demo_store(), answers)
+
+
+#: The list of demo papers, which the web app reads too (it shows each one's licence).
+DEMO_MANIFEST = "apps/web/src/lib/demo/papers.json"
+
+
+@app.local_entrypoint()
+def demo_add(folder: str, again: bool = False) -> None:
+    """Add every listed paper from `folder` (named <arxiv id><version>.pdf), one at a time."""
+    manifest = Path(__file__).resolve().parents[2] / DEMO_MANIFEST
+    failed = 0
+    for entry in json.loads(manifest.read_text()):
+        data = (Path(folder) / f"{entry['arxiv_id']}{entry['version']}.pdf").read_bytes()
+        result = add_demo_paper.remote(entry, data, again)
+        print(json.dumps(result), flush=True)
+        failed += bool(result["problems"])
+    if failed:
+        raise SystemExit(f"{failed} demo papers have problems")

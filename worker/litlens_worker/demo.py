@@ -1,0 +1,243 @@
+"""The demo library's only writer (D31): add its papers, read for answers, publish the answers.
+
+Everything here needs the service-role key, which only the worker holds (D22). Nothing is
+automatic: the owner runs each step by hand (`modal run`, see app.py and docs/deploy.md).
+
+* `add_paper` puts one listed PDF into the demo collection and processes it with the same
+  pipeline as any upload. Only a file whose SHA-256 is on the list is accepted, so no wrong
+  file can end up in a library everyone reads. Its title becomes the one on the list (arXiv's).
+* `search` returns what the question API would find in the demo, so a suggested answer can be
+  prepared from it.
+* `publish` replaces the precomputed answers, after checking every citation points at a passage
+  of a ready demo paper.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, TypedDict, cast
+from urllib.parse import quote
+
+import httpx2
+
+from litlens_worker.embedder import Embedder
+from litlens_worker.store import BUCKET, Row, Store, StoreError
+
+if TYPE_CHECKING:
+    from litlens_worker.pipeline import Pipeline
+
+#: The one demo collection (D21): a fixed id, written into the first migration.
+DEMO_COLLECTION_ID = "00000000-0000-0000-0000-0000000000de"
+#: The columns the question API reads (api/app/supabase.py), plus what `publish` checks.
+CHUNK_COLUMNS = (
+    "id,paper_id,section,page_start,page_end,text,"
+    "papers(id,title,authors,year,journal,volume,issue,page_range,doi,"
+    "publisher,page_count,metadata_sources,collection_id,status)"
+)
+MAX_QUESTION_CHARS = 500
+
+
+class DemoPaper(TypedDict):
+    """One line of apps/web/src/lib/demo/papers.json."""
+
+    arxiv_id: str
+    version: str
+    title: str
+    licence_url: str
+    sha256: str
+
+
+class DemoAnswer(TypedDict):
+    question: str
+    #: [{"id": "s1", "text": "...", "citations": ["<chunk id>", ...]}, ...]
+    answer: list[Row]
+    model: str
+    prompt_version: str
+    #: When the answer was generated, ISO 8601.
+    created_at: str
+
+
+class DemoRefusedError(Exception):
+    pass
+
+
+def paper_id(arxiv_id: str) -> str:
+    """The same id every run, so running again finds the same paper instead of adding another."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://arxiv.org/abs/{arxiv_id}"))
+
+
+def _ok(response: httpx2.Response, doing: str) -> object:
+    if not response.is_success:
+        raise StoreError(f"{doing}: status {response.status_code}")
+    return response.json() if response.content else None
+
+
+@dataclass
+class DemoStore:
+    http: httpx2.Client
+
+    def upload(self, path: str, data: bytes) -> None:
+        response = self.http.post(
+            f"/storage/v1/object/{BUCKET}/{quote(path)}",
+            content=data,
+            headers={"Content-Type": "application/pdf", "x-upsert": "true"},
+        )
+        _ok(response, "storing the demo file")
+
+    def insert_paper(self, row: Row) -> None:
+        _ok(self.http.post("/rest/v1/papers", json=row), "adding the demo paper")
+
+    def hybrid_search(
+        self, text: str, vector: Sequence[float], match_count: int, candidates: int, rrf_k: int
+    ) -> list[Row]:
+        response = self.http.post(
+            "/rest/v1/rpc/hybrid_search",
+            json={
+                "query_text": text,
+                "query_embedding": "[" + ",".join(f"{v:.7g}" for v in vector) + "]",
+                "collection": DEMO_COLLECTION_ID,
+                "match_count": match_count,
+                "candidates": candidates,
+                "rrf_k": rrf_k,
+            },
+        )
+        return cast(list[Row], _ok(response, "searching the demo"))
+
+    def chunks(self, chunk_ids: Sequence[str]) -> list[Row]:
+        response = self.http.get(
+            "/rest/v1/chunks",
+            params={"select": CHUNK_COLUMNS, "id": f"in.({','.join(chunk_ids)})"},
+        )
+        return cast(list[Row], _ok(response, "reading passages"))
+
+    def replace_answers(self, rows: list[Row]) -> None:
+        """Delete all, then insert in one statement. A failed insert leaves the demo with no
+        precomputed answers until it is run again; it never leaves half a set."""
+        _ok(
+            self.http.delete("/rest/v1/demo_answers", params={"position": "gte.0"}),
+            "removing the old answers",
+        )
+        if rows:
+            _ok(self.http.post("/rest/v1/demo_answers", json=rows), "adding the answers")
+
+
+def add_paper(
+    store: Store,
+    demo: DemoStore,
+    pipeline: Pipeline,
+    entry: DemoPaper,
+    data: bytes,
+    *,
+    again: bool = False,
+) -> Row:
+    """One listed paper, from its bytes to ready. Returns what was stored, and any problem.
+
+    A paper that is already ready is left alone unless `again`: processing it again would give
+    its passages new ids and break the published answers that cite them.
+    """
+    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise DemoRefusedError(f"{entry['arxiv_id']}: this is not the listed file")
+    found = paper_id(entry["arxiv_id"])
+    path = f"demo/{found}.pdf"
+    existing = store.paper(found)
+    if existing is None:
+        demo.upload(path, data)
+        demo.insert_paper(
+            {
+                "id": found,
+                "collection_id": DEMO_COLLECTION_ID,
+                "storage_path": path,
+                "original_filename": f"{entry['arxiv_id']}{entry['version']}.pdf",
+                "file_size_bytes": len(data),
+                "status": "uploaded",
+            }
+        )
+    stats: Mapping[str, Any] = {}
+    if existing is None or existing["status"] != "ready" or again:
+        stats = pipeline.process(found).stats
+    row = store.paper(found) or {}
+    sources = cast(dict[str, str], row.get("metadata_sources") or {})
+    # arXiv's own title, from the list: PDFs often print theirs in capitals, and the PDF's
+    # title otherwise wins (D33). Demo papers only.
+    if row.get("status") == "ready" and row.get("title") != entry["title"]:
+        sources = {**sources, "title": "arxiv"}
+        store.update_paper(found, {"title": entry["title"], "metadata_sources": sources})
+        row = {**row, "title": entry["title"]}
+    problems: list[str] = []
+    if row.get("status") != "ready":
+        problems.append(f"status is {row.get('status')}")
+    problems.extend(
+        f"{name} is not from arXiv"
+        for name in ("authors", "year")
+        if not row.get(name) or sources.get(name) != "arxiv"
+    )
+    return {
+        "arxiv_id": entry["arxiv_id"],
+        "paper_id": found,
+        "title": row.get("title"),
+        "year": row.get("year"),
+        "authors": len(cast(list[object], row.get("authors") or [])),
+        "chunks": stats.get("chunks"),
+        "pages": stats.get("pages"),
+        "seconds": stats.get("total_seconds"),
+        "problems": problems,
+    }
+
+
+def search(
+    demo: DemoStore,
+    embedder: Embedder,
+    questions: Sequence[str],
+    *,
+    match_count: int,
+    candidates: int,
+    rrf_k: int,
+) -> list[Row]:
+    """For each question: the vector-and-keyword hits and the passages, as the API would get."""
+    results: list[Row] = []
+    for question in questions:
+        _, (vector,) = embedder.embed([question], lambda _fraction: None)
+        hits = demo.hybrid_search(question, vector, match_count, candidates, rrf_k)
+        rows = demo.chunks([str(h["chunk_id"]) for h in hits]) if hits else []
+        results.append({"question": question, "hits": hits, "chunks": rows})
+    return results
+
+
+def _check_answer(answer: DemoAnswer) -> set[str]:
+    """The chunk ids it cites; refused if anything shown would be uncited or empty (D35)."""
+    question = answer["question"]
+    if not question or question != " ".join(question.split()) or len(question) > MAX_QUESTION_CHARS:
+        raise DemoRefusedError(f"not a tidy question: {question!r}")
+    if not answer["answer"] or not answer["model"] or not answer["prompt_version"]:
+        raise DemoRefusedError(f"incomplete answer: {question!r}")
+    cited: set[str] = set()
+    for sentence in answer["answer"]:
+        citations = cast(list[str], sentence.get("citations") or [])
+        if not str(sentence.get("text") or "").strip() or not citations:
+            raise DemoRefusedError(f"a sentence without text or citation: {question!r}")
+        cited.update(citations)
+    return cited
+
+
+def publish(demo: DemoStore, answers: Sequence[DemoAnswer]) -> int:
+    """Replace the precomputed answers with these, in this order. Checks all before writing."""
+    cited: set[str] = set()
+    for answer in answers:
+        cited |= _check_answer(answer)
+    if len({a["question"] for a in answers}) != len(answers):
+        raise DemoRefusedError("two answers have the same question")
+    rows = demo.chunks(sorted(cited)) if cited else []
+    usable = {
+        str(r["id"])
+        for r in rows
+        if r["papers"]["collection_id"] == DEMO_COLLECTION_ID and r["papers"]["status"] == "ready"
+    }
+    if cited - usable:
+        raise DemoRefusedError(f"{len(cited - usable)} cited passages are not in the ready demo")
+    demo.replace_answers(
+        [{"position": position, **answer} for position, answer in enumerate(answers, start=1)]
+    )
+    return len(answers)
