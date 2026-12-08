@@ -164,6 +164,22 @@ select n, name, ok, actual from (values
            and qual not like '%can_read_collection%' and qual not like '%paper_collection%')
         from pg_policies where schemaname = 'public' and tablename = 'chunks'),
      (select coalesce(string_agg(cmd || ' ' || regexp_replace(qual, '\s+', ' ', 'g'), '; '), 'no policies')
-        from pg_policies where schemaname = 'public' and tablename = 'chunks'))
+        from pg_policies where schemaname = 'public' and tablename = 'chunks')),
+ (25, 'replace_demo_answers exists once, runs as the caller, for the service role only',
+     (select count(*) = 1 and not bool_or(p.prosecdef)
+         and not bool_or(has_function_privilege('anon', p.oid, 'execute'))
+         and not bool_or(has_function_privilege('authenticated', p.oid, 'execute'))
+         and bool_and(has_function_privilege('service_role', p.oid, 'execute'))
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'replace_demo_answers'),
+     (select coalesce(string_agg(format('definer=%s anon=%s authenticated=%s service=%s', p.prosecdef,
+               has_function_privilege('anon', p.oid, 'execute'),
+               has_function_privilege('authenticated', p.oid, 'execute'),
+               has_function_privilege('service_role', p.oid, 'execute')), '; '), 'missing')
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'replace_demo_answers')),
+ (26, 'papers.arxiv_id exists and only an arXiv ID fits in it',
+     exists (select 1 from pg_constraint where conrelid = 'public.papers'::regclass and contype = 'c'
+              and pg_get_constraintdef(oid) like '%arxiv_id%'),
+     (select coalesce(string_agg(conname, ','), 'no check') from pg_constraint
+       where conrelid = 'public.papers'::regclass and pg_get_constraintdef(oid) like '%arxiv_id%'))
 ) as t(n, name, ok, actual)
 order by n;
