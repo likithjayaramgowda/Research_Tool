@@ -5,11 +5,12 @@ Run from the repository root. The Groq key comes from the environment (`.env.loc
     set -a; . ./.env.local; set +a
     uv run python scripts/demo_answers.py draft              # every question
     uv run python scripts/demo_answers.py draft --only 3,5   # again, after editing those
-    uv run python scripts/demo_answers.py publish --approved 1,2,3
+    uv run python scripts/demo_answers.py publish --approved 1,2,3 --without 3.2
 
 `draft` writes docs/demo/drafts.json and docs/demo/review-sheet.md. A person reads the sheet:
 every sentence next to the full text of the passages it cites. Nothing reaches the site until
-`publish`, which sends only the numbers given.
+`publish`, which sends only the numbers given, less any sentences named by `--without` (their
+numbers on the sheet). Taking a sentence out is the only edit there is: nothing is rewritten.
 
 An answer is produced by the API's own `ask()`: the same search, prompt, model chain and checks
 as a live question. The only difference is where the passages come from: the worker reads the
@@ -188,25 +189,43 @@ def review_sheet(drafts: Sequence[Row]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def approved_answers(drafts: Sequence[Row], numbers: Sequence[int]) -> list[Row]:
-    """The approved drafts, in the order given, shaped for the worker's `publish`."""
+def approved_answers(
+    drafts: Sequence[Row], numbers: Sequence[int], without: Sequence[str] = ()
+) -> list[Row]:
+    """The approved drafts, in the order given, shaped for the worker's `publish`.
+
+    `without` names sentences to leave out, as the sheet numbers them ("3.6"). A name that
+    matches nothing approved stops everything: a typo must not publish the sentence it meant.
+    """
     by_number = {d["number"]: d for d in drafts}
+    unused = set(without)
     chosen: list[Row] = []
     for number in numbers:
         item = by_number.get(number)
         if item is None or item["status"] != "answered":
             raise SystemExit(f"question {number} has no answer to publish")
-        chosen.append(
-            {
-                key: item[key]
-                for key in ("question", "answer", "model", "prompt_version", "created_at")
-            }
-        )
+        kept: list[Row] = []
+        for position, sentence in enumerate(item["answer"], start=1):
+            name = f"{number}.{position}"
+            if name in without:
+                unused.discard(name)
+            else:
+                kept.append(sentence)
+        if not kept:
+            raise SystemExit(f"question {number} would have no sentence left")
+        stored = {key: item[key] for key in ("question", "model", "prompt_version", "created_at")}
+        chosen.append({**stored, "answer": kept})
+    if unused:
+        raise SystemExit(f"no approved sentence is numbered {', '.join(sorted(unused))}")
     return chosen
 
 
+def names_of(text: str) -> list[str]:
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
 def numbers_of(text: str) -> list[int]:
-    return [int(part) for part in text.split(",") if part.strip()]
+    return [int(part) for part in names_of(text)]
 
 
 @contextmanager
@@ -261,12 +280,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Draft or publish the demo answers.")
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("draft").add_argument("--only", type=numbers_of, default=[])
-    steps.add_parser("publish").add_argument("--approved", type=numbers_of, required=True)
+    publishing = steps.add_parser("publish")
+    publishing.add_argument("--approved", type=numbers_of, required=True)
+    publishing.add_argument("--without", type=names_of, default=[])
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
 
     if args.step == "publish":
-        answers = approved_answers(json.loads(DRAFTS.read_text()), args.approved)
+        answers = approved_answers(json.loads(DRAFTS.read_text()), args.approved, args.without)
         with worker() as modal_app:
             print(f"published {modal_app.publish_demo_answers.remote(answers)} answers")
         return 0

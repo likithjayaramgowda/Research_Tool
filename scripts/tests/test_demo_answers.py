@@ -81,8 +81,22 @@ def test_only_approved_answers_are_published_in_the_order_given() -> None:
             script.approved_answers(drafts, bad)
 
 
-def test_numbers() -> None:
+def test_numbers_and_names() -> None:
     assert script.numbers_of("1,3, 5,") == [1, 3, 5]
+    assert script.names_of("3.6, 4.4,") == ["3.6", "4.4"]
+
+
+def test_a_named_sentence_is_left_out_and_nothing_else_changes() -> None:
+    drafts = [drafted(1), drafted(2)]
+    first, second = script.approved_answers(drafts, [1, 2], ["1.1"])
+    assert first["answer"] == drafts[0]["answer"][1:]
+    assert second["answer"] == drafts[1]["answer"]
+
+
+@pytest.mark.parametrize("without", [["1.9"], ["2.1"], ["1.1", "1.2"]])
+def test_a_wrong_or_total_removal_publishes_nothing(without: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        script.approved_answers([drafted(1), drafted(2)], [1], without)
 
 
 def test_a_real_429_and_the_wait_are_recorded() -> None:
