@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 
 import { useCitationStyle } from "@/components/citation/citation-style-provider";
-import { inTextLabel, referenceOrder, shortName, styleInfo } from "@/lib/citation";
+import { inTextLabel, referenceOrder, sourceName, styleInfo } from "@/lib/citation";
 import { papers as samplePapers, passages as samplePassages } from "@/lib/fixtures";
 import type { AnswerData, Paper, Passage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -59,7 +59,7 @@ export function Answer({
             // "[1, p. 4]", which means nothing when read aloud, so they add the paper too.
             const accessibleName =
               styleInfo(style).kind === "numbered"
-                ? `Source: ${label}, ${shortName(paper, style)}`
+                ? `Source: ${label}, ${sourceName(paper, style)}`
                 : `Source: ${label}`;
             return [
               <CitationChip

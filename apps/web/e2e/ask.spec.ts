@@ -136,6 +136,12 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     const source = page.getByRole("complementary", { name: /Source/ });
     await expect(source).toContainText("Attention Is All You Need, page 3");
     await expect(source).not.toContainText("missing]");
+
+    // A numbered chip shows only "[1, p. 3]", so its spoken name says which paper that is.
+    await page.getByRole("button", { name: /^Citations:/ }).click();
+    await page.getByRole("menuitemradio", { name: /IEEE/ }).click();
+    await expect(chip).toHaveText("[1, p. 3]");
+    await expect(chip).toHaveAccessibleName("Source: [1, p. 3], Attention Is All You Need");
   });
 
   test('a "can\'t find this" refusal shows the note about what is missing', async ({ page }) => {
