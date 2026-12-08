@@ -175,3 +175,21 @@ def test_drafting_without_a_key_stops_before_the_worker(monkeypatch: pytest.Monk
     monkeypatch.delenv("LITLENS_FAKE_LLM", raising=False)
     with pytest.raises(SystemExit):
         script.main(["draft"])
+
+
+def test_the_worker_runs_only_for_as_long_as_the_block(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litlens_worker import app as modal_app
+
+    steps: list[str] = []
+
+    @contextmanager
+    def run() -> Generator[None]:
+        steps.append("started")
+        yield
+        steps.append("stopped")
+
+    monkeypatch.setattr(modal_app.app, "run", run)
+    with script.worker() as found:
+        assert found is modal_app
+        steps.append("working")
+    assert steps == ["started", "working", "stopped"]

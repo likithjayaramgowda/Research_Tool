@@ -1,5 +1,6 @@
 """The Modal wrapper, without a Modal account."""
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -86,3 +87,116 @@ def test_the_metadata_run_writes_only_when_asked(
     run = app.refresh_metadata.local
     assert (run(write=True) if write else run()) == {"p": {"result": "filled", "fills": {}}}
     assert asked == [write]
+
+
+# ── the demo wrappers ───────────────────────────────────────────────────────────────────────
+@pytest.fixture
+def supabase_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "not-a-key")
+
+
+@pytest.mark.usefixtures("supabase_env")
+def test_the_demo_writer_uses_the_workers_service_key() -> None:
+    http = app._demo_store().http  # pyright: ignore[reportPrivateUsage]
+    assert str(http.base_url).rstrip("/") == "http://127.0.0.1:1"
+    assert http.headers["Authorization"] == "Bearer not-a-key"
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_the_add_wrapper_passes_the_paper_to_the_writer(
+    again: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def add_paper(*args: object, again: bool) -> dict[str, object]:
+        calls.append((*args, again))
+        return {"problems": []}
+
+    monkeypatch.setattr(app, "_pipeline", lambda: ("queue", "pipeline"))
+    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    monkeypatch.setattr("litlens_worker.demo.add_paper", add_paper)
+    run = app.add_demo_paper.local
+    entry = {"arxiv_id": "2309.15217"}
+    result = run(entry, b"pdf", again=True) if again else run(entry, b"pdf")  # type: ignore[arg-type]
+    assert result == {"problems": []}
+    assert calls == [("queue", "demo", "pipeline", entry, b"pdf", again)]
+
+
+@pytest.mark.usefixtures("supabase_env")
+def test_the_search_wrapper_embeds_with_the_same_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def search(demo: object, embedder: object, questions: list[str], **sizes: int) -> list[object]:
+        calls.append((demo, embedder, questions, sizes))
+        return [{"question": "Why?"}]
+
+    monkeypatch.setattr("litlens_worker.demo.search", search)
+    assert app.demo_search.local(["Why?"], 10, 20, 60) == [{"question": "Why?"}]
+    ((demo, embedder, questions, sizes),) = calls
+    assert embedder.http is demo.http  # type: ignore[attr-defined]
+    assert questions == ["Why?"]
+    assert sizes == {"match_count": 10, "candidates": 20, "rrf_k": 60}
+
+
+def test_the_publish_wrapper_publishes_what_it_was_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[object, object]] = []
+
+    def publish(demo: object, answers: object) -> int:
+        calls.append((demo, answers))
+        return 2
+
+    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    monkeypatch.setattr("litlens_worker.demo.publish", publish)
+    assert app.publish_demo_answers.local(["a", "b"]) == 2  # type: ignore[list-item]
+    assert calls == [("demo", ["a", "b"])]
+
+
+def test_a_refused_publish_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from litlens_worker.demo import DemoRefusedError
+
+    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    with pytest.raises(DemoRefusedError):
+        app.publish_demo_answers.local(
+            [{"question": "", "answer": [], "model": "", "prompt_version": "", "created_at": ""}]
+        )
+
+
+class Remote:
+    """Stands in for the Modal function; each call returns the next result."""
+
+    def __init__(self, problems: list[list[str]]) -> None:
+        self.problems = problems
+        self.sent: list[tuple[str, bytes, bool]] = []
+
+    def remote(self, entry: dict[str, str], data: bytes, again: bool) -> dict[str, object]:
+        self.sent.append((entry["arxiv_id"], data, again))
+        return {"problems": self.problems[len(self.sent) - 1]}
+
+
+LISTED = json.loads((ROOT / app.DEMO_MANIFEST).read_text())
+
+
+@pytest.mark.parametrize("bad", [0, 2])
+def test_demo_add_sends_every_listed_file_and_fails_if_any_has_a_problem(
+    bad: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for entry in LISTED:
+        (tmp_path / f"{entry['arxiv_id']}{entry['version']}.pdf").write_bytes(
+            entry["arxiv_id"].encode()
+        )
+    remote = Remote([["status is failed"]] * bad + [[]] * (len(LISTED) - bad))
+    monkeypatch.setattr(app, "add_demo_paper", remote)
+    run = app.demo_add.info.raw_f
+    assert run
+    if bad:
+        with pytest.raises(SystemExit, match="2 demo papers have problems"):
+            run(str(tmp_path), again=True)
+    else:
+        run(str(tmp_path), again=True)
+    # A problem with one paper does not stop the others.
+    assert remote.sent == [(e["arxiv_id"], e["arxiv_id"].encode(), True) for e in LISTED]
+    assert capsys.readouterr().out.count("problems") == len(LISTED)
