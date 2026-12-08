@@ -23,6 +23,19 @@ const threeAuthors = papers[0]; // Calloway, Mbeki and Trenholm
 const TWO = papers[2]; // Ostrander and Veeran
 
 test.describe("sentenceCase", () => {
+  test("keeps acronyms and names with inner capitals", () => {
+    expect(sentenceCase("SelfCheckGPT: Detecting Hallucinations in RAG")).toBe(
+      "SelfCheckGPT: Detecting hallucinations in RAG",
+    );
+    expect(sentenceCase("Self-RAG: Aligning LLM-Assisted Evaluation")).toBe(
+      "Self-RAG: Aligning LLM-assisted evaluation",
+    );
+  });
+
+  test("a title in capitals is still lowercased", () => {
+    expect(sentenceCase("SLEEP AND MEMORY: A REVIEW")).toBe("Sleep and memory: A review");
+  });
+
   test("keeps the first letter and the first letter after a colon", () => {
     expect(sentenceCase("Timed Light Exposure and Circadian Drift: A Six-Week Field Trial")).toBe(
       "Timed light exposure and circadian drift: A six-week field trial",

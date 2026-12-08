@@ -152,11 +152,17 @@ function naturalName(a: Author): string {
 }
 
 /**
- * Sentence case: lowercase everything, then capitalise the first letter and the first letter
- * after a colon. Limitation: it cannot know proper nouns, so "london" would stay lowercase.
+ * Sentence case: lowercase the words, then capitalise the first letter and the first letter after
+ * a colon. A word (or part of a hyphenated one) with a capital past its first letter is an
+ * acronym or a name ("RAG", "SelfCheckGPT") and is kept, unless the whole title is in capitals.
+ * Limitation: it cannot know proper nouns, so "London" becomes "london".
  */
 export function sentenceCase(title: string): string {
-  const lower = title.trim().toLowerCase();
+  const trimmed = title.trim();
+  const shouting = !/\p{Ll}/u.test(trimmed);
+  const lower = trimmed.replace(/[^\s\-–—:]+/g, (word) =>
+    !shouting && /.\p{Lu}/u.test(word) ? word : word.toLowerCase(),
+  );
   return lower.replace(
     /(^|:\s+)([a-z])/g,
     (_m, lead: string, ch: string) => lead + ch.toUpperCase(),
