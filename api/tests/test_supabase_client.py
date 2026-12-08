@@ -4,9 +4,11 @@ import json
 import threading
 from collections.abc import Iterator, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from app import questions
 from app.supabase import Connection, Reply, SupabaseError, UserSupabase, error_message
 
 SEEN: list[tuple[str, int]] = []
@@ -75,3 +77,18 @@ def test_an_unreadable_auth_answer_is_an_error(reply: Reply) -> None:
     db = _answering(reply)
     with pytest.raises(SupabaseError):
         db.user()
+
+
+def test_the_passage_query_asks_for_every_paper_field_the_answer_sends() -> None:
+    """A column left out of the select would reach the web as "missing", with no error."""
+    asked: list[str] = []
+
+    def send(method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
+        asked.append(path)
+        return Reply(200, [])
+
+    UserSupabase("http://x", "anon", "token", send).chunks_with_papers(["c1"])
+    (select,) = parse_qs(urlsplit(asked[0]).query)["select"]
+    columns = select.split("papers(")[1].rstrip(")").split(",")
+    sent = questions._paper({"id": "p"})  # pyright: ignore[reportPrivateUsage]
+    assert set(sent) <= set(columns)

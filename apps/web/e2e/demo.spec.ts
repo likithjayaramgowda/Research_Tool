@@ -13,7 +13,11 @@ test.describe("the demo desk", { tag: "@ci" }, () => {
 
   test("lists the real papers with their licences and no sample answer", async ({ page }) => {
     await mockDemoLibrary(page);
+    const read = page.waitForRequest("**/rest/v1/papers?*");
     await page.goto("/demo");
+    // The mock answers with every column whatever is asked, so check what is asked.
+    const columns = new URL((await read).url()).searchParams.get("select")!.split(",");
+    expect(columns).toEqual(expect.arrayContaining(["arxiv_id", "journal", "authors", "year"]));
     const library = page.getByRole("complementary", { name: "Library" });
     await expect(library.getByTestId("demo-paper")).toHaveCount(DEMO_PAPERS.length);
     const first = library.getByTestId("demo-paper").first();

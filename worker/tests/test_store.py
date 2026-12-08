@@ -37,6 +37,8 @@ def test_one_paper_by_id() -> None:
     assert one.paper(PAPER) == {"id": PAPER}
     assert one.paper(PAPER) is None
     assert seen[0].url.params["id"] == f"eq.{PAPER}"
+    # Without the collection, the demo reprocessing guard would never fire.
+    assert {"collection_id", "arxiv_id"} <= set(seen[0].url.params["select"].split(","))
 
 
 @pytest.mark.parametrize(("rows", "found"), [([{"id": PAPER}], True), ([], False)])
