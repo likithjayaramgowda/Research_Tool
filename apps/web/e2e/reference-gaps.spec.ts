@@ -32,8 +32,8 @@ test("missing metadata shows as marked gaps, and Copy references copies exactly 
   await context.close();
 });
 
-test("the demo answer, which has complete metadata, shows no gaps", async ({ page }) => {
-  await page.goto("/demo");
+test("the sample answer, which has complete metadata, shows no gaps", async ({ page }) => {
+  await page.goto("/design/desk");
   await expect(page.locator("[data-reference]").first()).toBeVisible();
   await expect(page.locator("[data-reference-gap]")).toHaveCount(0);
 });

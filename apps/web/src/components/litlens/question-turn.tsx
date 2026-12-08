@@ -45,6 +45,11 @@ export function QuestionTurn({ turn }: { turn: Turn }) {
     return (
       <div className="flex flex-col gap-2" data-testid="turn" data-status="answered">
         <Answer answer={turn.data} papers={papers} passages={passages} />
+        {turn.answer.precomputed && (
+          <p className="text-graphite px-1 text-xs" data-testid="precomputed-note">
+            {draft("Prepared in advance and checked by a person.")}
+          </p>
+        )}
         {turn.data.removed ? (
           <p className="text-graphite px-1 text-xs" data-testid="removed-note">
             {removedNote(turn.data.removed)}

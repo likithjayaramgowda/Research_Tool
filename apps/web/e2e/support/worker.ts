@@ -13,6 +13,11 @@ export function testPdf(kind: "normal" | "scanned", name: string) {
   return { name, mimeType: "application/pdf", buffer: readFileSync(file) };
 }
 
+/** Puts one processed test paper in the local demo library, or takes it out again. */
+export function demoPaper(action: "add" | "remove") {
+  execFileSync("uv", ["run", "python", "worker/tests/demo_local.py", action], { cwd: ROOT });
+}
+
 export interface WorkerOutcome {
   result: "ready" | "failed" | "gone" | "skipped";
   reason: string | null;

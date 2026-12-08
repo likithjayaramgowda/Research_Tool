@@ -1,4 +1,4 @@
-/** Shapes shared by the LitLens components. Slice 2.6 will fill these from the real API. */
+/** Shapes shared by the LitLens components. */
 
 export type PaperStatus = "uploading" | "reading" | "ready" | "failed";
 

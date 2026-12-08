@@ -1,6 +1,7 @@
 /**
  * Sample data for slice 0.2. Every paper, author and finding below is invented.
- * Slice 2.6 replaces this file with real data from the API.
+ * Used by the home and design pages, /design/desk, and the cards and gaps tabs until those are
+ * built. The demo's library and answers are real (lib/demo/library.ts).
  */
 import type { AnswerData, ComparisonRow, GapCheckData, Paper, Passage } from "./types";
 

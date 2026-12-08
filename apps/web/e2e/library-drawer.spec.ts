@@ -5,7 +5,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test("the mobile library drawer shows one Library heading, and it labels the drawer", async ({
   page,
 }) => {
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   await page.getByRole("button", { name: "Library", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Library" });
   await expect(dialog).toBeVisible();

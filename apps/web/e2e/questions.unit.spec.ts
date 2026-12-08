@@ -213,8 +213,8 @@ test.describe("wording", () => {
     expect(refusalMessage("provider_exhausted")).toMatch(/today/);
   });
 
-  test("the paused message promises no demo answers until they exist (2.6)", () => {
-    expect(refusalMessage("provider_exhausted")).not.toMatch(/demo/i);
+  test("the paused message says the demo answers still work (D24c)", () => {
+    expect(refusalMessage("provider_exhausted")).toContain("The demo answers still work");
   });
 
   test("every code the API can refuse a question with has its own sentence", () => {

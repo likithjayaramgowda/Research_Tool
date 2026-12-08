@@ -1,0 +1,112 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+
+import { finalOnly } from "./support/answers";
+import { DEMO_PAPERS, PREPARED, SUGGESTED, mockDemoLibrary } from "./support/demo";
+import { demoPaper } from "./support/worker";
+
+const SHOTS = path.resolve(__dirname, "../../../docs/screenshots");
+
+test.describe("the demo desk", { tag: "@ci" }, () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("lists the real papers with their licences and no sample answer", async ({ page }) => {
+    await mockDemoLibrary(page);
+    await page.goto("/demo");
+    const library = page.getByRole("complementary", { name: "Library" });
+    await expect(library.getByTestId("demo-paper")).toHaveCount(DEMO_PAPERS.length);
+    const first = library.getByTestId("demo-paper").first();
+    await expect(first.getByRole("link", { name: /^CC BY 4\.0/ })).toHaveAttribute(
+      "href",
+      "http://creativecommons.org/licenses/by/4.0/",
+    );
+    await expect(first.getByRole("link", { name: /^arXiv/ })).toHaveAttribute(
+      "href",
+      /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{5}v\d$/,
+    );
+    await expect(page.getByTestId("suggested-question")).toHaveText(SUGGESTED);
+    await expect(page.getByText("Sample library")).toHaveCount(0);
+    await expect(page.getByText("Sample answer")).toHaveCount(0);
+  });
+
+  test("a suggested question shows its prepared answer and its source", async ({ page }) => {
+    await mockDemoLibrary(page);
+    const asked: unknown[] = [];
+    await page.route("**/api/v1/questions", (route) => {
+      asked.push(route.request().postDataJSON());
+      return route.fulfill(finalOnly(PREPARED));
+    });
+    await page.goto("/demo");
+    await page.getByRole("button", { name: SUGGESTED[0] }).click();
+    expect(asked).toEqual([{ question: SUGGESTED[0], scope: "demo" }]);
+    const turn = page.getByTestId("turn").first();
+    await expect(turn.getByTestId("precomputed-note")).toBeVisible();
+    await turn.locator("button[data-citation-chip]").click();
+    await expect(page.getByRole("complementary", { name: "Source" })).toContainText(
+      "Test passage for the prepared answer.",
+    );
+  });
+
+  test("with nothing published there is no suggestions section", async ({ page }) => {
+    await mockDemoLibrary(page, []);
+    await page.goto("/demo");
+    await expect(page.getByTestId("demo-paper").first()).toBeVisible();
+    await expect(page.getByText("Suggested questions")).toHaveCount(0);
+  });
+
+  test("papers that cannot be read say so", async ({ page }) => {
+    await page.route("**/rest/v1/papers?*", (route) => route.fulfill({ status: 500, json: {} }));
+    await page.goto("/demo");
+    await expect(
+      page.getByRole("complementary", { name: "Library" }).getByRole("alert"),
+    ).toContainText("could not be read");
+  });
+
+  // Nothing mocked: an anonymous session, the real API, database, worker and search, and the
+  // scripted model. The visitor has no library, so the words can only come from the demo.
+  test("a visitor's own question is answered from the demo collection", async ({ page }) => {
+    test.setTimeout(180_000);
+    demoPaper("add");
+    try {
+      await page.goto("/demo");
+      await expect(page.getByTestId("allowance")).toHaveText("3 questions left today");
+      await page.locator("#question").fill("How does retrieval augmented generation work?");
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const turn = page.getByTestId("turn").first();
+      await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+      await expect(turn).toContainText("retrieval augmented");
+      await expect(turn.getByTestId("precomputed-note")).toHaveCount(0);
+      await expect(page.getByTestId("allowance")).toHaveText("2 questions left today");
+    } finally {
+      demoPaper("remove");
+    }
+  });
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const [name, width, height] of [
+    ["1280", 1280, 800],
+    ["390", 390, 844],
+  ] as const) {
+    test.describe(`demo answer, ${theme} ${name}`, () => {
+      test.use({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
+
+      test("screenshot and axe with a prepared answer open", async ({ page }) => {
+        await mockDemoLibrary(page);
+        await page.route("**/api/v1/questions", (route) => route.fulfill(finalOnly(PREPARED)));
+        await page.goto("/demo");
+        await page.getByRole("button", { name: SUGGESTED[0] }).click();
+        await expect(page.getByTestId("precomputed-note")).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: path.join(SHOTS, `demo-answer-${theme}-${name}.png`) });
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(
+          results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+        ).toEqual([]);
+      });
+    });
+  }
+}

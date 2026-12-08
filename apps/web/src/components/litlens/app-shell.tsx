@@ -23,8 +23,11 @@ import { LibraryPane } from "./library-pane";
 import { SourceSheet } from "./source-sheet";
 
 interface AppShellProps {
-  /** "library": the signed-in user's own papers. "demo": sample data throughout. */
-  workspace: "library" | "demo";
+  /**
+   * "library": the signed-in user's own papers. "demo": the shared demo papers.
+   * "sample": invented data, for /design/desk.
+   */
+  workspace: "library" | "demo" | "sample";
 }
 
 /** The source sheet, filled with the passages the answers so far cite. */
@@ -47,7 +50,8 @@ function Sources({ className, headerClassName }: { className?: string; headerCla
  */
 export function AppShell({ workspace }: AppShellProps) {
   const own = workspace === "library";
-  const [selectedPaper, setSelectedPaper] = useState<string | null>(own ? null : "p1");
+  const sample = workspace === "sample";
+  const [selectedPaper, setSelectedPaper] = useState<string | null>(sample ? "p1" : null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
 
@@ -59,7 +63,7 @@ export function AppShell({ workspace }: AppShellProps) {
   };
 
   const desk = (
-    <ConversationProvider scope={own ? "library" : "demo"}>
+    <ConversationProvider scope={own ? "library" : "demo"} sample={sample}>
       <LensProvider>
         <div className="flex h-dvh flex-col">
           <header className="border-rule flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
@@ -67,10 +71,12 @@ export function AppShell({ workspace }: AppShellProps) {
               <Link href="/" className="font-heading rounded-md text-lg font-semibold">
                 LitLens
               </Link>
-              {/* Answers are real on both desks. In the demo the library, cards and gaps below are
-                still samples (slice 2.6); on your own desk only the cards and gaps tabs are, and
-                they say so themselves. */}
-              {!own && <span className="text-graphite text-xs">{draft("Sample library")}</span>}
+              {/* Answers and libraries are real on both desks; the cards and gaps tabs are still
+                samples and say so themselves. */}
+              {workspace === "demo" && (
+                <span className="text-graphite text-xs">{draft("Demo library")}</span>
+              )}
+              {sample && <span className="text-graphite text-xs">{draft("Sample library")}</span>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -97,7 +103,11 @@ export function AppShell({ workspace }: AppShellProps) {
 
           <div className="grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)_24rem] xl:grid-cols-[20rem_minmax(0,1fr)_28rem]">
             <aside aria-label="Library" className="hidden min-h-0 overflow-y-auto p-4 lg:block">
-              <LibraryPane selectedId={selectedPaper} onSelect={setSelectedPaper} />
+              <LibraryPane
+                demo={workspace === "demo"}
+                selectedId={selectedPaper}
+                onSelect={setSelectedPaper}
+              />
             </aside>
 
             <main
@@ -119,6 +129,7 @@ export function AppShell({ workspace }: AppShellProps) {
           <SheetContent side="left" className="w-[min(22rem,90vw)] overflow-y-auto p-4">
             {/* One visible "Library" heading: the drawer's own title, which labels the drawer. */}
             <LibraryPane
+              demo={workspace === "demo"}
               selectedId={selectedPaper}
               onSelect={(id) => {
                 setSelectedPaper(id);

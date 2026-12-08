@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { SuggestedQuestions } from "@/components/demo/suggested-questions";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,7 +22,7 @@ const MAX_QUESTION = 500;
 
 /** The middle pane: ask a question, read paper cards, check for gaps. */
 export function ConversationPane() {
-  const { turns, busy, ask, scope } = useConversation();
+  const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
   const [text, setText] = useState("");
 
@@ -52,7 +53,11 @@ export function ConversationPane() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             maxLength={MAX_QUESTION}
-            placeholder={draft("For example, does irregular sleep affect attention?")}
+            placeholder={
+              scope === "demo" && !sample
+                ? draft("For example, how can hallucinations be detected?")
+                : draft("For example, does irregular sleep affect attention?")
+            }
             className="max-w-2xl"
           />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -81,7 +86,8 @@ export function ConversationPane() {
             <QuestionTurn key={turn.id} turn={turn} />
           ))}
         </section>
-        {scope === "demo" && (
+        {scope === "demo" && !sample && <SuggestedQuestions />}
+        {sample && (
           <section className="flex flex-col gap-3" aria-label={draft("Sample answer")}>
             <p className="text-graphite text-sm" data-testid="sample-note">
               {draft("Sample answer, written by hand. Questions you ask are answered live.")}

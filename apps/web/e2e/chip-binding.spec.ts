@@ -50,7 +50,7 @@ for (const width of [390, 1280]) {
     test.use({ viewport: { width, height: 900 } });
     for (const style of STYLES) {
       test(`${style.source}`, async ({ page }) => {
-        await page.goto("/demo");
+        await page.goto("/design/desk");
         await chooseStyle(page, style);
         await page.evaluate(() => document.fonts.ready);
         const starters = await chipsStartingALine(page);
@@ -63,7 +63,7 @@ for (const width of [390, 1280]) {
 }
 
 test("every chip names its sentence and is a button with a source name", async ({ page }) => {
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   const chips = page.locator("p.reading button[data-citation-chip]");
   await expect(chips).toHaveCount(5);
   for (const chip of await chips.all()) {
@@ -81,7 +81,7 @@ test("every chip names its sentence and is a button with a source name", async (
 
 test("hovering a chip tints its sentence, not with the highlighter", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   const sentence = page.locator('[data-sentence-id="a1-1"]');
   const before = await sentence.evaluate((el) => getComputedStyle(el).backgroundColor);
   await page.getByRole("button", { name: "Source: Calloway et al., 2023, p. 4" }).hover();

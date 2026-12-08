@@ -9,7 +9,7 @@ test.use({ reducedMotion: "reduce", colorScheme: "light" });
 
 test("demo with the lens on a citation (wide)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   await page
     .locator("#conversation")
     .getByRole("button", { name: "Source: Hartigan et al., 2022, p. 3" })
@@ -23,7 +23,7 @@ test("demo with the lens on a citation (wide)", async ({ page }) => {
 
 test("citation style menu open (wide)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   await page.getByRole("button", { name: /^Citations:/ }).click();
   await expect(page.getByRole("menuitemradio", { name: /Vancouver/ })).toBeVisible();
   await page.screenshot({ path: shot("demo-citation-menu-light-1280") });
@@ -31,7 +31,7 @@ test("citation style menu open (wide)", async ({ page }) => {
 
 test("a numbered style, IEEE (wide)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   await page.getByRole("button", { name: /^Citations:/ }).click();
   await page.getByRole("menuitemradio", { name: /IEEE/ }).click();
   await expect(page.getByText("[1] A. M. Calloway")).toBeVisible();
@@ -41,7 +41,7 @@ test("a numbered style, IEEE (wide)", async ({ page }) => {
 
 test("phone: library drawer and source bottom sheet", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/demo");
+  await page.goto("/design/desk");
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Library" })).toBeVisible();
   await page.waitForTimeout(300);

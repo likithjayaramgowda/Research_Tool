@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { DemoPapers } from "@/components/demo/demo-papers";
 import { useLibrary } from "@/components/library/library-provider";
 import { OwnLibrary } from "@/components/library/own-library";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,7 +18,9 @@ import { UploadDropzone } from "./upload-dropzone";
 import { draft } from "@/lib/copy";
 
 interface LibraryPaneProps {
-  /** Sample papers to show where there is no real library (the demo and /design). */
+  /** Show the shared demo's real papers. */
+  demo?: boolean;
+  /** Sample papers to show where there is no real library (/design). */
   papers?: Paper[];
   selectedId: string | null;
   onSelect: (paperId: string) => void;
@@ -32,10 +35,12 @@ interface LibraryPaneProps {
  * The left pane: the papers in the workspace, and a place to add more.
  *
  * In a signed-in user's workspace (inside a LibraryProvider) these are their own papers and
- * uploads work. Everywhere else it shows sample data, and uploading is switched off: the demo is
- * shared by everyone, so it is never somewhere to upload to (D31).
+ * uploads work. In the demo they are the shared demo papers, elsewhere sample data, and in both
+ * uploading is switched off: the demo is shared by everyone, so it is never somewhere to upload
+ * to (D31).
  */
 export function LibraryPane({
+  demo = false,
   papers = samplePapers,
   selectedId,
   onSelect,
@@ -59,6 +64,8 @@ export function LibraryPane({
         )}
         {library ? (
           <OwnLibrary library={library} selectedId={selectedId} onSelect={onSelect} />
+        ) : demo ? (
+          <DemoPapers />
         ) : papers.length === 0 ? (
           <div className="sheet flex flex-col gap-4 p-4">
             <DemoLoop variant="compact" />

@@ -27,6 +27,8 @@ export interface Turn {
 
 interface Conversation {
   scope: Scope;
+  /** The invented desk at /design/desk, which shows a hand-written answer. */
+  sample: boolean;
   /** Newest last. Held in this page only: anonymous answers are never stored (D23). */
   turns: Turn[];
   busy: boolean;
@@ -50,9 +52,11 @@ export function useConversation(): Conversation {
  */
 export function ConversationProvider({
   scope,
+  sample = false,
   children,
 }: {
   scope: Scope;
+  sample?: boolean;
   children: React.ReactNode;
 }) {
   const session = useSession();
@@ -113,26 +117,23 @@ export function ConversationProvider({
   );
 
   const { passages, papers } = useMemo(() => {
-    // The demo still shows one sample answer until its real papers arrive (slice 2.6), so the
-    // passages it cites must be readable too.
+    // The sample desk shows a hand-written answer, so the passages it cites must be readable too.
     const passageById = new Map<string, Passage>(
-      scope === "demo" ? samplePassages.map((p) => [p.id, p]) : [],
+      sample ? samplePassages.map((p) => [p.id, p]) : [],
     );
-    const paperById = new Map<string, Paper>(
-      scope === "demo" ? samplePapers.map((p) => [p.id, p]) : [],
-    );
+    const paperById = new Map<string, Paper>(sample ? samplePapers.map((p) => [p.id, p]) : []);
     for (const turn of turns) {
       for (const source of turn.answer?.sources ?? [])
         passageById.set(source.chunk_id, toPassage(source));
       for (const paper of turn.answer?.papers ?? []) paperById.set(paper.id, toPaper(paper));
     }
     return { passages: [...passageById.values()], papers: [...paperById.values()] };
-  }, [turns, scope]);
+  }, [turns, sample]);
 
   const busy = turns.some((turn) => turn.phase === "searching" || turn.phase === "writing");
   const value = useMemo(
-    () => ({ scope, turns, busy, ask, passages, papers }),
-    [scope, turns, busy, ask, passages, papers],
+    () => ({ scope, sample, turns, busy, ask, passages, papers }),
+    [scope, sample, turns, busy, ask, passages, papers],
   );
   return <ConversationContext value={value}>{children}</ConversationContext>;
 }

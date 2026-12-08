@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import path from "node:path";
 
 import { PAGES, THEMES, VIEWPORTS } from "./pages";
+import { mockDemoLibrary } from "./support/demo";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/screenshots");
 
@@ -19,6 +20,7 @@ for (const page of PAGES) {
           storageState: page.state,
         });
         const tab = await context.newPage();
+        if (page.mockDemo) await mockDemoLibrary(tab);
         await tab.goto(page.path);
         // Landed on the page itself, not redirected to sign-in.
         expect(new URL(tab.url()).pathname).toBe(page.path);

@@ -18,7 +18,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("citation style menu (wide)", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto("/demo");
+      await page.goto("/design/desk");
       await page.getByRole("button", { name: /^Citations:/ }).click();
       await expect(page.getByRole("menuitemradio", { name: /IEEE/ })).toBeVisible();
       await noSeriousIssues(page);
@@ -26,7 +26,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("library drawer (phone)", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/demo");
+      await page.goto("/design/desk");
       await page.getByRole("button", { name: "Library", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Library" })).toBeVisible();
       await noSeriousIssues(page);
@@ -34,7 +34,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("source bottom sheet with a passage in focus (phone)", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/demo");
+      await page.goto("/design/desk");
       await page
         .locator("#conversation")
         .getByRole("button", { name: "Source: Calloway et al., 2023, p. 4" })
@@ -45,7 +45,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     test("paper cards and gaps tabs (wide)", async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto("/demo");
+      await page.goto("/design/desk");
       await page.getByRole("tab", { name: "Paper cards" }).click();
       await noSeriousIssues(page);
       await page.getByRole("tab", { name: "Gaps" }).click();

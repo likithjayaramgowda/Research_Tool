@@ -101,9 +101,9 @@ test.describe("an anonymous session without a profile row (D21)", () => {
     expect(ping.status()).toBe(200);
     expect((await ping.json()).questions.allowance).toBe(3);
 
-    // The page: the whole desk renders, the lens works, the session is labelled.
+    // The lens works for this session (on the sample desk, which has a fixed answer).
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/demo");
+    await page.goto("/design/desk");
     await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
     await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
     await page
@@ -113,6 +113,10 @@ test.describe("an anonymous session without a profile row (D21)", () => {
     await expect(
       page.getByRole("region", { name: "Source passages" }).locator('[data-passage-id="s3"]'),
     ).toHaveAttribute("data-lens-state", "focused");
+    // The demo page: the whole desk renders and the session is labelled.
+    await page.goto("/demo");
+    await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
     await expect(page.getByTestId("account-menu")).toHaveText("Demo session");
     await expect(page.getByTestId("allowance")).toHaveText(/left today$/);
   });

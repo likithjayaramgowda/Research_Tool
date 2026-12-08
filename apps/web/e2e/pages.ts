@@ -11,11 +11,19 @@ export const PAGES: {
   // A saved session file, or no session at all.
   state: string | typeof NO_SESSION;
   ready?: string;
+  /** Show the fixed demo library (support/demo.ts) instead of what the local database holds. */
+  mockDemo?: boolean;
 }[] = [
   { name: "home", path: "/", state: NO_SESSION },
   // `ready`: what has to be on screen before the shot, for parts that arrive after the page:
   // the allowance from the activity ping, and the Turnstile check finishing.
-  { name: "demo", path: "/demo", state: ANONYMOUS_STATE, ready: '[data-testid="allowance"]' },
+  {
+    name: "demo",
+    path: "/demo",
+    state: ANONYMOUS_STATE,
+    ready: '[data-testid="suggested-question"]',
+    mockDemo: true,
+  },
   { name: "app", path: "/app", state: USER_STATE, ready: '[data-testid="allowance"]' },
   {
     name: "sign-in",

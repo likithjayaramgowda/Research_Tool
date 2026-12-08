@@ -7,8 +7,9 @@ const passage = (page: Page, id: string) =>
 const chip = (page: Page, label: string) =>
   page.locator("#conversation").locator("button[data-citation-chip]", { hasText: label });
 
-// The demo as an anonymous demo session (the project default); the library as a signed-in user.
-for (const route of ["/demo", "/app"]) {
+// The sample desk as an anonymous demo session (the project default); the library as a signed-in
+// user. The real /demo is tried in demo.spec.ts.
+for (const route of ["/design/desk", "/app"]) {
   test.describe(`${route} on a wide screen`, () => {
     test.use({ viewport: { width: 1280, height: 800 } });
     if (route === "/app") test.use({ storageState: USER_STATE });
@@ -18,8 +19,8 @@ for (const route of ["/demo", "/app"]) {
       await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
       await expect(page.locator("#conversation")).toBeVisible();
       await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
-      // The demo's library is sample data; a student's own is not, and says nothing of the kind.
-      if (route === "/demo") await expect(page.getByText("Sample library")).toBeVisible();
+      // The sample desk says so; a student's own is not, and says nothing of the kind.
+      if (route === "/design/desk") await expect(page.getByText("Sample library")).toBeVisible();
       else await expect(page.getByText("Sample library")).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
@@ -29,7 +30,7 @@ for (const route of ["/demo", "/app"]) {
     // @ci: the workspace lens runs in the CI e2e job (pnpm test:e2e:ci).
     test("the lens works here: chip, Enter, Escape", { tag: "@ci" }, async ({ page }) => {
       // /app has no sample answer any more: its real chips are tried in ask.spec.ts.
-      test.skip(route === "/app", "the sample answer lives on /demo");
+      test.skip(route === "/app", "the sample answer lives on /design/desk");
       await page.goto(route);
       // The chip is on screen before React has hydrated it, and a key pressed in that gap does
       // nothing. Retry until the page reacts rather than guessing how long hydration takes.
@@ -57,11 +58,11 @@ for (const route of ["/demo", "/app"]) {
   });
 }
 
-test.describe("/demo on a phone", () => {
+test.describe("/design/desk on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("the library is a drawer", async ({ page }) => {
-    await page.goto("/demo");
+    await page.goto("/design/desk");
     await expect(page.getByRole("complementary", { name: "Library" })).toBeHidden();
     await page.getByRole("button", { name: "Library", exact: true }).click();
     const drawer = page.getByRole("dialog", { name: "Library" });
@@ -74,7 +75,7 @@ test.describe("/demo on a phone", () => {
   test("choosing a chip opens the source as a bottom sheet with the passage in focus", async ({
     page,
   }) => {
-    await page.goto("/demo");
+    await page.goto("/design/desk");
     await chip(page, "Calloway et al., 2023, p. 11").click();
     const sheet = page.getByRole("dialog", { name: "Source" });
     await expect(sheet).toBeVisible();
@@ -83,13 +84,13 @@ test.describe("/demo on a phone", () => {
   });
 
   test("the Source button opens the sheet without a chip", async ({ page }) => {
-    await page.goto("/demo");
+    await page.goto("/design/desk");
     await page.getByRole("button", { name: "Source", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Source" })).toBeVisible();
   });
 
   test("nothing scrolls sideways", async ({ page }) => {
-    await page.goto("/demo");
+    await page.goto("/design/desk");
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
