@@ -105,7 +105,6 @@ test.describe("an anonymous session without a profile row (D21)", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/design/desk");
     await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
     await page
       .locator("#conversation")
       .getByRole("button", { name: "Source: Hartigan et al., 2022, p. 3" })
@@ -116,7 +115,8 @@ test.describe("an anonymous session without a profile row (D21)", () => {
     // The demo page: the whole desk renders and the session is labelled.
     await page.goto("/demo");
     await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
+    // D38: no source drawer until something is chosen.
+    await expect(page.getByRole("complementary", { name: "Source" })).toHaveCount(0);
     await expect(page.getByTestId("account-menu")).toHaveText("Demo session");
     await expect(page.getByTestId("allowance")).toHaveText(/left today$/);
   });
