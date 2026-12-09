@@ -30,9 +30,15 @@ export function AccountMenu() {
 
   return (
     <>
-      {allowance && (
+      {allowance ? (
         <span className="text-graphite text-xs" data-testid="allowance">
           {questionsLeftText(allowance)}
+        </span>
+      ) : (
+        // The allowance arrives a moment after the page. Without a place held for it, the header
+        // gains a row when it lands on a phone and the whole desk jumps down (layout shift).
+        <span className="invisible text-xs" aria-hidden data-testid="allowance-pending">
+          10 questions left today
         </span>
       )}
       <DropdownMenu>
