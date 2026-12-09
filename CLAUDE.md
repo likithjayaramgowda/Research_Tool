@@ -69,7 +69,7 @@ Run from the repo root unless noted.
 | Everything (hooks) | `uv run pre-commit run --all-files` |
 | Run API (port 8000) | `uv run uvicorn app.main:app --app-dir api --reload` |
 | Run web (port 3000) | `pnpm --dir apps/web dev` (it sends `/api` to port 8000; uploads need the API running with the two `NEXT_PUBLIC_SUPABASE_*` values: `set -a; . apps/web/.env.local; set +a` first) |
-| Web unit tests (citation formats, upload checks) | `pnpm --dir apps/web test:unit` |
+| Web unit tests (citation formats, upload checks, PDF highlight) | `pnpm --dir apps/web test:unit` |
 | Web e2e: lens, theme, axe, screenshots, sign-in, uploads | `pnpm --dir apps/web test:e2e` (needs `supabase start` and `uv`; builds first and starts the API; screenshots go to `docs/screenshots/`) |
 | Process uploaded papers on this machine | `uv run python -m litlens_worker.local --watch` (local Supabase only) |
 | Worker tests against local Supabase | `uv run pytest worker/integration` (uses the local service key; refuses other hosts) |

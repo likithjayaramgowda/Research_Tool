@@ -78,7 +78,8 @@ The dimming applies to the source sheet only. The answer stays at full contrast,
 what the reader is still reading.
 
 Code: `components/litlens/lens.tsx` (state, scrolling), `citation-chip.tsx`, `source-passage.tsx`,
-`source-sheet.tsx`.
+`source-sheet.tsx`. On the reading desk the drawer (`source-drawer.tsx`, `pdf-viewer.tsx`) shows
+the focused passage on its PDF page; Escape closes the drawer.
 
 ## Rules
 
@@ -185,9 +186,14 @@ Code: `lib/citation.ts`, `components/citation/` (provider and menu).
   (upload, ask, check), then previews built from the real components (paper card, comparison
   table, Gap Check), then the footer.
 - **`/demo` and `/app`.** The reading desk. Library (paper rows and the dropzone) on the left,
-  Conversation (Answers, Paper cards, Gaps) in the middle, Source sheet on the right. Below 1024px
-  the library is a drawer and the source is a bottom sheet that opens by itself when a chip is
-  chosen. Both routes show the same sample data, labelled "Sample data", until slice 2.6.
+  Conversation in the middle. The **source drawer** is closed until a citation or a paper is
+  chosen (D38): a side panel from 1024px, the whole screen below that. It holds the paper's page
+  with the cited passage highlighted, and the passage in words. Esc or its close button closes it
+  and gives the focus back to what opened it. Below 1024px the library is a drawer too. On the
+  demo, suggested questions are listed on an empty page and wait behind a button afterwards.
+- **The PDF page** stays white in dark mode. The highlight is `--highlighter` at full strength,
+  multiplied onto the page (D27: never faded). If the passage cannot be found for certain,
+  nothing is painted (ADR 0023).
 - **`/sign-in`.** Placeholder.
 - **`/design`.** Every token and component.
 
