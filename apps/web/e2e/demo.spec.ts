@@ -37,6 +37,20 @@ test.describe("the demo desk", { tag: "@ci" }, () => {
     await expect(page.getByRole("tabpanel")).toHaveCount(0);
   });
 
+  test("reads its papers and its questions once each", async ({ page }) => {
+    await mockDemoLibrary(page);
+    const reads: string[] = [];
+    page.on("request", (request) => {
+      const found = /\/rest\/v1\/(papers|demo_answers)\?/.exec(request.url());
+      if (found) reads.push(found[1]);
+    });
+    await page.goto("/demo");
+    await expect(page.getByTestId("suggested-question").first()).toBeVisible();
+    await expect(page.getByTestId("demo-paper").first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(reads.sort()).toEqual(["demo_answers", "papers"]);
+  });
+
   test("a suggested question shows its prepared answer and its source", async ({ page }) => {
     await mockDemoLibrary(page);
     const asked: unknown[] = [];

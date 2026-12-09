@@ -3,6 +3,8 @@
     uv run python worker/tests/demo_local.py add      # prints the paper's id
     uv run python worker/tests/demo_local.py remove
 
+A second argument picks another made-up arXiv id, so tests running side by side do not share one.
+
 It refuses any Supabase that is not on this machine (`local_target`).
 """
 
@@ -21,15 +23,15 @@ from litlens_worker.pdfium_parser import PdfiumParser
 ARXIV_ID = "0000.00001"
 
 
-def main(action: str) -> str:
+def main(action: str, arxiv_id: str = ARXIV_ID) -> str:
     store, pipeline = build_pipeline(*local_target(), (PdfiumParser(), None))
-    found = paper_id(ARXIV_ID)
+    found = paper_id(arxiv_id)
     if action == "add":
         data = pdfs.normal()
         entry: DemoPaper = {
-            "arxiv_id": ARXIV_ID,
+            "arxiv_id": arxiv_id,
             "version": "v1",
-            "title": "Browser test demo paper",
+            "title": f"Browser test demo paper {arxiv_id}",
             "licence_url": "",
             "sha256": hashlib.sha256(data).hexdigest(),
         }
@@ -43,4 +45,4 @@ def main(action: str) -> str:
 
 
 if __name__ == "__main__":
-    print(main(sys.argv[1]))
+    print(main(*sys.argv[1:3]))

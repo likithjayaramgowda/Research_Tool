@@ -18,13 +18,21 @@ interface SourceSheetProps {
   className?: string;
   /** Extra classes for the header row, for example to leave room for a close button. */
   headerClassName?: string;
+  /** Leaves out the "Source" header, inside a drawer that has its own. */
+  bare?: boolean;
 }
 
 /**
  * The reading surface for sources. Passages are grouped by paper. When the lens focuses a
  * passage, this sheet scrolls it to the middle (the highlight and dimming are in SourcePassage).
  */
-export function SourceSheet({ papers, passages, className, headerClassName }: SourceSheetProps) {
+export function SourceSheet({
+  papers,
+  passages,
+  className,
+  headerClassName,
+  bare,
+}: SourceSheetProps) {
   const { activeId, clear } = useLens();
   const reduced = useReducedMotion();
   const scroller = useRef<HTMLDivElement>(null);
@@ -54,19 +62,24 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
     : `page ${activePassage?.page}`;
 
   return (
-    <section aria-labelledby={headingId} className={cn("sheet flex min-h-0 flex-col", className)}>
-      <div
-        className={cn("flex items-center justify-between gap-3 px-6 pt-5 pb-3", headerClassName)}
-      >
-        <h2 id={headingId} className="text-lg">
-          Source
-        </h2>
-        {activeId !== null && (
-          <Button variant="ghost" size="sm" onClick={clear}>
-            Clear focus (Esc)
-          </Button>
-        )}
-      </div>
+    <section
+      aria-labelledby={bare ? undefined : headingId}
+      className={cn("flex min-h-0 flex-col", !bare && "sheet", className)}
+    >
+      {!bare && (
+        <div
+          className={cn("flex items-center justify-between gap-3 px-6 pt-5 pb-3", headerClassName)}
+        >
+          <h2 id={headingId} className="text-lg">
+            Source
+          </h2>
+          {activeId !== null && (
+            <Button variant="ghost" size="sm" onClick={clear}>
+              Clear focus (Esc)
+            </Button>
+          )}
+        </div>
+      )}
       {/* Announces the change to screen-reader users; sighted users see the highlight. */}
       <p className="sr-only" aria-live="polite">
         {activePassage ? `Source in focus, ${activePages}: ${activePassage.text}` : ""}
@@ -76,7 +89,7 @@ export function SourceSheet({ papers, passages, className, headerClassName }: So
         tabIndex={0}
         role="region"
         aria-label="Source passages"
-        className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-8"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pt-2 pb-8 wrap-anywhere"
       >
         {groups.length === 0 && (
           <p className="text-graphite mb-6 text-sm">

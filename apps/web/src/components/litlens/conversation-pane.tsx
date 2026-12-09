@@ -36,6 +36,7 @@ export function ConversationPane() {
 
   const left = session?.allowance ? questionsLeftText(session.allowance) : null;
   const demo = scope === "demo" && !sample;
+  const firstAnswered = turns.find((turn) => turn.answer?.status === "answered")?.id;
   const answers = (
     <>
       <form className="flex flex-col items-start gap-3" onSubmit={submit}>
@@ -66,6 +67,8 @@ export function ConversationPane() {
         </div>
       </form>
 
+      {demo && <SuggestedQuestions />}
+
       {scope !== "demo" && turns.length === 0 && (
         <EmptyState
           title={draft("Ask a question.")}
@@ -77,10 +80,9 @@ export function ConversationPane() {
       {/* Newest first, so the answer to what you just asked sits under the box you typed in. */}
       <section className="flex flex-col gap-6" aria-label={draft("Answers")}>
         {[...turns].reverse().map((turn) => (
-          <QuestionTurn key={turn.id} turn={turn} />
+          <QuestionTurn key={turn.id} turn={turn} hint={turn.id === firstAnswered} />
         ))}
       </section>
-      {demo && <SuggestedQuestions />}
       {sample && (
         <section className="flex flex-col gap-3" aria-label={draft("Sample answer")}>
           <p className="text-graphite text-sm" data-testid="sample-note">

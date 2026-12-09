@@ -65,7 +65,7 @@ export function LibraryPane({
         {library ? (
           <OwnLibrary library={library} selectedId={selectedId} onSelect={onSelect} />
         ) : demo ? (
-          <DemoPapers />
+          <DemoPapers selectedId={selectedId} onSelect={onSelect} />
         ) : papers.length === 0 ? (
           <div className="sheet flex flex-col gap-4 p-4">
             <DemoLoop variant="compact" />

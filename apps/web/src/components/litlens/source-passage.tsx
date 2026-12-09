@@ -39,7 +39,7 @@ export function SourcePassage({ passage, paper, state, className }: SourcePassag
     <figure
       data-passage-id={passage.id}
       data-lens-state={lensState}
-      className={cn("m-0", className)}
+      className={cn("m-0 min-w-0 wrap-anywhere", className)}
     >
       <motion.blockquote
         className="reading m-0"

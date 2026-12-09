@@ -39,6 +39,7 @@ export function PaperRow({ paper, selected = false, onSelect, onRetry, className
     >
       <button
         type="button"
+        data-opens-source=""
         onClick={() => onSelect?.(paper.id)}
         aria-current={selected ? "true" : undefined}
         className="flex min-w-0 flex-1 flex-col gap-1 rounded-md text-left"

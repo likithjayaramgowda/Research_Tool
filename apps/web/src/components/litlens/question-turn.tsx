@@ -38,13 +38,18 @@ function NotCovered({ text }: { text: string | null | undefined }) {
  * answer is being written the words are shown as a DRAFT with no citations in it, because
  * nothing is checked yet; the checked answer, with its chips, replaces the draft in one step.
  */
-export function QuestionTurn({ turn }: { turn: Turn }) {
+export function QuestionTurn({ turn, hint = false }: { turn: Turn; hint?: boolean }) {
   const { scope, papers, passages } = useConversation();
 
   if (turn.phase === "done" && turn.answer?.status === "answered" && turn.data) {
     return (
       <div className="flex flex-col gap-2" data-testid="turn" data-status="answered">
         <Answer answer={turn.data} papers={papers} passages={passages} />
+        {hint && (
+          <p className="text-graphite px-1 text-xs" data-testid="citation-hint">
+            {draft("Choose a highlighted citation to see its passage.")}
+          </p>
+        )}
         {turn.answer.precomputed && (
           <p className="text-graphite px-1 text-xs" data-testid="precomputed-note">
             {draft("Prepared in advance and checked by a person.")}

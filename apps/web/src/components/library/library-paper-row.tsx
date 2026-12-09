@@ -60,6 +60,9 @@ export function LibraryPaperRow({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <button
           type="button"
+          data-opens-source=""
+          // Until the file has arrived there is nothing to open.
+          disabled={paper.status === "uploading"}
           onClick={() => onSelect(paper.id)}
           aria-current={selected ? "true" : undefined}
           className="flex w-full min-w-0 flex-col gap-1 rounded-md text-left"

@@ -9,7 +9,13 @@ import { useDemoRead } from "./use-demo-read";
 const LINK = "rounded-md underline underline-offset-2";
 
 /** The shared demo's papers, each with what its CC BY licence asks us to show. */
-export function DemoPapers() {
+export function DemoPapers({
+  selectedId,
+  onSelect,
+}: {
+  selectedId: string | null;
+  onSelect: (paperId: string) => void;
+}) {
   const { style } = useCitationStyle();
   const { data, failed } = useDemoRead(listDemoPapers);
   if (failed) {
@@ -35,8 +41,16 @@ export function DemoPapers() {
             data-testid="demo-paper"
             className="border-rule flex flex-col gap-1 border-b py-3 last:border-b-0"
           >
-            <span className="font-heading text-sm leading-snug font-semibold">{paper.title}</span>
-            <span className="text-graphite text-xs">{shortName(paper, style)}</span>
+            <button
+              type="button"
+              data-opens-source=""
+              onClick={() => onSelect(paper.id)}
+              aria-current={paper.id === selectedId ? "true" : undefined}
+              className="flex min-w-0 flex-col gap-1 rounded-md text-left hover:underline"
+            >
+              <span className="font-heading text-sm leading-snug font-semibold">{paper.title}</span>
+              <span className="text-graphite text-xs">{shortName(paper, style)}</span>
+            </button>
             {paper.attribution && (
               <span className="text-graphite flex gap-3 text-xs">
                 <a className={LINK} href={paper.attribution.arxivUrl} rel="noreferrer">

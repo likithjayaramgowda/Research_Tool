@@ -14,11 +14,14 @@ for (const route of ["/design/desk", "/app"]) {
     test.use({ viewport: { width: 1280, height: 800 } });
     if (route === "/app") test.use({ storageState: USER_STATE });
 
-    test("shows the three panes and says what is sample data", async ({ page }) => {
+    test("shows library and conversation, the source closed, and what is sample", async ({
+      page,
+    }) => {
       await page.goto(route);
       await expect(page.getByRole("complementary", { name: "Library" })).toBeVisible();
       await expect(page.locator("#conversation")).toBeVisible();
-      await expect(page.getByRole("complementary", { name: "Source" })).toBeVisible();
+      // D38: the source drawer is closed until something is chosen.
+      await expect(page.getByRole("complementary", { name: "Source" })).toHaveCount(0);
       // The sample desk says so; a student's own is not, and says nothing of the kind.
       if (route === "/design/desk") await expect(page.getByText("Sample library")).toBeVisible();
       else await expect(page.getByText("Sample library")).toHaveCount(0);
@@ -43,7 +46,8 @@ for (const route of ["/design/desk", "/app"]) {
       }).toPass();
       await expect(passage(page, "s1")).toHaveAttribute("data-lens-state", "dimmed");
       await page.keyboard.press("Escape");
-      await expect(passage(page, "s3")).toHaveAttribute("data-lens-state", "idle");
+      await expect(page.getByRole("complementary", { name: "Source" })).toHaveCount(0);
+      await expect(chip(page, "Hartigan et al., 2022, p. 3")).toBeFocused();
     });
 
     test("tabs switch between answers, paper cards and gaps", async ({ page }) => {
@@ -83,10 +87,15 @@ test.describe("/design/desk on a phone", () => {
     await expect(passage(page, "s1")).toHaveAttribute("data-lens-state", "dimmed");
   });
 
-  test("the Source button opens the sheet without a chip", async ({ page }) => {
+  test("the source covers the screen and closes by button, back to the chip", async ({ page }) => {
     await page.goto("/design/desk");
-    await page.getByRole("button", { name: "Source", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Source" })).toBeVisible();
+    const opener = chip(page, "Calloway et al., 2023, p. 11");
+    await opener.click();
+    const sheet = page.getByRole("dialog", { name: "Source" });
+    await expect.poll(async () => (await sheet.boundingBox())?.height).toBe(844);
+    await sheet.getByRole("button", { name: "Close source" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(opener).toBeFocused();
   });
 
   test("nothing scrolls sideways", async ({ page }) => {

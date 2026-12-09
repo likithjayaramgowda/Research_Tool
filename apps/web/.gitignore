@@ -47,3 +47,6 @@ playwright-report/
 
 # Saved e2e sessions (real local tokens)
 /e2e/.auth/
+
+# PDF.js's runtime files, copied by scripts/copy-pdf-assets.mjs
+/public/pdfjs/

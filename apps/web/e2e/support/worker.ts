@@ -14,8 +14,10 @@ export function testPdf(kind: "normal" | "scanned", name: string) {
 }
 
 /** Puts one processed test paper in the local demo library, or takes it out again. */
-export function demoPaper(action: "add" | "remove") {
-  execFileSync("uv", ["run", "python", "worker/tests/demo_local.py", action], { cwd: ROOT });
+export function demoPaper(action: "add" | "remove", arxivId?: string): string {
+  const args = ["run", "python", "worker/tests/demo_local.py", action];
+  const out = execFileSync("uv", arxivId ? [...args, arxivId] : args, { cwd: ROOT });
+  return String(out).trim().split("\n").at(-1) ?? ""; // the paper's id
 }
 
 export interface WorkerOutcome {

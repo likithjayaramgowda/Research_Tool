@@ -61,6 +61,6 @@ export const config = {
   // Every page, but not Next's own files, images, fonts, the auth endpoints (which manage
   // their cookies themselves) or the API (which takes a bearer token, not cookies).
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|fonts/|auth/|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|fonts/|auth/|api/|pdfjs/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$).*)",
   ],
 };
