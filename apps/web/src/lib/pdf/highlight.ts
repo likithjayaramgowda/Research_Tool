@@ -228,8 +228,6 @@ function byText(passage: string, pages: PageText[], boxes: StoredBox[]): Located
  */
 export function locatePassage(passage: string, pages: PageText[], boxes: StoredBox[]): Located {
   const wanted = normalise(passage);
-  // Too short to be sure of: a few words can sit anywhere on a page.
-  if (wanted.length < ANCHOR) return { method: "none", rects: new Map() };
   const boxed = byBoxes(wanted, pages, boxes);
   if (boxed.method !== "none") return boxed;
   const matched = byText(wanted, pages, boxes);

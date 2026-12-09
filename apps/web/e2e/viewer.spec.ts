@@ -89,7 +89,11 @@ test.describe("the source drawer on your own paper", { tag: "@ci" }, () => {
     test(`a chip opens the cited page with a highlight (${viewport.name}px)`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const fetched: string[] = [];
+      const scripts: Promise<string>[] = [];
       page.on("request", (r) => fetched.push(r.url()));
+      page.on("response", (r) => {
+        if (r.request().resourceType() === "script") scripts.push(r.text().catch(() => ""));
+      });
       await page.goto("/app");
       await ask(page, answerCiting([cited]));
       await expect(page.getByTestId("citation-hint")).toHaveText(
@@ -98,6 +102,10 @@ test.describe("the source drawer on your own paper", { tag: "@ci" }, () => {
       await expect(source(page, wide)).toHaveCount(0);
       // PDF.js and the file wait for the drawer.
       expect(fetched.filter((u) => u.includes("/pdfjs/") || u.includes("/storage/"))).toEqual([]);
+      // Nor is the library's code: no script loaded so far contains it.
+      expect((await Promise.all(scripts)).filter((t) => t.includes("GlobalWorkerOptions"))).toEqual(
+        [],
+      );
 
       const chip = page.locator("#conversation button[data-citation-chip]");
       await chip.click();
@@ -107,6 +115,10 @@ test.describe("the source drawer on your own paper", { tag: "@ci" }, () => {
       await expect(drawer.getByTestId("pdf-page-number")).toHaveText("Page 2 of 3");
       await expect(pdfPage).toHaveAttribute("data-method", /^(boxes|text)$/);
       expect(await ink(drawer.locator("canvas"))).toBeGreaterThan(500);
+      // ...and it arrives only once the drawer has been opened.
+      expect(
+        (await Promise.all(scripts)).filter((t) => t.includes("GlobalWorkerOptions")).length,
+      ).toBeGreaterThan(0);
       expect(fetched.some((u) => u.includes("/storage/v1/object/sign/papers/"))).toBe(true);
 
       // The highlight is the true yellow, and sits on the passage: below the section heading

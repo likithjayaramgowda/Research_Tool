@@ -102,16 +102,64 @@ test.describe("locatePassage", () => {
   });
 
   test("a shared phrase elsewhere on the page is not painted", () => {
-    const phrase = "contain consistent facts"; // 22 characters once normalised
+    // 22 characters of the passage, standing alone as a whole line of its own.
     const found = locatePassage(
       PASSAGE,
-      [page([...lines([`Others ${phrase} too, they say.`], 0.1), ...lines(PASSAGE_LINES, 0.4)])],
+      [
+        page([
+          ...lines(["contain consistent facts"], 0.05),
+          ...lines(OTHER_LINES, 0.1),
+          ...lines(PASSAGE_LINES, 0.4),
+        ]),
+      ],
       [],
     );
+    expect(found.method).toBe("text");
     for (const r of found.rects.get(3)!) expect(r.y0).toBeGreaterThanOrEqual(0.4);
   });
 
-  test("a passage of a few words is never highlighted", () => {
+  test("a sentence repeated elsewhere on the page is not painted when boxes narrow the search", () => {
+    // The abstract's first line is repeated in the conclusion. The box is too wide to paint,
+    // but it still says where to look.
+    const repeated = page([
+      ...lines(OTHER_LINES, 0.1),
+      ...lines(PASSAGE_LINES, 0.4),
+      ...lines(PASSAGE_LINES.slice(0, 1), 0.8),
+    ]);
+    const found = locatePassage(PASSAGE, [repeated], [box(0.09, 0.46)]);
+    expect(found.method).toBe("text");
+    for (const r of found.rects.get(3)!) expect(r.y1).toBeLessThan(0.5);
+  });
+
+  test("a stored box over nothing readable is not trusted", () => {
+    const found = locatePassage(PASSAGE, [PAGE], [box(0.39, 0.46), box(0.7, 0.8)]);
+    expect(found.method).toBe("text");
+    for (const r of found.rects.get(3)!) expect(r.y0).toBeLessThan(0.5);
+  });
+
+  test("a tiny wrong box among right ones is still found out", () => {
+    // 13 characters of 223: the boxes as a whole are 94% right, but this one is not.
+    const small = page([...PAGE.items, ...lines(["Table 3 results"], 0.7, 0.1, 0.3)]);
+    const tiny = { page: 3, x0: 0.09, y0: 0.69, x1: 0.31, y1: 0.72 };
+    const found = locatePassage(PASSAGE, [small], [box(0.39, 0.46), tiny]);
+    expect(found.method).toBe("text");
+    for (const r of found.rects.get(3)!) expect(r.y1).toBeLessThan(0.5);
+  });
+
+  test("a page the boxes do not mention is not searched", () => {
+    // The passage's words are on page 4 too, but the parser put no box there.
+    const pages = [PAGE, page(lines(PASSAGE_LINES, 0.4), 4)];
+    const found = locatePassage(PASSAGE, pages, [box(0.09, 0.46, 3)]);
+    expect([...found.rects.keys()]).toEqual([3]);
+  });
+
+  test("a short caption is highlighted when its box is exactly right", () => {
+    const caption = "Figure 1: A caption under a figure.";
+    const found = locatePassage(caption, [page(lines([caption], 0.6))], [box(0.59, 0.62)]);
+    expect(found.method).toBe("boxes");
+  });
+
+  test("a few words are never found by searching: they could be anywhere", () => {
     expect(locatePassage("Sampled responses are likely", [PAGE], []).method).toBe("none");
   });
 
