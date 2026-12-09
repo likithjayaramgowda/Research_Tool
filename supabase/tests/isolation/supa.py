@@ -398,6 +398,20 @@ class Session:
         headers = {"apikey": self.anon_key, "Content-Type": "application/pdf"}
         return httpx2.put(url, content=data, headers=headers, timeout=30).status_code
 
+    def sign_download(self, bucket: str, path: str) -> tuple[int, str]:
+        """Ask for a short-lived download URL, as the PDF viewer does; (status, URL or "")."""
+        response = self._http.post(
+            f"/storage/v1/object/sign/{bucket}/{path}", json={"expiresIn": 60}
+        )
+        if response.status_code != 200:
+            return response.status_code, ""
+        return 200, f"{self.base_url}/storage/v1{response.json()['signedURL']}"
+
+    def get_signed(self, url: str) -> tuple[int, bytes]:
+        """Follow a signed URL as anyone holding it would: no session, no key."""
+        response = httpx2.get(url, timeout=30)
+        return response.status_code, response.content
+
     def download(self, bucket: str, path: str) -> tuple[int, bytes]:
         response = self._http.get(f"/storage/v1/object/{bucket}/{path}")
         return response.status_code, response.content

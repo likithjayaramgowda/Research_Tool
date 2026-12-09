@@ -193,6 +193,54 @@ def test_anonymous_cannot_upload_even_to_its_own_folder(anon: Session) -> None:
     assert anon.upload(BUCKET, f"{anon.user_id}/{uuid.uuid4()}.pdf", b"%PDF-1.4 x") != 200
 
 
+# ── signed download URLs: how the PDF viewer reads a file (slice 2.4) ────────────────────────
+# The seeded demo file is only a row (no service key here, so no bytes can be put there): these
+# check who may sign. The browser test in viewer.spec.ts downloads a real demo file.
+@pytest.mark.parametrize("who", ["user_a", "anon"])
+def test_every_session_may_sign_the_demo_file(who: str, request: pytest.FixtureRequest) -> None:
+    session: Session = request.getfixturevalue(who)
+    status, url = session.sign_download(BUCKET, "demo/demo.pdf")
+    assert status == 200
+    assert "token=" in url
+
+
+def test_the_owner_gets_a_signed_url_for_their_own_file(user_a: Session, file_a: Upload) -> None:
+    status, url = user_a.sign_download(BUCKET, file_a.path)
+    assert status == 200
+    assert user_a.get_signed(url) == (200, file_a.data)
+
+
+@pytest.mark.parametrize("who", ["user_b", "anon", "nobody"])
+def test_nobody_else_gets_a_signed_url_for_a_users_file(
+    who: str, request: pytest.FixtureRequest, file_a: Upload
+) -> None:
+    session: Session = request.getfixturevalue(who)
+    status, url = session.sign_download(BUCKET, file_a.path)
+    assert status != 200
+    assert url == ""
+
+
+def test_no_session_gets_no_signed_url_for_the_demo(nobody: Session) -> None:
+    assert nobody.sign_download(BUCKET, "demo/demo.pdf")[0] != 200
+
+
+def test_a_signed_url_opens_only_the_file_it_was_signed_for(
+    user_a: Session, file_a: Upload, file_b: Upload
+) -> None:
+    status, url = user_a.sign_download(BUCKET, file_a.path)
+    assert status == 200
+    swapped = url.replace(file_a.path, file_b.path)
+    assert swapped != url
+    code, body = user_a.get_signed(swapped)
+    assert code != 200
+    assert file_b.data not in body
+
+
+def test_a_signed_url_without_its_token_opens_nothing(user_a: Session, file_a: Upload) -> None:
+    url = user_a.sign_download(BUCKET, file_a.path)[1]
+    assert user_a.get_signed(url.split("?", 1)[0])[0] != 200
+
+
 # ── the per-file backstop (R4: 20 MB a file) ─────────────────────────────────────────────────
 MAX_FILE = MAX_FILE_BYTES  # the same constant the API will use (R4, D30)
 
