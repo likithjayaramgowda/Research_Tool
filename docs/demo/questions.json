@@ -1,0 +1,13 @@
+[
+  "How does SelfCheckGPT detect hallucinations without an external knowledge base?",
+  "What are the seven failure points of a retrieval augmented generation system?",
+  "What is a proposition in Dense X Retrieval, and how does retrieving propositions compare with retrieving passages?",
+  "How does EvalGen involve people in choosing evaluation criteria for LLM outputs?",
+  "What does the TRACe framework in RAGBench measure?",
+  "Which diagnostic metrics does RAGChecker use for the retriever and for the generator?",
+  "How do Self-RAG and the work on robustness to irrelevant context each handle retrieved passages that are not relevant?",
+  "How do ARES and RAGChecker each judge whether a response is faithful to the retrieved context?",
+  "How does RAGChecker tell retrieval errors apart from generator errors?",
+  "How do ARES and RAGBench each use large language models to create the data their evaluators learn from?",
+  "How does Ragas measure faithfulness?"
+]
