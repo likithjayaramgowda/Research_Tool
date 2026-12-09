@@ -44,6 +44,48 @@ test.describe("sentenceCase", () => {
   });
 });
 
+test.describe("titles that were cased or punctuated wrongly (D38)", () => {
+  const DENSE = "Dense X Retrieval: What Retrieval Granularity Should We Use?";
+  const GEN = "Who Validates the Validators? Aligning LLM-Assisted Evaluation";
+
+  test("a capital standing alone is kept, but not the article A", () => {
+    expect(sentenceCase(DENSE)).toBe(
+      "Dense X retrieval: What retrieval granularity should we use?",
+    );
+    expect(sentenceCase("Learning A Metric")).toBe("Learning a metric");
+  });
+
+  test("a capital follows a question or exclamation mark", () => {
+    expect(sentenceCase(GEN)).toBe(
+      "Who validates the validators? Aligning LLM-assisted evaluation",
+    );
+    expect(sentenceCase("Stop! Read This")).toBe("Stop! Read this");
+  });
+
+  const ALL: CitationStyle[] = ["apa", "mla", "chicago", "harvard", "ieee", "vancouver"];
+  for (const style of ALL) {
+    for (const [kind, extra] of [
+      ["preprint", { journal: undefined, arxivId: "2312.06648" }],
+      ["article", {}],
+    ] as const) {
+      test(`${style} ${kind}: no mark is added after a question mark`, () => {
+        const paper: Paper = { ...threeAuthors, title: DENSE, ...extra };
+        const text = referenceText(paper, style, 1);
+        expect(text).toMatch(/use\?|Use\?/);
+        // No "?." or "?,". (Harvard's comma after the closing quote separates the journal.)
+        expect(text).not.toMatch(/\?[”’]?\.|\?[”]?,/);
+      });
+    }
+  }
+
+  test("an ordinary title still gets its full stop", () => {
+    const paper: Paper = { ...threeAuthors, title: "Plain Words" };
+    expect(referenceText(paper, "apa", 1)).toContain("Plain words. ");
+    expect(referenceText(paper, "mla", 1)).toContain("“Plain Words.” ");
+    expect(referenceText(paper, "ieee", 1)).toContain("“Plain words,” ");
+  });
+});
+
 test.describe("abbreviateRange", () => {
   test("shortens to the changing digits", () => {
     expect(abbreviateRange("412–429", "–")).toBe("412–29");

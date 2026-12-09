@@ -154,20 +154,29 @@ function naturalName(a: Author): string {
 
 /**
  * Sentence case: lowercase the words, then capitalise the first letter and the first letter after
- * a colon. A word (or part of a hyphenated one) with a capital past its first letter is an
- * acronym or a name ("RAG", "SelfCheckGPT") and is kept, unless the whole title is in capitals.
+ * a colon, question mark or exclamation mark. A word (or part of a hyphenated one) with a capital
+ * past its first letter is an acronym or a name ("RAG", "SelfCheckGPT"), and a capital standing
+ * alone is a name too ("Dense X Retrieval"; not the article "A"). Both are kept, unless the whole
+ * title is in capitals.
  * Limitation: it cannot know proper nouns, so "London" becomes "london".
  */
 export function sentenceCase(title: string): string {
   const trimmed = title.trim();
   const shouting = !/\p{Ll}/u.test(trimmed);
   const lower = trimmed.replace(/[^\s\-–—:]+/g, (word) =>
-    !shouting && /.\p{Lu}/u.test(word) ? word : word.toLowerCase(),
+    !shouting && (/.\p{Lu}/u.test(word) || /^(?!A\b)\p{Lu}$/u.test(word))
+      ? word
+      : word.toLowerCase(),
   );
   return lower.replace(
-    /(^|:\s+)([a-z])/g,
+    /(^|[:?!]\s+)([a-z])/g,
     (_m, lead: string, ch: string) => lead + ch.toUpperCase(),
   );
+}
+
+/** The title with the full stop (or comma) a style puts after it, unless it already ends itself. */
+function ended(title: string, mark = "."): string {
+  return /[.?!]$/.test(title.trim()) ? title.trim() : `${title.trim()}${mark}`;
 }
 
 /**
@@ -327,30 +336,30 @@ function preprintParts(paper: Paper, style: CitationStyle, number: number): Part
       return [
         plain(`${apaAuthors(paper.authors)} (${year}). `),
         { text: sentence, italic: true },
-        plain(`. arXiv. ${url}`),
+        plain(`${/[.?!]$/.test(sentence) ? "" : "."} arXiv. ${url}`),
       ];
     case "mla":
       return [
-        plain(`${mlaAuthors(paper.authors)} “${paper.title}.” `),
+        plain(`${mlaAuthors(paper.authors)} “${ended(paper.title)}” `),
         { text: "arXiv", italic: true },
         plain(`, ${year}, ${url}.`),
       ];
     case "chicago":
       return [
         plain(
-          `${chicagoAuthors(paper.authors)}. ${year}. “${paper.title}.” Preprint, arXiv. ${url}.`,
+          `${chicagoAuthors(paper.authors)}. ${year}. “${ended(paper.title)}” Preprint, arXiv. ${url}.`,
         ),
       ];
     case "harvard":
       return [
         plain(
-          `${joinWithAnd(paper.authors.map(harvardName), "and", false)} (${year}) ‘${sentence}’. arXiv. Available at: ${url}.`,
+          `${joinWithAnd(paper.authors.map(harvardName), "and", false)} (${year}) ‘${sentence}’${/[?!]$/.test(sentence) ? "" : "."} arXiv. Available at: ${url}.`,
         ),
       ];
     case "ieee":
       return [
         plain(
-          `[${number}] ${joinWithAnd(paper.authors.map(ieeeName), "and", true)}, “${sentence},” ${year}, arXiv:${id}. doi: ${doi}.`,
+          `[${number}] ${joinWithAnd(paper.authors.map(ieeeName), "and", true)}, “${ended(sentence, ",")}” ${year}, arXiv:${id}. doi: ${doi}.`,
         ),
       ];
     case "vancouver":
@@ -385,7 +394,7 @@ export function referenceParts(paper: Paper, style: CitationStyle, number: numbe
   switch (style) {
     case "apa":
       return [
-        plain(`${apaAuthors(paper.authors)} (${year}). ${sentenceCase(paper.title)}. `),
+        plain(`${apaAuthors(paper.authors)} (${year}). ${ended(sentenceCase(paper.title))} `),
         journal,
         plain(", "),
         volume(true),
@@ -397,7 +406,7 @@ export function referenceParts(paper: Paper, style: CitationStyle, number: numbe
       ];
     case "mla":
       return [
-        plain(`${mlaAuthors(paper.authors)} “${paper.title}.” `),
+        plain(`${mlaAuthors(paper.authors)} “${ended(paper.title)}” `),
         journal,
         plain(", vol. "),
         volume(false),
@@ -409,7 +418,7 @@ export function referenceParts(paper: Paper, style: CitationStyle, number: numbe
       ];
     case "chicago":
       return [
-        plain(`${chicagoAuthors(paper.authors)}. ${year}. “${paper.title}.” `),
+        plain(`${chicagoAuthors(paper.authors)}. ${year}. “${ended(paper.title)}” `),
         journal,
         plain(" "),
         volume(false),
@@ -436,7 +445,7 @@ export function referenceParts(paper: Paper, style: CitationStyle, number: numbe
     case "ieee":
       return [
         plain(
-          `[${number}] ${joinWithAnd(paper.authors.map(ieeeName), "and", true)}, “${sentenceCase(paper.title)},” `,
+          `[${number}] ${joinWithAnd(paper.authors.map(ieeeName), "and", true)}, “${ended(sentenceCase(paper.title), ",")}” `,
         ),
         journal,
         plain(", vol. "),
@@ -450,7 +459,7 @@ export function referenceParts(paper: Paper, style: CitationStyle, number: numbe
     case "vancouver":
       return [
         plain(
-          `${number}. ${paper.authors.map(vancouverName).join(", ")}. ${sentenceCase(paper.title)}. `,
+          `${number}. ${paper.authors.map(vancouverName).join(", ")}. ${ended(sentenceCase(paper.title))} `,
         ),
         journal,
         plain(`. ${year};`),
