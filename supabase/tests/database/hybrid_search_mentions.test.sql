@@ -9,7 +9,7 @@
 -- angle is a closer meaning. Everything is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(18);
 
 insert into auth.users (id, is_anonymous) values
   ('e0000000-0000-0000-0000-000000000001', false),
@@ -95,9 +95,22 @@ select is(pg_temp.shares(array[pg_temp.paper('a'), pg_temp.paper('c')], 4, 8), '
   'a paper with fewer chunks than its places gives what it has');
 select is(
   (select string_agg(right(chunk_id::text, 2), ',' order by rrf_score desc)
-     from public.hybrid_search('alpha', pg_temp.vec(0.0), 'ec000000-0000-0000-0000-000000000001',
+     -- By meaning alone: every chunk of a paper has the same words, so keyword ranks tie and
+     -- their order is arbitrary.
+     from public.hybrid_search('nonexistentword', pg_temp.vec(0.0),
+                               'ec000000-0000-0000-0000-000000000001',
                                10, 20, 60, array[pg_temp.paper('a'), pg_temp.paper('b')], 2)),
   'a1,a2,b1,b2', 'the places go to each paper''s best, in score order');
+
+-- ── no per_paper with two or more papers: the even split (it used to return nothing) ────────
+select is(pg_temp.shares(array[pg_temp.paper('a'), pg_temp.paper('b')], null, 6), 'a3,b3',
+  'two papers and no per_paper: the six places split three and three');
+select is(pg_temp.shares(array[pg_temp.paper('a'), pg_temp.paper('b'), pg_temp.paper('c')], null, 7),
+  'a2,b2,c2', '...seven places for three papers is two each: the division rounds down');
+select is(pg_temp.shares(array[pg_temp.paper('a'), pg_temp.paper('b'), pg_temp.paper('c')], null, 2),
+  'a1,b1', '...fewer places than papers: one each, as far as the places go');
+select is(pg_temp.shares(array[pg_temp.paper('a'), pg_temp.paper('b')], 1, 6), 'a1,b1',
+  'a per_paper that is given still wins over the split');
 
 -- ── the filter only narrows ────────────────────────────────────────────────────────────────
 select is(pg_temp.shares(array[pg_temp.paper('d')]), '',
