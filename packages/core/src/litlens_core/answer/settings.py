@@ -29,6 +29,18 @@ DEFAULT_TOP_N = 10
 #: How many results each of the two searches contributes before they are fused.
 DEFAULT_CANDIDATES = 20
 
+#: The most papers one question can name with @ (D37). Five keeps two passages each.
+MAX_MENTIONED_PAPERS = 5
+
+#: What each search contributes when two or more papers are named. The two searches' lists are
+#: shared by the named papers, so with only 20 places each, one paper's wording can take all of
+#: them and leave another with nothing to rank, whatever its quota. The explainer's rule: the
+#: pool grows, the quota stays (ADR 0024).
+MENTION_CANDIDATES = 200
+
+#: The pool for the look-up of each named paper's closest passage: more than five papers hold.
+NEAREST_CANDIDATES = 5_000
+
 #: Reciprocal Rank Fusion's constant (D34).
 DEFAULT_RRF_K = 60
 
@@ -41,6 +53,19 @@ MAX_OUTPUT_TOKENS = 800
 #: A chunk is at most 510 tokens by construction, so ten fit; this only guards against a change
 #: to the chunker silently making every question cost more.
 MAX_SOURCE_CHARS = 18_000
+
+
+def places_per_paper(top_n: int, papers: int) -> int | None:
+    """How many passages each named paper gets: the places split evenly (D37).
+
+    None with fewer than two papers, where there is nothing to split. With 10 places: 2 papers
+    get 5 each, 3 get 3, 4 and 5 get 2. What does not divide evenly is left unused rather than
+    given to one side of a comparison.
+    """
+    if papers < 2:
+        return None
+    return max(1, top_n // papers)
+
 
 MIN_SIMILARITY_ENV = "LITLENS_MIN_SIMILARITY"
 TOP_N_ENV = "LITLENS_TOP_N"

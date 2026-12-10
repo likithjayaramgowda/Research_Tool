@@ -137,7 +137,7 @@ test.describe("asking", () => {
       Promise.resolve(
         streamOf(all.slice(0, 20), all.slice(20, 60), all.slice(60)),
       )) as unknown as typeof fetch;
-    await askQuestion("tok", "Q?", "library", h, undefined, fetcher);
+    await askQuestion("tok", "Q?", "library", h, undefined, [], fetcher);
     expect(seen).toEqual(["start 3", "draft Hi ", "final answered"]);
   });
 
@@ -147,7 +147,7 @@ test.describe("asking", () => {
       request = { url, init };
       return Promise.resolve(streamOf(JSON.stringify({ type: "final", answer: ANSWER }) + "\n"));
     }) as unknown as typeof fetch;
-    await askQuestion("tok", "Q?", "demo", handlers().handlers, undefined, fetcher);
+    await askQuestion("tok", "Q?", "demo", handlers().handlers, undefined, [], fetcher);
     expect(request?.url).toBe("/api/v1/questions");
     expect(JSON.parse(String(request?.init.body))).toEqual({ question: "Q?", scope: "demo" });
     expect((request?.init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
@@ -159,7 +159,7 @@ test.describe("asking", () => {
         new Response(JSON.stringify({ detail: { code: "allowance_spent" } }), { status: 429 }),
       )) as unknown as typeof fetch;
     await expect(
-      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, fetcher),
+      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, [], fetcher),
     ).rejects.toMatchObject({ code: "allowance_spent" });
   });
 
@@ -171,7 +171,7 @@ test.describe("asking", () => {
       "\n";
     const fetcher = (() => Promise.resolve(streamOf(body))) as unknown as typeof fetch;
     await expect(
-      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, fetcher),
+      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, [], fetcher),
     ).rejects.toMatchObject({ code: "provider_unavailable" });
   });
 
@@ -181,7 +181,7 @@ test.describe("asking", () => {
         streamOf(JSON.stringify({ type: "delta", text: "half" }) + "\n"),
       )) as unknown as typeof fetch;
     await expect(
-      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, fetcher),
+      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, [], fetcher),
     ).rejects.toBeInstanceOf(AskError);
   });
 
@@ -189,7 +189,7 @@ test.describe("asking", () => {
     const fetcher = (() =>
       Promise.reject(new TypeError("fetch failed"))) as unknown as typeof fetch;
     await expect(
-      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, fetcher),
+      askQuestion("tok", "Q?", "library", handlers().handlers, undefined, [], fetcher),
     ).rejects.toMatchObject({ code: "network" });
   });
 

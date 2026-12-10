@@ -217,8 +217,17 @@ class UserSupabase:
         match_count: int,
         candidates: int,
         rrf_k: int,
+        only_papers: list[str] | None = None,
+        per_paper: int | None = None,
     ) -> list[Row]:
-        """D34's search as this user: RLS decides which chunks exist for them (security invoker)."""
+        """D34's search as this user: RLS decides which chunks exist for them (security invoker).
+
+        `only_papers` narrows it to the papers named with @ (D37); with two or more, `per_paper`
+        is how many passages each one keeps.
+        """
+        narrowed: Row = {}
+        if only_papers:
+            narrowed = {"only_papers": only_papers, "per_paper": per_paper}
         reply = self._call(
             "POST",
             "/rest/v1/rpc/hybrid_search",
@@ -230,9 +239,26 @@ class UserSupabase:
                 "match_count": match_count,
                 "candidates": candidates,
                 "rrf_k": rrf_k,
+                **narrowed,
             },
         )
         return _rows(reply)
+
+    def papers_in_collection(self, collection: str, paper_ids: list[str]) -> list[Row]:
+        """Those of these papers that are in this collection AND that this user may see.
+
+        Both halves matter: RLS lets everyone see the demo's papers, so without the collection
+        filter a demo paper could be named in a question about your own library.
+        The ids must already be known to be UUIDs: they go into the query string.
+        """
+        query = urlencode(
+            {
+                "select": "id,title,original_filename,status",
+                "collection_id": f"eq.{collection}",
+                "id": f"in.({','.join(paper_ids)})",
+            }
+        )
+        return _rows(self._call("GET", f"/rest/v1/papers?{query}"))
 
     def chunks_with_papers(self, chunk_ids: list[str]) -> list[Row]:
         """The passages and the reference metadata of the papers they belong to."""

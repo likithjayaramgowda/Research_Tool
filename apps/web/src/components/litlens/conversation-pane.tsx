@@ -6,32 +6,36 @@ import { useSession } from "@/components/auth/session-provider";
 import { SuggestedQuestions } from "@/components/demo/suggested-questions";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { questionsLeftText } from "@/lib/auth/activity";
 import { draft } from "@/lib/copy";
 import { answer, gapCheck, papers } from "@/lib/fixtures";
+import type { MentionPaper } from "@/lib/questions/mentions";
 import { Answer } from "./answer";
 import { useConversation } from "./conversation-provider";
 import { EmptyState } from "./empty-state";
 import { GapGrid } from "./gap-grid";
 import { PaperCard } from "./paper-card";
+import { QuestionBox } from "./question-box";
 import { QuestionTurn } from "./question-turn";
 
 /** The longest question the API takes (api: litlens_core.answer.settings.MAX_QUESTION_CHARS). */
 const MAX_QUESTION = 500;
 
-/** The middle pane: ask a question, and (outside the demo) read paper cards and gaps. */
+/** The middle pane: ask a question and read the answers. */
 export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
   const [text, setText] = useState("");
+  /** Papers named with @ for the question being written (D37). */
+  const [mentioned, setMentioned] = useState<MentionPaper[]>([]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const question = text.trim();
     if (!question || busy) return;
-    ask(question);
+    ask(question, mentioned);
     setText("");
+    setMentioned([]);
   };
 
   const left = session?.allowance ? questionsLeftText(session.allowance) : null;
@@ -43,17 +47,21 @@ export function ConversationPane() {
         <label htmlFor="question" className="text-sm font-semibold">
           {scope === "demo" ? draft("Ask the demo papers") : draft("Ask your papers")}
         </label>
-        <Textarea
+        <QuestionBox
           id="question"
+          scope={scope}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={setText}
+          chosen={mentioned}
+          onChosen={setMentioned}
           maxLength={MAX_QUESTION}
           placeholder={
             demo
               ? draft("For example, how can hallucinations be detected?")
-              : draft("For example, does irregular sleep affect attention?")
+              : draft(
+                  "For example, how is faithfulness measured in retrieval augmented generation?",
+                )
           }
-          className="max-w-2xl"
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="submit" disabled={busy || text.trim() === ""}>
@@ -93,9 +101,10 @@ export function ConversationPane() {
       )}
     </>
   );
-  // The demo has real papers and answers but no cards or gaps yet, so it gets no tabs for them:
-  // sample data beside real papers would read as being about them.
-  if (demo) return <div className="flex flex-col gap-6">{answers}</div>;
+  // Paper cards and gaps are not built yet (slices 3.1 and 3.4), so real papers get no tabs for
+  // them: sample data beside a student's own papers would read as being about them. Only the
+  // invented desk at /design/desk, where everything is sample, still shows them.
+  if (!sample) return <div className="flex flex-col gap-6">{answers}</div>;
 
   return (
     <Tabs defaultValue="answers" className="gap-6">

@@ -2,7 +2,9 @@
 
 The steps, in this order, and why the order matters:
 
- 1. validate       a bad question costs nothing: it is refused before anything is charged.
+ 1. validate       a bad question costs nothing: it is refused before anything is charged. That
+                   includes the papers named with @ (D37): at most 5, each one ready and in the
+                   collection being asked.
  2. (demo only)    a precomputed demo answer for exactly this question is served and nothing is
                    charged, embedded or sent to a model (D24c): at the global ceiling the demo's
                    suggested questions keep working.
@@ -12,8 +14,11 @@ The steps, in this order, and why the order matters:
                    could call would be a hole in the quota.
  4. embed          the question, with the caller's own token (ADR 0019).
  5. search         `hybrid_search` as the caller, so RLS decides whose chunks exist for them.
+                   Named papers narrow it, and with two or more each keeps its own share.
  6. refuse         if the best chunk is not close enough in meaning, say so WITHOUT calling the
                    model: it costs no Groq tokens, understands synonyms, and is testable (D34).
+                   With several named papers, one with nothing close enough is left out and
+                   listed in `nothing_relevant_in`.
  7. answer         Groq, streamed, from the top N chunks (a setting, default 10).
  8. verify         deterministic checks (R5). A sentence that fails is removed, never shown cited.
  9. save           signed-in users only, in their own library (D23); tokens are recorded.
@@ -34,9 +39,10 @@ import json
 import logging
 import os
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -56,7 +62,13 @@ from litlens_core.answer import (
     render_sources,
     verify,
 )
-from litlens_core.answer.settings import MAX_QUESTION_CHARS
+from litlens_core.answer.settings import (
+    MAX_MENTIONED_PAPERS,
+    MAX_QUESTION_CHARS,
+    MENTION_CANDIDATES,
+    NEAREST_CANDIDATES,
+    places_per_paper,
+)
 from litlens_core.llm import LLMClient, LLMError, TextStream, Usage
 
 log = logging.getLogger("litlens.questions")
@@ -79,6 +91,8 @@ class QuestionRequest(BaseModel):
     question: str
     #: "library": the signed-in student's own papers. "demo": the shared demo collection.
     scope: Scope = "library"
+    #: Papers named with @ (D37). Empty: the whole collection, as before.
+    paper_ids: list[str] = []
 
 
 @dataclass
@@ -121,6 +135,47 @@ def clean_question(raw: str) -> str:
     if len(question) > MAX_QUESTION_CHARS:
         raise api_error("question_too_long")
     return question
+
+
+def clean_paper_ids(raw: Sequence[str]) -> list[str]:
+    """The named papers, each once, in the order given; refused if too many or not ids at all."""
+    found: list[str] = []
+    for value in raw:
+        try:
+            paper_id = str(UUID(value))
+        except ValueError:
+            raise api_error("paper_not_in_library") from None
+        if paper_id not in found:
+            found.append(paper_id)
+    if len(found) > MAX_MENTIONED_PAPERS:
+        raise api_error("too_many_papers")
+    return found
+
+
+def collection_for(caller: Caller, scope: Scope) -> str | None:
+    """The one collection a question searches: the demo, or the caller's own (D31)."""
+    if scope == "demo":
+        return DEMO_COLLECTION_ID
+    return caller.db.own_collection(caller.user_id)
+
+
+def mentioned_papers(caller: Caller, scope: Scope, paper_ids: list[str]) -> list[Row]:
+    """The named papers, as rows, in the order named. Each must be a ready paper in the
+    collection being asked.
+
+    Another student's paper and a paper that does not exist get the same answer, so this cannot
+    be used to find out which ids are real.
+    """
+    if not paper_ids:
+        return []
+    collection = collection_for(caller, scope)
+    rows = caller.db.papers_in_collection(collection, paper_ids) if collection else []
+    by_id = {str(r["id"]): r for r in rows}
+    if any(i not in by_id for i in paper_ids):
+        raise api_error("paper_not_in_library")
+    if any(by_id[i].get("status") != "ready" for i in paper_ids):
+        raise api_error("paper_not_ready")
+    return [by_id[i] for i in paper_ids]
 
 
 # ── step 3: charge ──────────────────────────────────────────────────────────────────────────
@@ -280,9 +335,41 @@ class Evidence:
     chunk_rows: dict[str, Row]
     timing: dict[str, float] = field(default_factory=dict[str, float])
     best_similarity: float | None = None
+    #: Named papers left out because nothing in them was close enough: {"id", "title"}.
+    nothing_relevant_in: list[Row] = field(default_factory=list[Row])
 
 
-def find_evidence(caller: Caller, question: str, scope: Scope, svc: Services) -> Evidence | None:
+def closest_passages(
+    db: UserSupabase, vector: list[float], collection: str, ids: list[str], rrf_k: int
+) -> list[Row]:
+    """Each named paper's one closest passage in meaning.
+
+    The passages that go to the model are ranked by BOTH searches, so a paper's closest passage
+    is often not among its few places, and judging the paper by those would leave out papers
+    that do have something relevant (measured: 25 times in 560, ADR 0024). Asking with no
+    keyword text ranks by meaning alone, and one place per paper keeps each paper's first.
+    """
+    return db.hybrid_search("", vector, collection, len(ids), NEAREST_CANDIDATES, rrf_k, ids, 1)
+
+
+def below_minimum(nearest: list[Row], papers: list[Row], minimum: float) -> list[Row]:
+    """The named papers whose closest passage is not close enough in meaning (D37)."""
+    best: dict[str, float] = {}
+    for hit in nearest:
+        similarity = hit.get("meaning_similarity")
+        if similarity is not None:
+            paper_id = str(hit["paper_id"])
+            best[paper_id] = max(float(similarity), best.get(paper_id, 0.0))
+    return [
+        {"id": str(p["id"]), "title": p.get("title") or p.get("original_filename")}
+        for p in papers
+        if best.get(str(p["id"]), -1.0) < minimum
+    ]
+
+
+def find_evidence(
+    caller: Caller, question: str, scope: Scope, svc: Services, papers: list[Row]
+) -> Evidence | None:
     """Steps 4 to 6. None means "refuse: nothing close enough" (and the model is never called)."""
     db = caller.db
     timing: dict[str, float] = {}
@@ -295,34 +382,47 @@ def find_evidence(caller: Caller, question: str, scope: Scope, svc: Services) ->
         raise _embed_refusal(error) from error
     timing["embed_s"] = svc.clock() - started
 
-    if scope == "demo":
-        collection: str | None = DEMO_COLLECTION_ID
-    else:
-        collection = db.own_collection(caller.user_id)
+    collection = collection_for(caller, scope)
     if collection is None:
         return None
 
     svc.step("search")
     started = svc.clock()
+    ids = [str(p["id"]) for p in papers]
     try:
         found = db.hybrid_search(
             question,
             vector,
             collection,
             svc.settings.top_n,
-            svc.settings.candidates,
+            MENTION_CANDIDATES if len(ids) > 1 else svc.settings.candidates,
             svc.settings.rrf_k,
+            ids or None,
+            places_per_paper(svc.settings.top_n, len(ids)),
+        )
+        nearest = (
+            closest_passages(db, vector, collection, ids, svc.settings.rrf_k)
+            if len(ids) > 1
+            else []
         )
     except SupabaseError as error:
         raise api_error("search_unavailable") from error
     timing["search_s"] = svc.clock() - started
 
     similarities = [
-        float(r["meaning_similarity"]) for r in found if r.get("meaning_similarity") is not None
+        float(r["meaning_similarity"])
+        for r in [*found, *nearest]
+        if r.get("meaning_similarity") is not None
     ]
     best = max(similarities, default=None)
     if best is None or best < svc.settings.min_similarity:
         return Evidence([], {}, timing, best)
+
+    left_out: list[Row] = []
+    if len(papers) > 1:
+        left_out = below_minimum(nearest, papers, svc.settings.min_similarity)
+        dropped = {p["id"] for p in left_out}
+        found = [r for r in found if str(r["paper_id"]) not in dropped]
 
     started = svc.clock()
     rows = {str(r["id"]): r for r in db.chunks_with_papers([str(r["chunk_id"]) for r in found])}
@@ -347,7 +447,7 @@ def find_evidence(caller: Caller, question: str, scope: Scope, svc: Services) ->
             )
         )
     sources = fit_sources(ranked, svc.settings.max_source_chars)
-    return Evidence(sources, rows, timing, best)
+    return Evidence(sources, rows, timing, best, left_out)
 
 
 def _embed_refusal(error: embedding.EmbedError) -> HTTPException:
@@ -367,11 +467,16 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
     """
     svc.step("validate")
     question = clean_question(request.question)
+    paper_ids = clean_paper_ids(request.paper_ids)
     if request.scope == "library" and caller.is_anonymous:
         raise api_error("library_needs_account")
 
     try:
-        if request.scope == "demo":
+        papers = mentioned_papers(caller, request.scope, paper_ids)
+
+        # A precomputed answer was written from the whole demo, so it is not the answer to the
+        # same words asked of particular papers.
+        if request.scope == "demo" and not papers:
             ready = precomputed(caller.db, question)
             if ready is not None:
                 svc.step("precomputed")
@@ -388,7 +493,7 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         remaining = charge(caller.db)
         start: Event = {"type": "start", "remaining": remaining}
 
-        evidence = find_evidence(caller, question, request.scope, svc)
+        evidence = find_evidence(caller, question, request.scope, svc, papers)
     except SupabaseError as error:
         log.warning("a question's database step failed: %s", error)
         raise api_error("supabase_unavailable") from error
@@ -468,6 +573,7 @@ def _stream(
         payload = refusal_payload(question, "unverified", remaining)
         payload["removed"] = len(verification.removed)
     payload["sources_sent"] = len(evidence.sources)
+    payload["nothing_relevant_in"] = evidence.nothing_relevant_in
     payload["usage"] = {"input_tokens": used.input_tokens, "output_tokens": used.output_tokens}
     payload["timing"] = {
         **evidence.timing,

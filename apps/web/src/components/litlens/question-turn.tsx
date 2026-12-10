@@ -5,6 +5,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { draft } from "@/lib/copy";
 import {
   noEvidenceMessage,
+  nothingRelevantNote,
   refusalMessage,
   removedNote,
   unverifiedMessage,
@@ -33,6 +34,19 @@ function NotCovered({ text }: { text: string | null | undefined }) {
   );
 }
 
+/** The papers named with @ that the answer could not draw on (D37): neutral, like the note above. */
+function NothingRelevant({ papers }: { papers: { id: string; title: string | null }[] }) {
+  return papers.map((paper) => (
+    <p
+      key={paper.id}
+      className="border-rule text-graphite border-l-2 px-3 py-1 text-sm"
+      data-testid="nothing-relevant"
+    >
+      {nothingRelevantNote(paper.title)}
+    </p>
+  ));
+}
+
 /**
  * One question and how it ended. No motion anywhere: this is reading text (D19). While the
  * answer is being written the words are shown as a DRAFT with no citations in it, because
@@ -45,6 +59,7 @@ export function QuestionTurn({ turn, hint = false }: { turn: Turn; hint?: boolea
     return (
       <div className="flex flex-col gap-2" data-testid="turn" data-status="answered">
         <Answer answer={turn.data} papers={papers} passages={passages} />
+        <NothingRelevant papers={turn.answer.nothing_relevant_in ?? []} />
         {hint && (
           <p className="text-graphite px-1 text-xs" data-testid="citation-hint">
             {draft("Choose a highlighted citation to see its passage.")}
@@ -94,6 +109,7 @@ export function QuestionTurn({ turn, hint = false }: { turn: Turn; hint?: boolea
             {turn.answer?.status === "no_evidence" ? noEvidenceMessage(scope) : unverifiedMessage()}
           </p>
           <NotCovered text={turn.answer?.not_covered} />
+          <NothingRelevant papers={turn.answer?.nothing_relevant_in ?? []} />
         </div>
       )}
       {failed && (

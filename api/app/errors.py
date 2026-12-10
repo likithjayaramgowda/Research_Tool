@@ -34,6 +34,10 @@ ErrorCode = (
         "library_needs_account",
         "search_unavailable",
         "ai_not_configured",
+        # @-mentions (slice 2.8).
+        "too_many_papers",
+        "paper_not_ready",
+        "paper_not_in_library",
     ]
 )
 
@@ -73,6 +77,9 @@ ERRORS: dict[str, tuple[int, str]] = {
     ),
     "search_unavailable": (502, "Searching the papers failed. Try again."),
     "ai_not_configured": (503, "Questions are not set up on this site."),
+    "too_many_papers": (422, "Ask about at most 5 papers at a time."),
+    "paper_not_ready": (409, "One of the chosen papers isn't ready yet."),
+    "paper_not_in_library": (404, "One of the chosen papers is not in this library."),
 }
 
 

@@ -25,9 +25,16 @@ for (const route of ["/design/desk", "/app"]) {
       // The sample desk says so; a student's own is not, and says nothing of the kind.
       if (route === "/design/desk") await expect(page.getByText("Sample library")).toBeVisible();
       else await expect(page.getByText("Sample library")).toHaveCount(0);
-      await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
+      // Paper cards and gaps are sample data until slices 3.1 and 3.4, so only the sample desk
+      // has tabs for them.
+      if (route === "/design/desk") {
+        await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
+        await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
+        await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
+      } else {
+        await expect(page.locator("#question")).toBeVisible();
+        await expect(page.getByRole("tab")).toHaveCount(0);
+      }
     });
 
     // @ci: the workspace lens runs in the CI e2e job (pnpm test:e2e:ci).
@@ -51,6 +58,7 @@ for (const route of ["/design/desk", "/app"]) {
     });
 
     test("tabs switch between answers, paper cards and gaps", async ({ page }) => {
+      test.skip(route === "/app", "no tabs until paper cards and gaps are real");
       await page.goto(route);
       await page.getByRole("tab", { name: "Paper cards" }).click();
       await expect(

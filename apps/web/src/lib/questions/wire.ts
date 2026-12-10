@@ -53,6 +53,8 @@ export interface WireAnswer {
   /** What the model said was missing from the passages. Its own field: never a claim or cited. */
   not_covered?: string | null;
   sources_sent?: number;
+  /** Papers named with @ that had nothing close enough to the question, so were left out. */
+  nothing_relevant_in?: { id: string; title: string | null }[];
   remaining: number | null;
   precomputed?: boolean;
   model: string | null;

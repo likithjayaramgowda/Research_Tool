@@ -57,6 +57,9 @@ class FakeSupabase:
     question_charge: Reply | None = None
     #: What hybrid_search answers (slice 2.3).
     search: Reply = field(default_factory=lambda: Reply(200, []))
+    #: What it answers to the look-up of each named paper's closest passage (slice 2.8), which is
+    #: the call with no keyword text. None: the same as `search`.
+    nearest: Reply | None = None
     #: Rows of the chunks table, each with an embedded `papers` object, as PostgREST returns them.
     chunk_rows: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: Rows of demo_answers.
@@ -89,6 +92,8 @@ class FakeSupabase:
                     return self.question_charge
                 return self.usage
             case ("POST", "/rest/v1/rpc/hybrid_search"):
+                if call.body["query_text"] == "" and self.nearest is not None:
+                    return self.nearest
                 return self.search
             case ("GET", "/rest/v1/chunks"):
                 wanted = call.query["id"].removeprefix("in.(").removesuffix(")").split(",")
@@ -102,6 +107,20 @@ class FakeSupabase:
                 return Reply(200, self.collections)
             case ("POST", "/rest/v1/collections"):
                 return Reply(201, [{"id": COLLECTION}])
+            case ("GET", "/rest/v1/papers") if "title" in call.query.get("select", ""):
+                # The @-mention check: filtered as PostgREST would, so a test notices if the
+                # API stops asking for one collection only.
+                wanted = call.query["id"].removeprefix("in.(").removesuffix(")").split(",")
+                collection = call.query.get("collection_id", "").removeprefix("eq.")
+                return Reply(
+                    200,
+                    [
+                        r
+                        for r in self.papers
+                        if r["id"] in wanted
+                        and (not collection or r["collection_id"] == collection)
+                    ],
+                )
             case ("GET", "/rest/v1/papers"):
                 return Reply(200, self.paper_reads.pop(0) if self.paper_reads else self.papers)
             case ("PATCH", "/rest/v1/papers"):

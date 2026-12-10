@@ -1,3 +1,4 @@
+import { shortTitle } from "@/lib/citation";
 import { draft } from "@/lib/copy";
 import { PAUSED_MESSAGE } from "@/lib/uploads/messages";
 
@@ -26,6 +27,9 @@ const REFUSALS = {
     "Your own library needs a Google account. The demo is open to everyone.",
   ),
   ai_not_configured: draft("Questions are not set up on this site."),
+  too_many_papers: draft("Ask about at most 5 papers at a time."),
+  paper_not_ready: draft("One of the chosen papers isn't ready yet."),
+  paper_not_in_library: draft("One of the chosen papers is not in this library."),
   not_configured: draft("Questions are not set up on this site."),
   network: draft("The server could not be reached. Check your connection and try again."),
 } as const;
@@ -62,4 +66,9 @@ export function removedNote(count: number): string {
     : draft(
         `${count} sentences were left out because they could not be checked against your papers.`,
       );
+}
+
+/** Beside an answer about several papers, for each one that had nothing close enough (D37). */
+export function nothingRelevantNote(title: string | null): string {
+  return draft(`Nothing relevant found in ${title ? shortTitle(title) : "one of the papers"}`);
 }

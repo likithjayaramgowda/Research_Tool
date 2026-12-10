@@ -45,6 +45,7 @@ export async function askQuestion(
   scope: Scope,
   handlers: AskHandlers,
   signal?: AbortSignal,
+  paperIds: string[] = [],
   fetcher: typeof fetch = fetch,
 ): Promise<void> {
   let response: Response;
@@ -52,7 +53,11 @@ export async function askQuestion(
     response = await fetcher("/api/v1/questions", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ question, scope }),
+      body: JSON.stringify({
+        question,
+        scope,
+        ...(paperIds.length > 0 ? { paper_ids: paperIds } : {}),
+      }),
       signal,
     });
   } catch {

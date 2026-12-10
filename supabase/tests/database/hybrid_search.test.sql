@@ -151,8 +151,8 @@ select is(
   'hybrid_search is security invoker and stable'
 );
 select ok(
-  not has_function_privilege('anon', 'public.hybrid_search(text, extensions.vector, uuid, int, int, int)', 'execute')
-  and has_function_privilege('authenticated', 'public.hybrid_search(text, extensions.vector, uuid, int, int, int)', 'execute'),
+  not has_function_privilege('anon', 'public.hybrid_search(text, extensions.vector, uuid, int, int, int, uuid[], int)', 'execute')
+  and has_function_privilege('authenticated', 'public.hybrid_search(text, extensions.vector, uuid, int, int, int, uuid[], int)', 'execute'),
   'the bare anon key cannot call it; any session can'
 );
 

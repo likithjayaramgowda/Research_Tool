@@ -5,6 +5,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import { useSession } from "@/components/auth/session-provider";
 import { accessToken } from "@/lib/auth/token";
 import { AskError, type Scope, askQuestion } from "@/lib/questions/ask";
+import type { MentionPaper } from "@/lib/questions/mentions";
 import { type WireAnswer, toAnswerData, toPaper, toPassage } from "@/lib/questions/wire";
 import { papers as samplePapers, passages as samplePassages } from "@/lib/fixtures";
 import type { AnswerData, Paper, Passage } from "@/lib/types";
@@ -32,7 +33,8 @@ interface Conversation {
   /** Newest last. Held in this page only: anonymous answers are never stored (D23). */
   turns: Turn[];
   busy: boolean;
-  ask: (question: string) => void;
+  /** `papers`: those named with @, which the search is narrowed to (D37). */
+  ask: (question: string, papers?: MentionPaper[]) => void;
   /** Every passage cited by an answer so far, and the papers they belong to. */
   passages: Passage[];
   papers: Paper[];
@@ -75,7 +77,7 @@ export function ConversationProvider({
   }, []);
 
   const ask = useCallback(
-    (question: string) => {
+    (question: string, mentioned: MentionPaper[] = []) => {
       const id = `q${++counter.current}`;
       const controller = new AbortController();
       controllers.current.add(controller);
@@ -103,6 +105,7 @@ export function ConversationProvider({
                 })),
             },
             controller.signal,
+            mentioned.map((paper) => paper.id),
           );
         } catch (error) {
           if (controller.signal.aborted) return;
