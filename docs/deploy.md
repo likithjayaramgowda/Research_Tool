@@ -159,7 +159,7 @@ curl -s <site>/api/v1/health                                    # {"status":"ok"
 curl -s -o /dev/null -w "%{http_code}\n" <site>/api/docs        # 404 (also /api/redoc, /api/openapi.json)
 curl -s -o /dev/null -w "%{http_code}\n" <site>/api/nope        # 404, FastAPI's own JSON, not a Next.js page
 curl -s -o /dev/null -w "%{http_code}\n" <site>/api/v1/cron/keep-alive    # 401
-curl -s -H "Authorization: Bearer $CRON_SECRET" <site>/api/v1/cron/keep-alive  # {"status":"ok"}
+curl -s -H "Authorization: Bearer $CRON_SECRET" <site>/api/v1/cron/keep-alive  # {"status":"ok","cleanup":"started"}
 ```
 Then by hand:
 - [ ] The web pages load. **If every page returns 500, a `NEXT_PUBLIC_SUPABASE_*` variable is missing**
@@ -299,6 +299,29 @@ of earlier uploads.
 
 Search timing on the hosted demo (read only):
 `supabase db query --remote -f supabase/checks/hybrid_search_timing_demo.sql`
+
+## 10. The daily clean-up and the site's caps (slice 2.7, ADR 0025)
+
+The daily cron asks the worker to delete what has been unused too long. **Deploy the worker
+before the web and API** (`uv run modal deploy -m litlens_worker.app`), so the poke finds the
+function. No new environment variable is needed: it uses the wake endpoint's.
+
+See what a run would delete, without deleting anything:
+
+```
+uv run modal run -m litlens_worker.app::clean_up --dry-run
+```
+
+A real run by hand is the same command without `--dry-run`, or `vercel crons run
+/api/v1/cron/keep-alive`. The counts are in Modal's logs for `clean_up`
+(`uv run modal app logs litlens-worker`).
+
+The caps (100 papers a month, 25 libraries) are one row, changed with SQL in the Supabase editor:
+
+```sql
+update private.quota_settings set monthly_parse_cap = 100, active_library_cap = 25;
+select * from private.parse_month;  -- papers sent for processing, by month
+```
 
 ## Check a cron run
 - **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means

@@ -180,6 +180,44 @@ select n, name, ok, actual from (values
      exists (select 1 from pg_constraint where conrelid = 'public.papers'::regclass and contype = 'c'
               and pg_get_constraintdef(oid) like '%arxiv_id%'),
      (select coalesce(string_agg(conname, ','), 'no check') from pg_constraint
-       where conrelid = 'public.papers'::regclass and pg_get_constraintdef(oid) like '%arxiv_id%'))
+       where conrelid = 'public.papers'::regclass and pg_get_constraintdef(oid) like '%arxiv_id%')),
+ (27, 'the demo guards are on (the collection, and cited demo papers)',
+     (select count(*) = 2 and bool_and(t.tgenabled = 'O') from pg_trigger t
+       where t.tgname in ('collections_guard_demo', 'papers_guard_cited_demo')),
+     (select coalesce(string_agg(tgname, ',' order by tgname), 'none') from pg_trigger
+       where tgname in ('collections_guard_demo', 'papers_guard_cited_demo'))),
+ (28, 'the site caps are 100 papers a month and 25 libraries, and their triggers are on',
+     (select monthly_parse_cap = 100 and active_library_cap = 25 from private.quota_settings)
+     and (select count(*) = 2 and bool_and(t.tgenabled = 'O') from pg_trigger t
+           where t.tgrelid = 'public.papers'::regclass
+             and t.tgname in ('papers_enforce_site_caps', 'papers_count_parse')),
+     (select format('month=%s libraries=%s', monthly_parse_cap, active_library_cap)
+        from private.quota_settings)),
+ (29, 'the clean-up functions are for the service role only, and run as the caller',
+     (select count(*) = 2 and not bool_or(p.prosecdef)
+         and not bool_or(has_function_privilege('anon', p.oid, 'execute'))
+         and not bool_or(has_function_privilege('authenticated', p.oid, 'execute'))
+         and bool_and(has_function_privilege('service_role', p.oid, 'execute'))
+        from pg_proc p where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('delete_stale_papers', 'orphaned_files')),
+     (select coalesce(string_agg(p.proname, ',' order by p.proname), 'none') from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('delete_stale_papers', 'orphaned_files'))),
+ (30, 'the SECURITY DEFINER functions in private are exactly the seven known ones',
+     (select array_agg(p.proname::text order by p.proname) from pg_proc p
+       where p.pronamespace = 'private'::regnamespace and p.prosecdef)
+     = array['can_read_collection', 'count_parse', 'enforce_site_caps', 'free_question_slot',
+             'owns_collection', 'paper_collection', 'take_question_slot'],
+     (select array_agg(p.proname::text order by p.proname)::text from pg_proc p
+       where p.pronamespace = 'private'::regnamespace and p.prosecdef)),
+ (31, 'the question slot: signed-in and demo sessions only, run as the caller',
+     (select count(*) = 2 and not bool_or(p.prosecdef)
+         and not bool_or(has_function_privilege('anon', p.oid, 'execute'))
+         and bool_and(has_function_privilege('authenticated', p.oid, 'execute'))
+        from pg_proc p where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('begin_question', 'end_question')),
+     (select coalesce(string_agg(p.proname, ',' order by p.proname), 'none') from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and p.proname in ('begin_question', 'end_question')))
 ) as t(n, name, ok, actual)
 order by n;

@@ -124,7 +124,10 @@ def test_a_recent_visit_keeps_an_old_session(day: str, unused: bool) -> None:
 
 @pytest.mark.parametrize("anonymous", [False, None, "true", 1])
 def test_anything_not_plainly_anonymous_is_never_deleted(anonymous: object) -> None:
-    fake = Fake(users=[visitor("student", ago(days=400), anonymous=anonymous)])
+    account = visitor("student", ago(days=400), anonymous=anonymous)
+    fake = Fake(users=[account])
+    # Asked directly as well: the re-check before deleting would hide a mistake here.
+    assert unused_anonymous(fake.store(), account, NOW) is False
     assert clean_up(fake.store(), NOW)["anonymous_users"] == 0
     assert fake.deleted == []
 
