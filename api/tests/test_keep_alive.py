@@ -129,7 +129,7 @@ def test_endpoint_runs_the_query_for_vercels_cron(env: pytest.MonkeyPatch) -> No
     calls = _stub_ping(env, 200)
     response = client.get("/api/v1/cron/keep-alive", headers={"Authorization": f"Bearer {SECRET}"})
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "cleanup": "not started"}
     assert calls == [TARGET]
 
 
@@ -220,7 +220,10 @@ def test_success_logs_one_info_line_with_the_read_time(
     _stub_ping(env, 200)
     response = client.get(URL, headers={"Authorization": f"Bearer {SECRET}"})
     assert response.status_code == 200
-    assert _lines(caplog) == [("INFO", "keep-alive ok: eval_runs read took 123 ms")]
+    assert _lines(caplog) == [
+        ("INFO", "keep-alive ok: eval_runs read took 123 ms"),
+        ("INFO", "daily clean-up not started"),  # no worker is configured in these tests
+    ]
     assert SECRET not in _everything_logged(caplog)
     assert "Bearer" not in _everything_logged(caplog)
 

@@ -66,6 +66,8 @@ class FakeSupabase:
     demo_answers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: What storing messages answers.
     saved: Reply = field(default_factory=lambda: Reply(201))
+    #: What begin_question answers (slice 2.7): a slot token, or null if one is running.
+    slot: Reply = field(default_factory=lambda: Reply(200, "slot-token"))
     calls: list[Call] = field(default_factory=list[Call])
     #: Every call as "METHOD path (kind)", and "CLOSE", in order: for tests of what comes last.
     log: list[str] = field(default_factory=list[str])
@@ -91,6 +93,10 @@ class FakeSupabase:
                 if call.body["kind"] == "question" and self.question_charge is not None:
                     return self.question_charge
                 return self.usage
+            case ("POST", "/rest/v1/rpc/begin_question"):
+                return self.slot
+            case ("POST", "/rest/v1/rpc/end_question"):
+                return Reply(200, True)
             case ("POST", "/rest/v1/rpc/hybrid_search"):
                 if call.body["query_text"] == "" and self.nearest is not None:
                     return self.nearest

@@ -10,7 +10,7 @@ from __future__ import annotations
 import http.client
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -64,6 +64,19 @@ def post(target: WakeTarget) -> int:
 PAUSED_STATUSES = frozenset({402, 429})
 
 Poked = Literal["woken", "paused", "failed"]
+
+
+def start_cleanup(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> Poked:
+    """Ask the worker to run the daily clean-up (D9): the same endpoint, marked `daily`.
+
+    The API cannot delete anyone's papers itself: it holds no service-role key (D22). All it can
+    do is ask. What gets deleted is decided by the database and the worker, not by this call.
+    """
+
+    def daily(target: WakeTarget) -> int:
+        return send(replace(target, path=f"{target.path}?daily=true"))
+
+    return poke(environ, daily)
 
 
 def poke(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> Poked:

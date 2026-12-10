@@ -23,10 +23,16 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app import wake
-from app.errors import api_error
+from app.errors import ErrorCode, api_error
 from app.session import CurrentUser, SignedIn
-from app.supabase import Row, SupabaseError, UserSupabase, error_message
-from litlens_core.uploads import LibraryProblem, check_file, check_library
+from app.supabase import (
+    ProcessingFullError,
+    Row,
+    SupabaseError,
+    UserSupabase,
+    error_message,
+)
+from litlens_core.uploads import check_file, check_library
 
 router = APIRouter()
 
@@ -44,9 +50,13 @@ class IntentResponse(BaseModel):
     upload_url: str
 
 
-_DATABASE_REFUSALS: dict[str, LibraryProblem] = {
+#: What the database's triggers say when they refuse a new paper: the student's own limits (R4)
+#: and the site's (D39). A refused paper was never created, so nothing is stored.
+_DATABASE_REFUSALS: dict[str, ErrorCode] = {
     "paper_limit_reached": "paper_limit_reached",
     "storage_limit_reached": "storage_limit_reached",
+    "processing_full": "processing_full",
+    "libraries_full": "libraries_full",
 }
 
 
@@ -171,7 +181,13 @@ def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
         discard(db, paper_id, path)
         raise api_error("file_larger_than_declared")
     # The database checks the file again and queues the parse job in the same transaction.
-    if db.mark_uploaded(paper_id):
+    try:
+        queued = db.mark_uploaded(paper_id)
+    except ProcessingFullError:
+        # The month filled while this file was on its way. It can never be read, so it goes.
+        discard(db, paper_id, path)
+        raise api_error("processing_full") from None
+    if queued:
         # Only the request that made the step pokes, so asking again cannot start containers.
         paused = wake.poke(os.environ) == "paused"
         return PaperStatus(paper_id=paper_id, status="uploaded", worker_paused=paused)

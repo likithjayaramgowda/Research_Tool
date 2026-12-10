@@ -5,7 +5,7 @@
 -- default privileges left wide open.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
@@ -81,6 +81,23 @@ select is(
      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef),
   array['handle_new_user', 'record_usage'],
   'the only SECURITY DEFINER functions in public are the auth trigger and record_usage (D22)'
+);
+
+-- Slice 2.7: the private schema is not reachable over REST, but its privileged functions are
+-- listed too, so a new one is a decision someone sees.
+select is(
+  (select array_agg(format('%s %s', p.proname, p.proconfig) order by p.proname)
+     from pg_proc p where p.pronamespace = 'private'::regnamespace and p.prosecdef),
+  array[
+    'can_read_collection {"search_path=\"\""}',
+    'count_parse {"search_path=\"\""}',
+    'enforce_site_caps {"search_path=\"\""}',
+    'free_question_slot {"search_path=\"\""}',
+    'owns_collection {"search_path=\"\""}',
+    'paper_collection {"search_path=\"\""}',
+    'take_question_slot {"search_path=\"\""}'
+  ],
+  'the SECURITY DEFINER functions in private are exactly these, each with an empty search_path'
 );
 
 select is(

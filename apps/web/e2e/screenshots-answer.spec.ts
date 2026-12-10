@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import path from "node:path";
 
 import { THEMES, VIEWPORTS } from "./pages";
+import { oneQuestionAtATime } from "./support/one-question";
 import { finalOnly, NO_AUTHOR_ANSWER, NOT_FOUND } from "./support/answers";
 import { USER_STATE } from "./support/env";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
@@ -52,9 +53,11 @@ for (const theme of THEMES) {
 
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.locator("#question").fill("How does retrieval augmented generation work?");
-      await page.getByRole("button", { name: "Ask", exact: true }).click();
       const turn = page.getByTestId("turn").first();
-      await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+      await oneQuestionAtATime(async () => {
+        await page.getByRole("button", { name: "Ask", exact: true }).click();
+        await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+      });
       await turn.locator("button[data-citation-chip]").first().click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: path.join(SHOTS, `answer-${theme}-${viewport.name}.png`) });

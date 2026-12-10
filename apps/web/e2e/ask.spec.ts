@@ -2,6 +2,8 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 import { finalOnly, NO_AUTHOR_ANSWER, NOT_FOUND } from "./support/answers";
 import { USER_STATE } from "./support/env";
+import { addPaper } from "./support/library";
+import { oneQuestionAtATime } from "./support/one-question";
 import { asSession, sessionFromCookies, supabaseUrl } from "./support/supabase";
 import { runWorker, testPdf } from "./support/worker";
 
@@ -55,10 +57,11 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
       await page.setViewportSize(viewport);
       const box = page.locator("#question");
       await box.fill(QUESTION);
-      await page.getByRole("button", { name: "Ask", exact: true }).click();
-
       const turn = page.getByTestId("turn").first();
-      await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+      await oneQuestionAtATime(async () => {
+        await page.getByRole("button", { name: "Ask", exact: true }).click();
+        await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+      });
       // The answer is built from the paper's own words, with a chip on each checked claim.
       await expect(turn).toContainText("retrieval augmented");
       const chip = turn.locator("button[data-citation-chip]").first();
@@ -98,10 +101,11 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     });
     await page.locator("#question").fill("What does the lenticular passage say?");
     const reply = page.waitForResponse("**/api/v1/questions");
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-
     const turn = page.getByTestId("turn").first();
-    await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+    await oneQuestionAtATime(async () => {
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+    });
     await expect(turn.locator("button[data-citation-chip]").first()).toBeVisible();
     await expect(turn.getByTestId("removed-note")).toHaveCount(0);
     // The reply carries a note, and under an answer it is not shown (D35).
@@ -161,5 +165,34 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/app");
     await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled();
+  });
+
+  test("@ names a ready paper, and the real API answers from it", async ({ page, request }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const name = `mention-${crypto.randomUUID().slice(0, 8)}.pdf`;
+    const paper = await addPaper(page, request, name);
+    await page.goto("/app");
+    const box = page.locator("#question");
+    const options = page.getByTestId("mention-picker").getByRole("option");
+    // Paper cards and gaps are not built yet, so there are no tabs for them.
+    await expect(box).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(library(page).getByText(name)).toBeVisible();
+
+    await box.click();
+    await box.pressSequentially(`@${name.slice(0, 16)}`);
+    await expect(options).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("mention-chip")).toHaveCount(1);
+    await box.pressSequentially("how does retrieval augmented generation work?");
+    const sent = page.waitForRequest("**/api/v1/questions");
+    const turn = page.getByTestId("turn").first();
+    await oneQuestionAtATime(async () => {
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
+    });
+    expect((await sent).postDataJSON()).toMatchObject({ paper_ids: [paper.id] });
+    await expect(turn.locator("button[data-citation-chip]").first()).toBeVisible();
+    await paper.remove();
   });
 });

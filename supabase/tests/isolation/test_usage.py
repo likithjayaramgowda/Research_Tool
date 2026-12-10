@@ -242,10 +242,20 @@ def test_activity_counts_nothing_and_spends_nothing(bob: Session) -> None:
     assert _record(bob) == (200, QUESTIONS - (before[0] + 1))  # the allowance is untouched
 
 
-def test_anonymous_activity_writes_nothing(anon: Session) -> None:
-    before = anon.select("usage_daily").rows
-    assert _record(anon, "activity")[0] == 200
-    assert anon.select("usage_daily").rows == before
+def test_anonymous_activity_records_the_visit_and_spends_nothing(
+    make_anon: Callable[[], Session],
+) -> None:
+    """Slice 2.7: today's row, all zeros, is how the clean-up knows a demo session is in use."""
+    fresh = make_anon()
+    for _ in range(2):
+        assert _record(fresh, "activity")[0] == 200
+    (row,) = fresh.select("usage_daily").rows
+    assert (row["day"], row["questions"], row["gap_checks"], row["embeddings"]) == (
+        _today(),
+        0,
+        0,
+        0,
+    )
 
 
 # ── who may call it ────────────────────────────────────────────────────────────────────────

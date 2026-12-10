@@ -12,7 +12,7 @@ unset, every call is refused (fail closed).
 Two log lines make it visible in Vercel Logs: one INFO line when the read works, one WARNING
 when the secret check fails. Neither ever contains the Authorization header or the secret.
 
-This is pause prevention only. The 30-day clean-up and other guardrails arrive in slice 2.7.
+The same daily call then asks the worker to run the 30-day clean-up (main.py, wake.py).
 """
 
 from __future__ import annotations

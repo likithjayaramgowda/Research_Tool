@@ -14,6 +14,9 @@ import { PAUSED_MESSAGE } from "@/lib/uploads/messages";
 const REFUSALS = {
   question_empty: draft("Type a question first."),
   question_too_long: draft("That question is too long. Keep it under 500 characters."),
+  question_in_flight: draft(
+    "Your last question is still being answered. Ask again when it has finished.",
+  ),
   allowance_spent: draft("You have used all of today's questions. They come back tomorrow."),
   ceiling_reached: PAUSED_MESSAGE,
   provider_exhausted: PAUSED_MESSAGE,

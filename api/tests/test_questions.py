@@ -284,7 +284,7 @@ def test_the_default_is_ten_chunks(rig: Rig) -> None:
 # ── the order of the steps ──────────────────────────────────────────────────────────────────
 def test_the_steps_run_in_the_documented_order(rig: Rig) -> None:
     rig.ask()
-    assert rig.steps == ["validate", "charge", "embed", "search", "model", "verify", "save"]
+    assert rig.steps == ["validate", "slot", "charge", "embed", "search", "model", "verify", "save"]
 
 
 def test_the_charge_is_the_first_thing_the_database_sees_and_comes_before_the_model(

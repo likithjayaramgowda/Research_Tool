@@ -8,23 +8,27 @@ The steps, in this order, and why the order matters:
  2. (demo only)    a precomputed demo answer for exactly this question is served and nothing is
                    charged, embedded or sent to a model (D24c): at the global ceiling the demo's
                    suggested questions keep working.
- 3. charge         one question through `record_usage` (D22, D24). Refused with `allowance_spent`
+ 3. one at a time  take this session's question slot (D39). If a question of theirs is still
+                   running, refuse with `question_in_flight`, and charge nothing. The slot is
+                   given back when the answer is complete or the question fails, and expires by
+                   itself after two minutes.
+ 4. charge         one question through `record_usage` (D22, D24). Refused with `allowance_spent`
                    or `ceiling_reached`, and charged BEFORE any model is called. Never refunded,
                    not even when the model then fails (ADR 0018): a refund a user's own session
                    could call would be a hole in the quota.
- 4. embed          the question, with the caller's own token (ADR 0019).
- 5. search         `hybrid_search` as the caller, so RLS decides whose chunks exist for them.
+ 5. embed          the question, with the caller's own token (ADR 0019).
+ 6. search         `hybrid_search` as the caller, so RLS decides whose chunks exist for them.
                    Named papers narrow it, and with two or more each keeps its own share.
- 6. refuse         if the best chunk is not close enough in meaning, say so WITHOUT calling the
+ 7. refuse         if the best chunk is not close enough in meaning, say so WITHOUT calling the
                    model: it costs no Groq tokens, understands synonyms, and is testable (D34).
                    With several named papers, one with nothing close enough is left out and
                    listed in `nothing_relevant_in`.
- 7. answer         Groq, streamed, from the top N chunks (a setting, default 10).
- 8. verify         deterministic checks (R5). A sentence that fails is removed, never shown cited.
- 9. save           signed-in users only, in their own library (D23); tokens are recorded.
+ 8. answer         Groq, streamed, from the top N chunks (a setting, default 10).
+ 9. verify         deterministic checks (R5). A sentence that fails is removed, never shown cited.
+10. save           signed-in users only, in their own library (D23); tokens are recorded.
 
-Everything before step 7 happens before the first byte of the response, so every refusal is a
-proper HTTP error with a code. From step 7 the answer is streamed as newline-delimited JSON:
+Everything before step 8 happens before the first byte of the response, so every refusal is a
+proper HTTP error with a code. From step 8 the answer is streamed as newline-delimited JSON:
 
     {"type": "start", "remaining": 7}
     {"type": "delta", "text": "Irregular bedtimes went with more errors [2]. "}   (many)
@@ -178,7 +182,7 @@ def mentioned_papers(caller: Caller, scope: Scope, paper_ids: list[str]) -> list
     return [by_id[i] for i in paper_ids]
 
 
-# ── step 3: charge ──────────────────────────────────────────────────────────────────────────
+# ── steps 3 and 4: one at a time, then charge ───────────────────────────────────────────────
 def charge(db: UserSupabase) -> int:
     """Charge one question; returns how many the caller has left today."""
     reply: Reply = db.record_usage("question")
@@ -188,6 +192,31 @@ def charge(db: UserSupabase) -> int:
     if reply.status == 429 and refusal in ("allowance_spent", "ceiling_reached"):
         raise api_error(refusal)
     raise SupabaseError(f"the question was not charged: {reply.status}")
+
+
+@dataclass
+class Slot:
+    """This session's one question in flight (D39). Freeing it twice does nothing."""
+
+    db: UserSupabase
+    token: str | None
+
+    def free(self) -> None:
+        if self.token is None:
+            return
+        token, self.token = self.token, None
+        try:
+            self.db.end_question(token)
+        except SupabaseError as error:
+            # It expires by itself; failing the answer over it would be worse.
+            log.warning("a question slot was not freed: %s", error)
+
+
+def take_slot(db: UserSupabase) -> Slot:
+    token = db.begin_question()
+    if token is None:
+        raise api_error("question_in_flight")
+    return Slot(db, token)
 
 
 # ── building the answer payload ─────────────────────────────────────────────────────────────
@@ -328,7 +357,7 @@ def precomputed(db: UserSupabase, question: str) -> Row | None:
     }
 
 
-# ── steps 4 to 6: find the evidence ─────────────────────────────────────────────────────────
+# ── steps 5 to 7: find the evidence ─────────────────────────────────────────────────────────
 @dataclass
 class Evidence:
     sources: list[Source]
@@ -370,7 +399,7 @@ def below_minimum(nearest: list[Row], papers: list[Row], minimum: float) -> list
 def find_evidence(
     caller: Caller, question: str, scope: Scope, svc: Services, papers: list[Row]
 ) -> Evidence | None:
-    """Steps 4 to 6. None means "refuse: nothing close enough" (and the model is never called)."""
+    """Steps 5 to 7. None means "refuse: nothing close enough" (and the model is never called)."""
     db = caller.db
     timing: dict[str, float] = {}
 
@@ -460,10 +489,10 @@ def _embed_refusal(error: embedding.EmbedError) -> HTTPException:
 
 # ── the flow ────────────────────────────────────────────────────────────────────────────────
 def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Event]:
-    """Steps 1 to 6 now (raising an API error to refuse), then the events of steps 7 to 9.
+    """Steps 1 to 7 now (raising an API error to refuse), then the events of steps 8 to 10.
 
-    Nothing is charged until the question is valid, the scope is allowed and the AI is
-    configured. Once charged it is never refunded.
+    Nothing is charged until the question is valid, the scope is allowed, the AI is configured
+    and no other question of this session is running. Once charged it is never refunded.
     """
     svc.step("validate")
     question = clean_question(request.question)
@@ -475,7 +504,7 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         papers = mentioned_papers(caller, request.scope, paper_ids)
 
         # A precomputed answer was written from the whole demo, so it is not the answer to the
-        # same words asked of particular papers.
+        # same words asked of particular papers. It costs nothing, so it needs no slot.
         if request.scope == "demo" and not papers:
             ready = precomputed(caller.db, question)
             if ready is not None:
@@ -489,15 +518,38 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         except HTTPException as error:  # no key: refused before anything is charged
             raise api_error("ai_not_configured") from error
 
-        svc.step("charge")
-        remaining = charge(caller.db)
-        start: Event = {"type": "start", "remaining": remaining}
-
-        evidence = find_evidence(caller, question, request.scope, svc, papers)
+        svc.step("slot")
+        slot = take_slot(caller.db)
     except SupabaseError as error:
         log.warning("a question's database step failed: %s", error)
         raise api_error("supabase_unavailable") from error
 
+    try:
+        return _answer(caller, request.scope, question, papers, client, slot, svc)
+    except SupabaseError as error:
+        slot.free()
+        log.warning("a question's database step failed: %s", error)
+        raise api_error("supabase_unavailable") from error
+    except BaseException:
+        slot.free()
+        raise
+
+
+def _answer(
+    caller: Caller,
+    scope: Scope,
+    question: str,
+    papers: list[Row],
+    client: LLMClient,
+    slot: Slot,
+    svc: Services,
+) -> Iterator[Event]:
+    """Steps 4 to 7, then the stream. The stream frees the slot; so does an early end here."""
+    svc.step("charge")
+    remaining = charge(caller.db)
+    start: Event = {"type": "start", "remaining": remaining}
+
+    evidence = find_evidence(caller, question, scope, svc, papers)
     if evidence is None or not evidence.sources:
         log.info(
             "no evidence: best similarity %s",
@@ -506,6 +558,7 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         payload = refusal_payload(question, "no_evidence", remaining)
         if evidence is not None:
             payload["timing"] = evidence.timing
+        slot.free()
         return iter([start, {"type": "final", "answer": payload}])
 
     svc.step("model")
@@ -520,7 +573,16 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         first = next(pieces, None)  # a limit or an outage shows up here, before any byte is sent
     except LLMError as error:
         raise llm.refusal_for(error) from error
-    return _stream(caller, request.scope, question, start, evidence, stream, first, pieces, svc)
+    events = _stream(caller, scope, question, start, evidence, stream, first, pieces, slot, svc)
+    return _freeing(events, slot)
+
+
+def _freeing(events: Iterator[Event], slot: Slot) -> Iterator[Event]:
+    """The events, with the slot freed however they end, including a reader who hangs up."""
+    try:
+        yield from events
+    finally:
+        slot.free()
 
 
 def _stream(
@@ -532,6 +594,7 @@ def _stream(
     stream: TextStream,
     first: str | None,
     pieces: Iterator[str],
+    slot: Slot,
     svc: Services,
 ) -> Iterator[Event]:
     began = svc.clock()
@@ -546,6 +609,7 @@ def _stream(
         # Nothing already shown can be taken back, so a broken stream is an error, not a cut-off.
         refusal = llm.refusal_for(error)
         log.warning("stream broke after it started: %s", type(error).__name__)
+        slot.free()
         yield {"type": "error", **cast(Mapping[str, Any], refusal.detail)}
         return
 
@@ -591,6 +655,9 @@ def _stream(
         used.output_tokens,
     )
 
+    # The model is finished, so the next question may start: freed BEFORE the answer goes out,
+    # or a quick follow-up would be told this one is still running.
+    slot.free()
     # The checked answer goes out first. Saving it and tallying tokens take a few round trips to
     # the database, and the reader should not wait for them. The reader must keep reading until
     # the stream ends: a client that hangs up after "final" would cancel what follows.

@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
 
-from app import keep_alive, questions, uploads
+from app import keep_alive, questions, uploads, wake
 
 router = APIRouter(prefix="/api/v1")
 
@@ -22,7 +22,8 @@ def health() -> dict[str, str]:
 def cron_keep_alive(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
-    """Daily cron (R12): one trivial query so the free Supabase project never pauses.
+    """Daily cron (R12): one trivial query so the free Supabase project never pauses, then ask
+    the worker to run the clean-up (D9).
 
     Each failure gets its own plain status, so the Vercel cron log says what went wrong:
     401 not Vercel's cron, 503 Supabase settings missing, 502 the database did not answer.
@@ -42,7 +43,10 @@ def cron_keep_alive(
     if not 200 <= status < 300:
         raise HTTPException(status_code=502, detail=f"Supabase answered with status {status}.")
     keep_alive.log.info("keep-alive ok: eval_runs read took %d ms", elapsed_ms)
-    return {"status": "ok"}
+    # The same daily call starts the clean-up (D9), which runs in the worker.
+    cleanup = "started" if wake.start_cleanup(os.environ) == "woken" else "not started"
+    keep_alive.log.info("daily clean-up %s", cleanup)
+    return {"status": "ok", "cleanup": cleanup}
 
 
 router.include_router(uploads.router)

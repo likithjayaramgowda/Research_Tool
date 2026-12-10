@@ -67,6 +67,12 @@ class Found:
     def record_usage(self, kind: str, amount: int = 1) -> Reply:
         return Reply(200, 0)  # demo answers bypass metering (D24c)
 
+    def begin_question(self) -> str | None:
+        return "drafting"  # the owner's script: one question at a time by construction
+
+    def end_question(self, token: str) -> None:
+        pass
+
     def hybrid_search(self, *_: object) -> list[Row]:
         return self.hits
 

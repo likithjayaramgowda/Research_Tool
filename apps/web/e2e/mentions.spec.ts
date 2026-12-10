@@ -4,11 +4,9 @@ import path from "node:path";
 
 import { finalOnly } from "./support/answers";
 import { DEMO_PAPERS, PREPARED, mockDemoLibrary } from "./support/demo";
-import { USER_STATE } from "./support/env";
-import { addPaper } from "./support/library";
 
-// @-mentions (slice 2.8, D37): the picker on the demo with a canned API, and once through the
-// whole app with a really uploaded paper.
+// @-mentions (slice 2.8, D37): the picker on the demo with a canned API. Once through the whole
+// app with a really uploaded paper is in ask.spec.ts.
 
 const SHOTS = path.resolve(__dirname, "../../../docs/screenshots");
 const box = (page: Page) => page.locator("#question");
@@ -91,7 +89,18 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
         paper_ids: [id("Ragas"), id("ARES")],
       },
     ]);
-    await expect(chips(page)).toHaveCount(0);
+
+    // The chips stay for a follow-up, which asks the same papers.
+    await expect(box(page)).toHaveValue("");
+    await expect(chips(page)).toHaveCount(2);
+    await box(page).fill("and how do they differ?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(page.getByTestId("turn")).toHaveCount(2);
+    expect(asked[1]).toEqual({
+      question: "and how do they differ?",
+      scope: "demo",
+      paper_ids: [id("Ragas"), id("ARES")],
+    });
   });
 
   test("a chip can be removed from the keyboard, and then is not sent", async ({ page }) => {
@@ -209,37 +218,5 @@ test.describe("on a phone, by tapping", { tag: "@ci" }, () => {
     await options(page).first().tap();
     await expect(chips(page)).toHaveText(["@ARES"]);
     await expect(box(page)).toBeFocused();
-  });
-});
-
-test.describe("@ in my own library", { tag: "@ci" }, () => {
-  test.use({ storageState: USER_STATE });
-  test.setTimeout(180_000);
-
-  test("names a ready paper, and the real API answers from it", async ({ page, request }) => {
-    const name = `mention-${crypto.randomUUID().slice(0, 8)}.pdf`;
-    const paper = await addPaper(page, request, name);
-    await page.goto("/app");
-    // Paper cards and gaps are not built yet, so there are no tabs for them.
-    await expect(box(page)).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(0);
-    await expect(
-      page.getByRole("complementary", { name: "Library" }).getByText(name),
-    ).toBeVisible();
-
-    await box(page).click();
-    await box(page).pressSequentially(`@${name.slice(0, 16)}`);
-    await expect(options(page)).toHaveCount(1);
-    await page.keyboard.press("Enter");
-    await expect(chips(page)).toHaveCount(1);
-    await box(page).pressSequentially("how does retrieval augmented generation work?");
-    const sent = page.waitForRequest("**/api/v1/questions");
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    expect((await sent).postDataJSON()).toMatchObject({ paper_ids: [paper.id] });
-
-    const turn = page.getByTestId("turn").first();
-    await expect(turn).toHaveAttribute("data-status", "answered", { timeout: 60_000 });
-    await expect(turn.locator("button[data-citation-chip]").first()).toBeVisible();
-    await paper.remove();
   });
 });

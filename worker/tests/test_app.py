@@ -4,6 +4,7 @@ import json
 import re
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -21,9 +22,42 @@ def test_at_most_two_workers() -> None:
     assert "max_containers=MAX_CONTAINERS" in SOURCE
 
 
-def test_the_web_endpoint_requires_modals_proxy_token_and_takes_no_input() -> None:
-    assert '@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)\ndef wake()' in SOURCE
+def test_the_web_endpoint_requires_modals_proxy_token_and_only_chooses_a_job() -> None:
+    decorator = '@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)'
+    assert f"{decorator}\ndef wake(daily: bool = False)" in SOURCE
     assert SOURCE.count("fastapi_endpoint(") == 1  # and there is no other way in
+
+
+@pytest.mark.parametrize(("daily", "started"), [(False, "queue"), (True, "cleanup")])
+def test_wake_starts_the_job_it_was_asked_for(
+    monkeypatch: pytest.MonkeyPatch, daily: bool, started: str
+) -> None:
+    spawned: list[str] = []
+    monkeypatch.setattr(
+        app, "process_queue", SimpleNamespace(spawn=lambda: spawned.append("queue"))
+    )
+    monkeypatch.setattr(app, "clean_up", SimpleNamespace(spawn=lambda: spawned.append("cleanup")))
+    assert app.wake.local(daily=daily) == {"woken": True}
+    assert spawned == [started]
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_the_cleanup_wrapper_uses_the_service_key_and_passes_dry_run_on(
+    monkeypatch: pytest.MonkeyPatch, dry_run: bool
+) -> None:
+    seen: list[tuple[object, ...]] = []
+
+    def run(store: object, now: object, dry: bool) -> dict[str, int]:
+        seen.append((store, dry))
+        return {"papers": 0}
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    monkeypatch.setattr("litlens_worker.cleanup.clean_up", run)
+    assert app.clean_up.local(dry_run=dry_run) == {"papers": 0}
+    ((store, passed),) = seen
+    assert passed is dry_run
+    assert store.http.headers["apikey"] == "service-key"  # type: ignore[attr-defined]
 
 
 def test_run_queue_starts_again_only_if_time_ran_out_with_work_left(

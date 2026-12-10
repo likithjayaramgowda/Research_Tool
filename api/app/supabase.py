@@ -27,6 +27,10 @@ class SupabaseError(Exception):
     """Supabase could not be reached, or answered in a way the API has no meaning for."""
 
 
+class ProcessingFullError(Exception):
+    """The month's processing places are gone, so this upload cannot be queued (D39)."""
+
+
 @dataclass(frozen=True)
 class Reply:
     status: int
@@ -132,6 +136,18 @@ class UserSupabase:
         """The one metering call (D22): counts `amount` of `kind` for whoever this token is."""
         return self._call("POST", "/rest/v1/rpc/record_usage", {"kind": kind, "amount": amount})
 
+    def begin_question(self) -> str | None:
+        """Take this user's one question slot (D39): its token, or None if one is running."""
+        reply = self._call("POST", "/rest/v1/rpc/begin_question", {})
+        if reply.status != 200:
+            raise SupabaseError(f"the question slot could not be taken: {reply.status}")
+        return reply.body if isinstance(reply.body, str) else None
+
+    def end_question(self, token: str) -> None:
+        reply = self._call("POST", "/rest/v1/rpc/end_question", {"held": token})
+        if reply.status != 200:
+            raise SupabaseError(f"the question slot was not freed: {reply.status}")
+
     # ── tables ──────────────────────────────────────────────────────────────────────────────
     def own_collection(self, user_id: str) -> str | None:
         """The user's oldest collection. v1 has one library per student."""
@@ -175,7 +191,11 @@ class UserSupabase:
         return rows[0] if rows else None
 
     def mark_uploaded(self, paper_id: str) -> bool:
-        """The one status step a user may take. False if the paper was no longer waiting."""
+        """The one status step a user may take. False if the paper was no longer waiting.
+
+        The database counts the paper against the month in the same step, and refuses it once
+        the month is full.
+        """
         query = urlencode({"id": f"eq.{paper_id}", "status": "eq.uploading"})
         reply = self._call(
             "PATCH",
@@ -183,6 +203,8 @@ class UserSupabase:
             {"status": "uploaded"},
             {"Prefer": "return=representation"},
         )
+        if reply.status == 409 and error_message(reply) == "processing_full":
+            raise ProcessingFullError
         return bool(_rows(reply))
 
     def insert_paper(self, row: Row) -> Reply:

@@ -1,9 +1,12 @@
 """Modal: a thin wrapper around the pipeline, and nothing more (ADR 0015).
 
-Four functions run the service:
+Five functions run the service:
 
-* `wake` is a web endpoint the API pokes when an upload finishes. Modal's proxy auth refuses a
-  caller without the token pair, so a stranger cannot start anything.
+* `wake` is a web endpoint the API pokes when an upload finishes, and once a day (with
+  `?daily=true`) to start `clean_up`. Modal's proxy auth refuses a caller without the token pair,
+  so a stranger cannot start anything.
+* `clean_up` deletes what has been unused too long (cleanup.py). By hand, to see what it would
+  delete without deleting it: `modal run -m litlens_worker.app::clean_up --dry-run`.
 * `process_queue` does the work, at most two containers at once.
 * `backstop` runs every thirty minutes on a tiny container and starts `process_queue` only if a job
   is waiting: a missed poke, a retry, or a job whose worker died.
@@ -144,10 +147,38 @@ def process_queue() -> list[str]:
 
 @app.function(image=light_image, max_containers=1, timeout=60, scaledown_window=2)
 @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
-def wake() -> dict[str, bool]:
-    """Takes no input: the queue says what to do, so a caller can ask for nothing else."""
-    process_queue.spawn()
+def wake(daily: bool = False) -> dict[str, bool]:
+    """The only input is which of two jobs to start. Neither takes anything from the caller:
+    the queue says what to process, and the database says what is old enough to delete."""
+    if daily:
+        clean_up.spawn()
+    else:
+        process_queue.spawn()
     return {"woken": True}
+
+
+@app.function(
+    image=light_image,
+    secrets=[secret],
+    cpu=0.125,
+    memory=256,
+    max_containers=1,
+    timeout=300,
+    scaledown_window=2,
+    retries=0,
+)
+def clean_up(dry_run: bool = False) -> dict[str, int]:
+    from datetime import UTC, datetime
+
+    from litlens_worker.cleanup import CleanupStore
+    from litlens_worker.cleanup import clean_up as run
+    from litlens_worker.store import client
+
+    _log_to_stdout()
+    store = CleanupStore(
+        client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    )
+    return run(store, datetime.now(UTC), dry_run)
 
 
 @app.function(

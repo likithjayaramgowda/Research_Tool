@@ -34,7 +34,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "The demo",
     paragraphs: [
       // D8, D21, D23
-      "You can try the demo without an account. A demo session is anonymous: LitLens does not ask who you are. The answers you get in a demo session are not stored; they stay in your browser while you use it. LitLens keeps only a count of the questions a session has asked, so that the daily limit works.",
+      "You can try the demo without an account. A demo session is anonymous: LitLens does not ask who you are. The answers you get in a demo session are not stored; they stay in your browser while you use it. LitLens keeps only the days a session was used and a count of the questions it asked, so that the daily limit works. A demo session that has not been used for 7 days is deleted, with those counts.",
     ],
   },
   {
@@ -89,7 +89,7 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-16 sm:px-8">
         <article className="max-w-[70ch]">
           <h1 className="text-3xl">Privacy policy</h1>
-          <p className="reading text-graphite mt-3">{draft("Last updated 2 December 2026.")}</p>
+          <p className="reading text-graphite mt-3">{draft("Last updated 10 December 2026.")}</p>
           <p className="reading mt-6">
             {draft(
               "LitLens is a portfolio prototype built by Likith Jayaram Gowda. This page says what it collects and where that goes. It describes how LitLens is designed to work, and some parts, such as uploading papers and asking questions, are still being built.",

@@ -17,6 +17,7 @@ test.describe("the privacy policy", { tag: "@ci" }, () => {
       "your name and email address",
       "private to your account",
       "30 days without activity",
+      "not been used for 7 days is deleted",
       "not stored",
       "Groq",
       "Cloudflare Turnstile",

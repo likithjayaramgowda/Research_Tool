@@ -112,3 +112,6 @@ values ('papers', 'demo/demo.pdf', '{"mimetype": "application/pdf", "size": 1000
 -- supabase/tests/database/usage_quota.test.sql set the real value back inside their own
 -- transaction and prove the ceiling there.
 update private.quota_settings set daily_ceiling = 1000000;
+-- The same for the site-wide caps of slice 2.7: the suites create far more than 25 libraries.
+-- The tests of the caps set small values inside their own transactions, or restore these after.
+update private.quota_settings set monthly_parse_cap = 1000000, active_library_cap = 1000000;
