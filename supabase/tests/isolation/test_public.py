@@ -28,6 +28,7 @@ def test_no_session_cannot_write_eval_runs(nobody: Session) -> None:
     row: dict[str, Any] = {
         "git_sha": "x",
         "dataset": "x",
+        "provider": "x",
         "model": "x",
         "prompt_version": "x",
         "metrics": {},
@@ -40,6 +41,7 @@ def test_signed_in_user_cannot_write_eval_runs(user_a: Session) -> None:
     row: dict[str, Any] = {
         "git_sha": "x",
         "dataset": "x",
+        "provider": "x",
         "model": "x",
         "prompt_version": "x",
         "metrics": {},

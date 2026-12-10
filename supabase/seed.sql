@@ -93,8 +93,8 @@ insert into public.usage_daily (user_id, day, questions) values
 insert into public.demo_answers (id, position, question, answer, model, prompt_version) values
   ('70000000-0000-0000-0000-000000000001', 1, 'What is RAG?', '[]', 'test-model', 'test');
 
-insert into public.eval_runs (id, git_sha, dataset, model, prompt_version, metrics) values
-  ('80000000-0000-0000-0000-000000000001', 'test', 'golden-60', 'test-model', 'test', '{"faithfulness": 0.9}');
+insert into public.eval_runs (id, git_sha, dataset, provider, model, prompt_version, metrics) values
+  ('80000000-0000-0000-0000-000000000001', 'test', 'golden-60', 'test', 'test-model', 'test', '{"faithfulness": 0.9}');
 
 
 -- ── storage ─────────────────────────────────────────────────────────────────────────────────
