@@ -270,6 +270,17 @@ def demo_search(
 
 
 @app.function(
+    image=light_image, secrets=[secret], max_containers=1, timeout=300, scaledown_window=2
+)
+def embed_questions(questions: list[str]) -> list[list[float]]:
+    """Vectors for the evaluation's questions, from the same embedder a live question uses."""
+    from litlens_worker.embedder import EdgeEmbedder
+
+    _, vectors = EdgeEmbedder(_demo_store().http).embed(questions, lambda _: None)
+    return vectors
+
+
+@app.function(
     image=light_image, secrets=[secret], max_containers=1, timeout=120, scaledown_window=2
 )
 def publish_demo_answers(answers: list[DemoAnswer]) -> int:

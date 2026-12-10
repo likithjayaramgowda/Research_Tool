@@ -173,6 +173,21 @@ def test_the_search_wrapper_embeds_with_the_same_client(monkeypatch: pytest.Monk
     assert sizes == {"match_count": 10, "candidates": 20, "rrf_k": 60}
 
 
+@pytest.mark.usefixtures("supabase_env")
+def test_the_eval_questions_are_embedded_by_the_workers_embedder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[list[str]] = []
+
+    def embed(self: object, texts: list[str], on_progress: object) -> tuple[str, list[list[float]]]:
+        asked.append(texts)
+        return "gte-small", [[1.0], [2.0]]
+
+    monkeypatch.setattr("litlens_worker.embedder.EdgeEmbedder.embed", embed)
+    assert app.embed_questions.local(["Why?", "How?"]) == [[1.0], [2.0]]
+    assert asked == [["Why?", "How?"]]
+
+
 def test_the_publish_wrapper_publishes_what_it_was_given(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[object, object]] = []
 

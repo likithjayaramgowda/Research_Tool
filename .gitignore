@@ -35,3 +35,6 @@ supabase/.branches/
 .claude/settings.local.json
 .vercel
 .env*
+
+# Evals: the exported corpus, question vectors and runs on an unsigned draft set
+evals/.cache/
