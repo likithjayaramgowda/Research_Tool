@@ -48,7 +48,7 @@ supabase/         Migrations, functions/embed, seed.sql (local test data), tests
                   isolation), config
 scripts/          Repo scripts (bundle-guard.sh)
 vercel.json       One Vercel project, two services: /api to FastAPI, everything else to Next.js
-evals/            Evaluation harness for answer quality (placeholder)
+evals/            Evaluation harness for answer quality (evals/README.md)
 docs/             requirements-and-decisions.md, PLAN.md, deploy.md, adr/, prompts/ (how it was built)
 ```
 Python is one uv workspace (root `pyproject.toml`, one `uv.lock`). Web is a separate pnpm project.
@@ -81,6 +81,7 @@ Run from the repo root unless noted.
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |
 | Database structure tests (pgTAP) | `supabase test db` |
+| Evaluate answer quality (owner; uses Groq quota) | `uv run python evals/cli.py run baseline` (setup in evals/README.md) |
 | Bundle guard (no docling/torch in core or API) | `scripts/bundle-guard.sh` |
 | Lock check (workspace packages never from an index) | `uv run python scripts/check_lock_sources.py` |
 | The browser tests CI runs (auth, uploads, processing, Realtime, D27 loops, lens, privacy) | `pnpm --dir apps/web test:e2e:ci` (needs `supabase start`). It fails if fewer than FLOOR tests are selected; raise FLOOR in `apps/web/scripts/e2e-ci.sh` when you add `@ci` tests |

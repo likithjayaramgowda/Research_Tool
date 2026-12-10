@@ -6,8 +6,8 @@ LitLens is a RAG (retrieval-augmented generation) web app for research students.
 papers to a private workspace, then ask questions answered only from those papers. It also builds
 paper cards, finds research gaps, and checks how relevant each paper is to your topic.
 
-> **Status:** early prototype (slice 0.1, repo skeleton). No product features yet.
-> This is a portfolio project, not a product.
+> **Status:** working prototype: sign-in, uploads, cited answers and a demo library. Paper cards
+> and research gaps are not built yet. This is a portfolio project, not a product.
 
 ## Repo layout
 | Folder | What it is |
@@ -16,8 +16,8 @@ paper cards, finds research gaps, and checks how relevant each paper is to your 
 | `api` | FastAPI service (`/api/v1`) |
 | `worker` | Modal worker for uploads and long jobs |
 | `packages/core` | Shared Python package |
-| `supabase` | Database and edge functions (coming) |
-| `evals` | Answer-quality evaluations (coming) |
+| `supabase` | Database, security rules and the embedding function |
+| `evals` | Answer-quality evaluations ([how to run them](evals/README.md)) |
 | `docs` | Plan, architecture decision records, prompt log |
 
 ## Quick start
@@ -37,6 +37,40 @@ things are built this way.
 
 ## Configuration
 Copy `.env.example` to `.env` and fill in values. Never commit `.env`.
+
+## How I built it with AI
+
+I am a data engineer, and I was new to web apps when I started. I built LitLens with Claude Code
+(Anthropic's coding agent), and Claude wrote most of the code.
+
+**What I do.** I decide what gets built. The requirements and the decision log
+([requirements-and-decisions.md](docs/requirements-and-decisions.md)) are mine, and so are the
+fixed choices such as free tiers only. I write one prompt per slice of work, answer the questions
+it raises, and approve anything that changes production.
+
+**What Claude does.** It writes the code, tests and decision records, and ends each slice with a
+report that has to say what was verified, what was not, and what the weakest part is
+(the contract is in [CLAUDE.md](CLAUDE.md)). For security rules and quotas it also has to break
+its own code on purpose and show which test notices.
+
+**You can check this.** Every prompt is saved as written in [docs/prompts](docs/prompts), and the
+reasons behind the design are in [docs/adr](docs/adr).
+
+### How the evaluation questions were made
+
+Answer quality is measured on 60 questions about the demo papers
+([golden-draft.md](docs/eval/golden-draft.md)): 40 the papers answer and 20 they don't.
+
+- Claude Code **drafted** them from the stored text of the 10 papers. Each answerable question
+  quotes the passage that answers it, and a script checks the quotation word for word. Each
+  unanswerable one records the searches run over every paper to confirm the answer is missing.
+- I **review** every question, edit or replace it, and sign the set off. The file records who
+  drafted it and who reviewed it; until it is signed, the harness runs only five questions and
+  publishes nothing.
+
+This is weaker than questions written from scratch by someone who has not seen the search: a
+drafter who reads the passages tends to reuse their words, which makes them easier to find. Read
+the retrieval score with that in mind.
 
 ## Author
 Likith Jayaram Gowda
