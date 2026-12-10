@@ -15,7 +15,7 @@ import http.client
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import quote, urlencode, urlsplit
 
 BUCKET = "papers"
@@ -27,8 +27,16 @@ class SupabaseError(Exception):
     """Supabase could not be reached, or answered in a way the API has no meaning for."""
 
 
+#: The database's two reasons for refusing to queue a paper: the site's month, or the student's.
+MonthlyRefusal = Literal["processing_full", "student_limit_reached"]
+
+
 class ProcessingFullError(Exception):
-    """The month's processing places are gone, so this upload cannot be queued (D39)."""
+    """A month's processing places are gone, so this upload cannot be queued (D39)."""
+
+    def __init__(self, reason: MonthlyRefusal) -> None:
+        super().__init__(reason)
+        self.reason: MonthlyRefusal = reason
 
 
 @dataclass(frozen=True)
@@ -194,7 +202,7 @@ class UserSupabase:
         """The one status step a user may take. False if the paper was no longer waiting.
 
         The database counts the paper against the month in the same step, and refuses it once
-        the month is full.
+        the site's month, or this student's, is full.
         """
         query = urlencode({"id": f"eq.{paper_id}", "status": "eq.uploading"})
         reply = self._call(
@@ -203,8 +211,10 @@ class UserSupabase:
             {"status": "uploaded"},
             {"Prefer": "return=representation"},
         )
-        if reply.status == 409 and error_message(reply) == "processing_full":
-            raise ProcessingFullError
+        if reply.status == 409:
+            reason = error_message(reply)
+            if reason == "processing_full" or reason == "student_limit_reached":
+                raise ProcessingFullError(reason)
         return bool(_rows(reply))
 
     def insert_paper(self, row: Row) -> Reply:

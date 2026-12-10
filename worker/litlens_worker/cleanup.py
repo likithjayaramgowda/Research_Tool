@@ -1,7 +1,8 @@
 """The daily clean-up (D9, D39). Run by the worker, which alone holds the service-role key.
 
-1. The papers of students not seen for more than 30 days are deleted, with their passages.
-   The database decides which (`delete_stale_papers`), and it never includes the demo.
+1. The papers of students not seen for more than 30 days are deleted, with their passages,
+   and so are their saved questions and answers. The database decides which
+   (`delete_stale_papers`), and it never includes the demo.
 2. Every stored file that no paper points at is removed: the ones from step 1, and any left by
    an earlier run that failed half-way. Files go through the Storage API, because deleting their
    rows with SQL would leave the bytes behind.
@@ -37,6 +38,7 @@ class Counts:
     libraries: int = 0
     papers: int = 0
     chunks: int = 0
+    messages: int = 0
     files: int = 0
     anonymous_users: int = 0
     #: Demo sessions that should have gone but could not be deleted this time.
@@ -165,19 +167,17 @@ def clean_up(store: CleanupStore, now: datetime, dry_run: bool = False) -> dict[
     """The whole run. With dry_run, counts what would go and changes nothing."""
     counts = Counts()
     stale = store.delete_stale_papers(dry_run)
-    counts.libraries, counts.papers, counts.chunks = (
-        stale["libraries"],
-        stale["papers"],
-        stale["chunks"],
-    )
+    counts.libraries, counts.papers = stale["libraries"], stale["papers"]
+    counts.chunks, counts.messages = stale["chunks"], stale["messages"]
     counts.files = remove_orphaned_files(store, dry_run)
     counts.anonymous_users, counts.failed = delete_unused_anonymous(store, now, dry_run)
     log.info(
-        "clean-up%s: %d papers (%d passages) of %d inactive libraries, %d files, "
-        "%d unused demo sessions, %d failed",
+        "clean-up%s: %d papers (%d passages) and %d messages of %d inactive libraries, "
+        "%d files, %d unused demo sessions, %d failed",
         " (dry run, nothing deleted)" if dry_run else "",
         counts.papers,
         counts.chunks,
+        counts.messages,
         counts.libraries,
         counts.files,
         counts.anonymous_users,

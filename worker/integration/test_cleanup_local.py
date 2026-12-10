@@ -78,6 +78,19 @@ def test_old_libraries_and_unused_demo_sessions_go_and_nothing_else_does(
         f"where id = '{kept.session.user_id}'"
     )
 
+    for student in (gone, kept):
+        sql(
+            "insert into public.messages (collection_id, role, content) "
+            "select id, 'user', 'a saved question' from public.collections "
+            f"where owner_id = '{student.session.user_id}'"
+        )
+
+    def saved(student: Student) -> str:
+        return sql(
+            "select count(*) from public.messages m join public.collections c "
+            f"on c.id = m.collection_id where c.owner_id = '{student.session.user_id}'"
+        )
+
     unused, visiting, fresh = anonymous(settings), anonymous(settings), anonymous(settings)
     age(unused, 8)
     age(visiting, 8)
@@ -102,6 +115,8 @@ def test_old_libraries_and_unused_demo_sessions_go_and_nothing_else_does(
     assert worker[0].paper(old_paper) is None
     assert worker[0].download(old_path) is None
     assert exists(gone.session.user_id)
+    # So are their saved questions; the other student's stay.
+    assert (saved(gone), saved(kept)) == ("0", "1")
     # The other student keeps both.
     assert worker[0].paper(new_paper) is not None
     assert worker[0].download(new_path) is not None

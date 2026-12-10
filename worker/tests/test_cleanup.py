@@ -41,7 +41,7 @@ class Fake:
     #: user id -> the latest day it has a usage row.
     used: dict[str, str] = field(default_factory=dict[str, str])
     stale: dict[str, int] = field(
-        default_factory=lambda: {"libraries": 0, "papers": 0, "chunks": 0}
+        default_factory=lambda: {"libraries": 0, "papers": 0, "chunks": 0, "messages": 0}
     )
     orphans: list[str] = field(default_factory=list[str])
     #: Users whose answer changes when asked again, just before deletion.
@@ -140,7 +140,7 @@ def busy_fake() -> Fake:
             visitor("new", ago(days=1)),
             visitor("student", ago(days=90), anonymous=False),
         ],
-        stale={"libraries": 1, "papers": 2, "chunks": 90},
+        stale={"libraries": 1, "papers": 2, "chunks": 90, "messages": 4},
         orphans=["u1/a.pdf", "u1/b.pdf"],
     )
 
@@ -151,6 +151,7 @@ def test_a_run_deletes_old_papers_their_files_and_unused_sessions() -> None:
         "libraries": 1,
         "papers": 2,
         "chunks": 90,
+        "messages": 4,
         "files": 2,
         "anonymous_users": 1,
         "failed": 0,
@@ -226,7 +227,8 @@ def test_the_log_has_counts_and_no_ids_or_file_names(caplog: pytest.LogCaptureFi
     with caplog.at_level(logging.INFO, logger="litlens"):
         clean_up(fake.store(), NOW)
     said = " ".join(r.getMessage() for r in caplog.records if r.name == "litlens.cleanup")
-    assert "2 papers (90 passages) of 1 inactive libraries, 2 files, 1 unused demo sessions" in said
+    assert "2 papers (90 passages) and 4 messages of 1 inactive libraries" in said
+    assert "2 files, 1 unused demo sessions" in said
     for private in ("old", "stubborn-id", "u1/a.pdf", "student"):
         assert private not in said.split()
         assert f"/{private}" not in said

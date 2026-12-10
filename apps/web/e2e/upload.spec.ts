@@ -197,7 +197,7 @@ test.describe("uploading to your own library", { tag: "@ci" }, () => {
       "PDFs only. Up to 30 papers and 50 MB in all, 20 MB per file.",
     );
     await expect(library(page)).toContainText(
-      "Uploads from accounts inactive for 30 days are deleted.",
+      "Accounts inactive for 30 days lose their papers, questions and answers.",
     );
   });
 });

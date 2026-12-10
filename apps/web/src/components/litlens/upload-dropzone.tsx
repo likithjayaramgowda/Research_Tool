@@ -58,7 +58,7 @@ export function UploadDropzone({
       {/* The numbers are R4 and D9 and must stay right. */}
       <div id={hintId} className="text-graphite flex flex-col gap-1 text-sm">
         <p>{draft("PDFs only. Up to 30 papers and 50 MB in all, 20 MB per file.")}</p>
-        <p>{draft("Uploads from accounts inactive for 30 days are deleted.")}</p>
+        <p>{draft("Accounts inactive for 30 days lose their papers, questions and answers.")}</p>
       </div>
       <input
         ref={input}

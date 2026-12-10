@@ -316,11 +316,15 @@ A real run by hand is the same command without `--dry-run`, or `vercel crons run
 /api/v1/cron/keep-alive`. The counts are in Modal's logs for `clean_up`
 (`uv run modal app logs litlens-worker`).
 
-The caps (100 papers a month, 25 libraries) are one row, changed with SQL in the Supabase editor:
+The caps (100 papers a month, 40 of them per student, 25 libraries) are one row, changed with
+SQL in the Supabase editor (the 40 is also written in the refusal text, ADR 0025):
 
 ```sql
-update private.quota_settings set monthly_parse_cap = 100, active_library_cap = 25;
+update private.quota_settings
+   set monthly_parse_cap = 100, student_parse_cap = 40, active_library_cap = 25;
 select * from private.parse_month;  -- papers sent for processing, by month
+select month, count(*) as students, max(papers) as most from private.parse_student_month
+ group by month order by month;
 ```
 
 ## Check a cron run

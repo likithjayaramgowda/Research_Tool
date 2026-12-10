@@ -61,16 +61,20 @@ def sql(settings: Settings, statements: str) -> str:
 
 @pytest.fixture
 def caps(settings: Settings) -> Iterator[Callable[..., None]]:
-    """Set the site-wide caps for one test; the seeded values come back afterwards."""
+    """Set the caps for one test; the seeded values come back afterwards."""
     before = sql(
-        settings, "select monthly_parse_cap, active_library_cap from private.quota_settings"
+        settings,
+        "select monthly_parse_cap, active_library_cap, student_parse_cap "
+        "from private.quota_settings",
     ).split("|")
 
-    def set_caps(parse: str = "1000000", libraries: str = "1000000") -> None:
+    def set_caps(
+        parse: str = "1000000", libraries: str = "1000000", student: str = "1000000"
+    ) -> None:
         sql(
             settings,
             f"update private.quota_settings set monthly_parse_cap = {parse}, "
-            f"active_library_cap = {libraries}",
+            f"active_library_cap = {libraries}, student_parse_cap = {student}",
         )
 
     yield set_caps
@@ -138,6 +142,30 @@ def test_a_month_that_fills_mid_upload_refuses_completion_and_removes_the_file(
     assert (done.status_code, code(done.json())) == (409, "processing_full")
     assert own_papers(student) == 0
     assert student.list_folder("papers", student.user_id) == (200, [])
+
+
+def test_a_student_at_their_limit_is_refused_and_others_are_not(
+    api: TestClient, make_user: Callable[[], Session], caps: Callable[..., None]
+) -> None:
+    heavy, other = make_user(), make_user()
+    caps(student="1")
+    status, body = intent(api, heavy)
+    assert status == 201, body
+    # A second upload started before the first was counted: it is refused when it completes.
+    status, second = intent(api, heavy)
+    assert status == 201, second
+    for upload, expected in ((body, 200), (second, 409)):
+        assert heavy.put_signed(str(upload["upload_url"]), PDF) == 200
+        done = api.post(f"/api/v1/uploads/{upload['paper_id']}/complete", headers=auth(heavy))
+        assert done.status_code == expected, done.text
+    assert code(done.json()) == "student_limit_reached"
+    assert own_papers(heavy) == 1  # the refused paper and its file are gone
+    stored = heavy.list_folder("papers", heavy.user_id)[1]
+    assert len(cast(list[object], stored)) == 1
+
+    status, body = intent(api, heavy)
+    assert (status, code(body)) == (409, "student_limit_reached")
+    assert intent(api, other)[0] == 201
 
 
 def test_a_full_site_refuses_a_new_library_but_not_an_existing_one(
@@ -306,3 +334,26 @@ def test_two_uploads_cannot_both_take_the_months_last_place(
     succeeded, said = race(settings, statements[0], statements[1])
     assert not succeeded and "processing_full" in said
     assert int(sql(settings, f"select {COUNTED}")) == before + 1
+
+
+def test_one_students_two_uploads_cannot_both_take_their_last_place(
+    settings: Settings, caps: Callable[..., None], racers: list[tuple[str, str]]
+) -> None:
+    caps()
+    user, library = racers[0]
+    statements: list[str] = []
+    for _ in range(2):
+        paper = str(uuid.uuid4())
+        sql(
+            settings,
+            f"{new_paper(user, library, paper)}; insert into storage.objects (bucket_id, name, "
+            f"metadata) values ('papers', '{user}/{paper}.pdf', '{{\"size\": 10}}');",
+        )
+        statements.append(
+            _as_student(user, f"update public.papers set status = 'uploaded' where id = '{paper}'")
+        )
+    caps(student="1")
+    succeeded, said = race(settings, statements[0], statements[1])
+    assert not succeeded and "student_limit_reached" in said
+    counted = f"select papers from private.parse_student_month where user_id = '{user}'"
+    assert sql(settings, counted) == "1"

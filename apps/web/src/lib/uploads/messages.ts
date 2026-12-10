@@ -25,6 +25,10 @@ const MESSAGES = {
   libraries_full: draft(
     "LitLens has no room for another library at the moment. The demo is still open to you.",
   ),
+  // One student's share of the month (D39).
+  student_limit_reached: draft(
+    "You have reached this month's limit of 40 processed papers. Uploads open again next month.",
+  ),
   not_signed_in: draft("Your session has ended. Sign in again."),
   anonymous_not_allowed: draft("Uploading needs a Google account."),
   paper_not_found: draft("This paper is no longer in your library."),

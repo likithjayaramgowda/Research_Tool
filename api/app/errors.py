@@ -41,6 +41,7 @@ ErrorCode = (
         # Guardrails (slice 2.7).
         "processing_full",
         "libraries_full",
+        "student_limit_reached",
         "question_in_flight",
     ]
 )
@@ -84,9 +85,14 @@ ERRORS: dict[str, tuple[int, str]] = {
     "too_many_papers": (422, "Ask about at most 5 papers at a time."),
     "paper_not_ready": (409, "One of the chosen papers isn't ready yet."),
     "paper_not_in_library": (404, "One of the chosen papers is not in this library."),
-    # The site-wide caps (D39). Neither says how many are left.
+    # The monthly and library caps (D39). None says how many are left.
     "processing_full": (409, "Processing is full this month. Uploads open again next month."),
     "libraries_full": (409, "LitLens has no room for another library at the moment."),
+    "student_limit_reached": (
+        409,
+        "You have reached this month's limit of 40 processed papers. "
+        "Uploads open again next month.",
+    ),
     "question_in_flight": (429, "Your last question is still being answered."),
 }
 

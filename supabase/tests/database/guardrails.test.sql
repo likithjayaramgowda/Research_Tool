@@ -2,7 +2,7 @@
 -- Run with `supabase test db` (pgTAP). Everything is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(53);
 
 -- Three students and one demo visitor (99). The ids end in their number.
 insert into auth.users (id, is_anonymous)
@@ -47,9 +47,11 @@ select is(
   (select string_agg(column_name || '=' || column_default, ' ' order by column_name)
      from information_schema.columns
     where table_schema = 'private' and table_name = 'quota_settings' and column_name like '%\_cap'),
-  'active_library_cap=25 monthly_parse_cap=100', 'out of the box: 100 papers a month, 25 libraries');
+  'active_library_cap=25 monthly_parse_cap=100 student_parse_cap=40',
+  'out of the box: 100 papers a month, 25 libraries, 40 papers a student');
 
-update private.quota_settings set monthly_parse_cap = 2, active_library_cap = 1000;
+update private.quota_settings set monthly_parse_cap = 2, active_library_cap = 1000,
+  student_parse_cap = 1000;
 delete from private.parse_month;
 -- Last month was far over: it must not matter.
 insert into private.parse_month values
@@ -86,9 +88,67 @@ select lives_ok($$ insert into public.papers (collection_id, storage_path, origi
   'the demo''s papers, added with the service role, are not capped');
 reset role;
 
+-- ── each student's monthly limit (D39 g) ───────────────────────────────────────────────────
+delete from public.papers where collection_id in (select pg_temp.library(n) from generate_series(1, 3) n);
+delete from private.parse_month;
+delete from private.parse_student_month;
+update private.quota_settings set monthly_parse_cap = 1000, student_parse_cap = 2;
+-- Student 1 was far over last month: it must not matter.
+insert into private.parse_student_month values
+  (pg_temp.uid(1), (date_trunc('month', now() at time zone 'utc') - interval '1 month')::date, 999);
+create function pg_temp.counted_for(n int) returns int language sql security definer as $$
+  select coalesce((select papers from private.parse_student_month
+                    where user_id = pg_temp.uid(n)
+                      and month = date_trunc('month', now() at time zone 'utc')::date), 0)
+$$;
+
+set local role authenticated;
+select pg_temp.act_as(1);
+select lives_ok($$ select pg_temp.add(1, 's1'), pg_temp.add(1, 's2'), pg_temp.add(1, 's3') $$,
+  'a student with nothing processed this month can add papers');
+reset role;
+select pg_temp.arrive(1, 's1'), pg_temp.arrive(1, 's2'), pg_temp.arrive(1, 's3');
+set local role authenticated;
+select lives_ok($$ select pg_temp.complete('s1') $$, 'their first paper is sent to be read');
+select lives_ok($$ select pg_temp.complete('s2') $$, 'the second takes their last place');
+select is(pg_temp.counted_for(1), 2, 'both are counted against them');
+select throws_ok($$ select pg_temp.complete('s3') $$, 'PT409', 'student_limit_reached',
+  'a third, added before, is refused at completion');
+select is((select status from public.papers where id = md5('s3')::uuid), 'uploading',
+  '...and stays unqueued');
+select is(pg_temp.counted(), 2, '...and takes no place from the site''s month');
+select throws_ok($$ select pg_temp.add(1, 's4') $$, 'PT409', 'student_limit_reached',
+  'and no new paper of theirs can be added: nothing is stored');
+delete from public.papers where id = md5('s1')::uuid;
+select throws_ok($$ select pg_temp.add(1, 's4') $$, 'PT409', 'student_limit_reached',
+  'deleting a paper gives nothing back, so re-uploading cannot spend the site''s month');
+select throws_ok($$ select * from private.parse_student_month $$, '42501', null,
+  'a student cannot read the counts');
+select pg_temp.act_as(2);
+select lives_ok($$ select pg_temp.add(2, 's5') $$, 'another student is not affected');
+reset role;
+select pg_temp.arrive(2, 's5');
+set local role authenticated;
+select lives_ok($$ select pg_temp.complete('s5') $$, '...and has their own places');
+select is(pg_temp.counted_for(2), 1, '...counted separately');
+-- The site fills: the student's count must not move for a paper that was refused.
+reset role;
+update private.quota_settings set student_parse_cap = 1000;
+set local role authenticated;
+select pg_temp.act_as(2);
+select pg_temp.add(2, 's6');
+reset role;
+select pg_temp.arrive(2, 's6');
+update private.quota_settings set monthly_parse_cap = 3;
+set local role authenticated;
+select throws_ok($$ select pg_temp.complete('s6') $$, 'PT409', 'processing_full',
+  'with room of their own but a full site, the site''s reason is given');
+select is(pg_temp.counted_for(2), 1, '...and the refused paper is not counted against them');
+reset role;
+
 -- ── the library cap ────────────────────────────────────────────────────────────────────────
 delete from public.papers where collection_id in (select pg_temp.library(n) from generate_series(1, 3) n);
-update private.quota_settings set monthly_parse_cap = 1000000,
+update private.quota_settings set monthly_parse_cap = 1000000, student_parse_cap = 1000000,
   active_library_cap = 1 + (select count(distinct c.owner_id) from public.papers p
                               join public.collections c on c.id = p.collection_id
                              where c.owner_id is not null);

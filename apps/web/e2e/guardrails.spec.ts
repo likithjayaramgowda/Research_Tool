@@ -60,6 +60,27 @@ test.describe("the guardrails' refusals", { tag: "@ci" }, () => {
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
           .analyze();
         expect(scan.violations.map((v) => v.id)).toEqual([]);
+
+        // The student's own limit, next to the upload box and its 30-day note.
+        await page.unroute("**/api/v1/uploads/intent");
+        await page.route("**/api/v1/uploads/intent", (route) =>
+          route.fulfill(refusal(409, "student_limit_reached")),
+        );
+        await library.locator('input[type="file"]').setInputFiles({
+          name: "number-41.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4 guardrail"),
+        });
+        await expect(library).toContainText(
+          "You have reached this month's limit of 40 processed papers.",
+        );
+        await library
+          .getByText("Accounts inactive for 30 days lose their papers, questions and answers.")
+          .scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await page.screenshot({
+          path: path.join(SHOTS, `student-limit-${theme}-${viewport.name}.png`),
+        });
       });
     }
   }

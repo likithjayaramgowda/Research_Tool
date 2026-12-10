@@ -26,7 +26,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "Your papers",
     paragraphs: [
       // R3, D9, D25
-      "Papers you upload are private to your account: other users cannot read them. They are deleted after 30 days without activity. Signing in and opening your library counts as activity.",
+      "Papers you upload are private to your account: other users cannot read them. They are deleted after 30 days without activity, along with your saved questions and answers; your account stays. Signing in and opening your library counts as activity.",
     ],
   },
   {

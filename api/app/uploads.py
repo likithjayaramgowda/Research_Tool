@@ -56,6 +56,7 @@ _DATABASE_REFUSALS: dict[str, ErrorCode] = {
     "paper_limit_reached": "paper_limit_reached",
     "storage_limit_reached": "storage_limit_reached",
     "processing_full": "processing_full",
+    "student_limit_reached": "student_limit_reached",
     "libraries_full": "libraries_full",
 }
 
@@ -183,10 +184,10 @@ def complete(caller: SignedIn, paper_id: str) -> PaperStatus:
     # The database checks the file again and queues the parse job in the same transaction.
     try:
         queued = db.mark_uploaded(paper_id)
-    except ProcessingFullError:
+    except ProcessingFullError as full:
         # The month filled while this file was on its way. It can never be read, so it goes.
         discard(db, paper_id, path)
-        raise api_error("processing_full") from None
+        raise api_error(full.reason) from None
     if queued:
         # Only the request that made the step pokes, so asking again cannot start containers.
         paused = wake.poke(os.environ) == "paused"

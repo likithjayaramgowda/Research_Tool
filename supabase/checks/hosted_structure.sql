@@ -218,6 +218,15 @@ select n, name, ok, actual from (values
          and p.proname in ('begin_question', 'end_question')),
      (select coalesce(string_agg(p.proname, ',' order by p.proname), 'none') from pg_proc p
        where p.pronamespace = 'public'::regnamespace
-         and p.proname in ('begin_question', 'end_question')))
+         and p.proname in ('begin_question', 'end_question'))),
+ (32, 'each student: 40 papers processed a month, counted where no session can read',
+     (select student_parse_cap = 40 from private.quota_settings)
+     and not has_table_privilege('authenticated', 'private.parse_student_month', 'select')
+     and not has_table_privilege('anon', 'private.parse_student_month', 'select'),
+     (select format('student=%s', student_parse_cap) from private.quota_settings)),
+ (33, 'the clean-up deletes saved questions and answers too',
+     (select position('delete from public.messages' in p.prosrc) > 0 from pg_proc p
+       where p.oid = 'public.delete_stale_papers(boolean)'::regprocedure),
+     'delete_stale_papers')
 ) as t(n, name, ok, actual)
 order by n;

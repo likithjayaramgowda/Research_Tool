@@ -139,7 +139,7 @@ def test_a_bad_question_never_takes_the_slot(rig: Rig) -> None:
 FILE = {"file_name": "A study.pdf", "size": 1234, "content_type": "application/pdf"}
 
 
-@pytest.mark.parametrize("reason", ["processing_full", "libraries_full"])
+@pytest.mark.parametrize("reason", ["processing_full", "libraries_full", "student_limit_reached"])
 def test_a_full_site_refuses_the_upload_before_anything_is_stored(
     supabase: FakeSupabase, reason: str
 ) -> None:
@@ -156,19 +156,27 @@ def test_the_refusals_say_nothing_about_how_many_are_left(supabase: FakeSupabase
         assert not any(character.isdigit() for character in detail["message"])
 
 
+def test_the_students_own_limit_is_stated_in_the_refusal(supabase: FakeSupabase) -> None:
+    supabase.insert = Reply(409, {"message": "student_limit_reached"})
+    detail = client.post("/api/v1/uploads/intent", json=FILE, headers=AUTH).json()["detail"]
+    assert "40 processed papers" in detail["message"]
+    assert "next month" in detail["message"]
+
+
+@pytest.mark.parametrize("reason", ["processing_full", "student_limit_reached"])
 def test_a_month_that_filled_during_the_upload_removes_the_paper_and_file(
-    supabase: FakeSupabase, monkeypatch: pytest.MonkeyPatch
+    supabase: FakeSupabase, monkeypatch: pytest.MonkeyPatch, reason: str
 ) -> None:
     paper = "33333333-3333-3333-3333-333333333333"
     path = f"{USER}/{paper}.pdf"
     supabase.papers = [
         {"id": paper, "storage_path": path, "status": "uploading", "file_size_bytes": 10}
     ]
-    supabase.patched = Reply(409, {"code": "PT409", "message": "processing_full"})
+    supabase.patched = Reply(409, {"code": "PT409", "message": reason})
     pokes: list[object] = []
     monkeypatch.setattr(wake, "poke", pokes.append)
     response = client.post(f"/api/v1/uploads/{paper}/complete", headers=AUTH)
-    assert (response.status_code, code(response)) == (409, "processing_full")
+    assert (response.status_code, code(response)) == (409, reason)
     (deleted,) = supabase.made("DELETE", "/rest/v1/papers")
     assert deleted.query == {"id": f"eq.{paper}"}
     (removed,) = supabase.made("DELETE", "/storage/v1/object/papers")
