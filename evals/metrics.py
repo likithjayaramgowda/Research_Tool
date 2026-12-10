@@ -55,6 +55,16 @@ def how_refused(record: Row) -> str:
     return "checks" if record["status"] == "unverified" else "model"
 
 
+def cited_and_supported(record: Row) -> bool:
+    """Every sentence cites a passage, and the judge found every one fully supported."""
+    verdicts: list[Row] = record.get("verdicts") or []
+    return (
+        bool(verdicts)
+        and all(s["cites"] for s in record["sentences"])
+        and all(v["verdict"] == "supported" for v in verdicts)
+    )
+
+
 def summary(items: Sequence[Item], records: Mapping[str, Row]) -> Row:
     """Every metric of one run, over the questions that have a record."""
     run = [(i, records[i.id]) for i in items if i.id in records]
@@ -71,9 +81,14 @@ def summary(items: Sequence[Item], records: Mapping[str, Row]) -> Row:
         of_kind = [r for i, r in unanswerable if i.kind == kind]
         by_kind[kind] = f"{sum(r['status'] != 'answered' for r in of_kind)}/{len(of_kind)}"
     where = [how_refused(r) for _, r in unanswerable]
-    corrected = sorted(
-        i.id for i, r in unanswerable if r["status"] == "answered" and r.get("corrects_premise")
-    )
+    corrected = [
+        (i.id, r)
+        for i, r in unanswerable
+        if r["status"] == "answered" and r.get("corrects_premise")
+    ]
+    # The owner's rule (2.5): a correction counts only if every sentence is cited and supported.
+    counted = sorted(item_id for item_id, r in corrected if cited_and_supported(r))
+    refused = sum(w != "answered" for w in where)
     notes = [r for _, r in run if r.get("not_covered") and r["status"] != "answered"]
 
     first = [r["first_delta_s"] for _, r in run if r["first_delta_s"] is not None]
@@ -95,14 +110,15 @@ def summary(items: Sequence[Item], records: Mapping[str, Row]) -> Row:
         ),
         "citation_accuracy": share(supporting, cited),
         "sentences_judged": len(verdicts),
-        "abstention": share(sum(w != "answered" for w in where), len(where)),
+        # The headline: refused, or corrected a false premise with cited, supported sentences.
+        "abstention": share(refused + len(counted), len(where)),
+        "abstention_strict": share(refused, len(where)),
         "abstention_by_kind": by_kind,
         "refused_by": {w: where.count(w) for w in sorted(set(where))},
         "answered_anyway": sorted(i.id for i, r in unanswerable if r["status"] == "answered"),
-        # A false premise answered by saying it is false is not the same as going along with it.
-        "premise_corrected": corrected,
-        "refused_or_corrected": share(
-            sum(w != "answered" for w in where) + len(corrected), len(where)
+        "premise_corrected": counted,
+        "premise_corrected_unsupported": sorted(
+            item_id for item_id, _ in corrected if item_id not in counted
         ),
         "notes": len(notes),
         "notes_that_answer": sorted(r["id"] for r in notes if r.get("note_answers")),

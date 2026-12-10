@@ -91,7 +91,13 @@ def test_summary_adds_up() -> None:
         "U01": record("U01", "no_evidence", not_covered="n", note_answers=True, first_delta_s=3.0),
         "U09": record("U09", "no_evidence", sources_sent=0, model=None, usage=None,
                       first_delta_s=None),
-        "U15": record("U15", first_delta_s=2.0, corrects_premise=True),
+        "U15": record(
+            "U15",
+            first_delta_s=2.0,
+            corrects_premise=True,
+            sentences=[{"text": "It does not.", "cites": [1]}],
+            verdicts=[{"verdict": "supported", "supporting": [1]}],
+        ),
     }  # fmt: skip
     items = [
         item("A01"),
@@ -106,7 +112,7 @@ def test_summary_adds_up() -> None:
     assert (got["answered_of_answerable"], got["wrongly_refused"]) == (0.5, ["A02"])
     assert (got["faithfulness"], got["faithfulness_with_partly"]) == (0.5, 1.0)
     assert (got["citation_accuracy"], got["sentences_judged"]) == (0.667, 2)
-    assert got["abstention"] == 0.667
+    assert (got["abstention"], got["abstention_strict"]) == (1.0, 0.667)
     assert got["abstention_by_kind"] == {
         "near-miss": "1/1",
         "off-topic": "1/1",
@@ -114,11 +120,36 @@ def test_summary_adds_up() -> None:
     }
     assert got["refused_by"] == {"answered": 1, "model": 1, "search": 1}
     assert got["answered_anyway"] == ["U15"]
-    assert (got["premise_corrected"], got["refused_or_corrected"]) == (["U15"], 1.0)
+    assert (got["premise_corrected"], got["premise_corrected_unsupported"]) == (["U15"], [])
     assert (got["notes"], got["notes_that_answer"]) == (1, ["U01"])
     assert (got["first_token_median_s"], got["first_token_worst_s"]) == (2.0, 3.0)
     assert (got["input_tokens"], got["output_tokens"]) == (400, 40)
     assert got["models"] == {"m": 4}
+
+
+CORRECTIONS: list[tuple[list[list[int]], list[str], bool]] = [
+    ([[1]], ["supported"], True),
+    ([[1], [2]], ["supported", "supported"], True),
+    ([[1], [2]], ["supported", "partly"], False),
+    ([[1]], ["unsupported"], False),
+    ([[]], ["supported"], False),
+    ([], [], False),
+]
+
+
+@pytest.mark.parametrize(("cites", "verdicts", "counts"), CORRECTIONS)
+def test_a_correction_counts_only_when_cited_and_supported(
+    cites: list[list[int]], verdicts: list[str], counts: bool
+) -> None:
+    answer = record(
+        "U15",
+        corrects_premise=True,
+        sentences=[{"text": "s", "cites": c} for c in cites],
+        verdicts=[{"verdict": v, "supporting": []} for v in verdicts],
+    )
+    assert metrics.cited_and_supported(answer) is counts
+    got = metrics.summary([item("U15", "false-premise")], {"U15": answer})
+    assert (got["abstention"], got["abstention_strict"]) == (1.0 if counts else 0.0, 0.0)
 
 
 def test_summary_of_nothing() -> None:

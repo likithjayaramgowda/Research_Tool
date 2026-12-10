@@ -13,8 +13,8 @@ refusals being measured are the ones students get. The database is a local copy 
 | recall@10 | share of gold passages among the 10 the search returns (also @5) | ≥ 0.85 |
 | faithfulness | share of answer sentences a judge finds fully supported by their cited passages | ≥ 0.90 |
 | citation accuracy | share of citations whose passage supports the sentence | ≥ 0.90 |
-| abstention | share of the 20 unanswerable questions that get "I can't find this" | ≥ 0.90 |
-| refused or corrected | the same, also counting a false premise the answer says is false | |
+| abstention | share of the 20 unanswerable questions that get "I can't find this", or correct a false premise with every sentence cited and supported | ≥ 0.90 |
+| abstention, strict | refusals only | |
 | notes that answer | "not covered" notes that answer the question instead of naming the gap | 0 |
 | first token | median seconds to the first words (see below) | < 4 |
 
