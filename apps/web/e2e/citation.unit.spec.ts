@@ -12,7 +12,9 @@ import {
   referenceText,
   sentenceCase,
   shortName,
+  MENTION_NAME_MAX,
   SHORT_TITLE_MAX,
+  mentionName,
   shortTitle,
   sourceName,
 } from "../src/lib/citation";
@@ -395,11 +397,57 @@ test.describe("shortTitle: what a chip can hold", () => {
     expect(shortTitle("Ragas: Automated Evaluation of Retrieval Augmented Generation")).toBe(
       "Ragas",
     );
-    expect(shortTitle(": a title that starts with a colon")).toBe(": a title that starts with a…");
+    expect(shortTitle(": a title that starts with a colon")).toBe(": a title that starts…");
   });
-  test("a long title is cut between words and says so", () => {
-    expect(shortTitle("Little Red Dots are merger-compacted galaxies")).toBe(
-      "Little Red Dots are…",
+  // [title, on a citation chip, as an @-mention]
+  const demo = [
+    [
+      "Seven Failure Points When Engineering a Retrieval Augmented Generation System",
+      "Seven Failure Points…",
+      "Seven Failure Points…",
+    ],
+    [
+      "Who Validates the Validators? Aligning LLM-Assisted Evaluation of LLM Outputs with Human Preferences",
+      "Who Validates the Validators?",
+      "Who Validates the Validators?",
+    ],
+    // Its first phrase is too long for a chip, so the chip takes whole words.
+    [
+      "Making Retrieval-Augmented Language Models Robust to Irrelevant Context",
+      "Making Retrieval-Augmented…",
+      "Making Retrieval-Augmented Language Models Robust…",
+    ],
+  ];
+  for (const [title, chip, mention] of demo) {
+    test(`a long title is cut at a whole phrase: ${mention}`, () => {
+      expect(shortTitle(title)).toBe(chip);
+      expect(mentionName(title)).toBe(mention);
+    });
+  }
+  test("an @-mention has more room than a chip", () => {
+    const title = "Little Red Dots are merger-compacted galaxies";
+    expect(title.length).toBeLessThanOrEqual(MENTION_NAME_MAX);
+    expect(mentionName(title)).toBe(title);
+    expect(shortTitle(title)).toBe("Little Red Dots…");
+  });
+  test("a comma ends a phrase, and is dropped", () => {
+    expect(shortTitle("Large Language Models, Retrieval and the Limits of What They Know")).toBe(
+      "Large Language Models…",
+    );
+  });
+  test("a spaced dash ends a phrase", () => {
+    expect(shortTitle("Dense Passage Retrieval - Lessons Learned Across Many Benchmarks")).toBe(
+      "Dense Passage Retrieval…",
+    );
+  });
+  test("a phrase of one or two words is too little to name a paper", () => {
+    expect(shortTitle("A Study of Neural Search for Healthcare Applications")).toBe(
+      "A Study of Neural Search…",
+    );
+  });
+  test("without a phrase to cut at, whole words, never ending on a joining word", () => {
+    expect(shortTitle("Comprehensive Multidimensional Benchmarking and Evaluation")).toBe(
+      "Comprehensive Multidimensional…",
     );
   });
   test("one very long word is cut at the limit", () => {

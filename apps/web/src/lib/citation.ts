@@ -214,20 +214,62 @@ function familyNames(
 
 // --- In-text citations (what a citation chip says) -------------------------------------------
 
-/** The longest title a chip shows. A chip never wraps, so a long one would overflow a phone. */
+/** The longest title a citation chip shows. A chip never wraps, so a longer one would overflow a
+ * phone. */
 export const SHORT_TITLE_MAX = 32;
+/** The longest name an @-mention shows. It sits in a sentence or a list, which can wrap, so there
+ * is room for a whole phrase. */
+export const MENTION_NAME_MAX = 50;
+
+/** Words that start a new phrase: a title can be cut just before one ("Seven Failure Points |
+ * When Engineering..."). */
+const STARTS_A_PHRASE = new Set(
+  "are by can for from in into is of on through to using via when where with without".split(" "),
+);
+/** Words that cannot end a name: "A Study of the…" reads as a mistake. */
+const CANNOT_END = new Set([...STARTS_A_PHRASE, "a", "an", "and", "as", "at", "or", "the", "&"]);
+/** The fewest words that still name a paper: "A Survey" could be any of them. */
+const MIN_PHRASE_WORDS = 3;
+
+/** The first whole phrase of at least three words, or null if there is none that fits. */
+function firstPhrase(words: string[], max: number): string | null {
+  for (let end = MIN_PHRASE_WORDS; end < words.length; end++) {
+    const last = words[end - 1];
+    const closed = /[?!.,;]$/.test(last) || /^[—–-]$/.test(words[end]);
+    const next = STARTS_A_PHRASE.has(words[end].toLowerCase());
+    if ((closed || next) && !CANNOT_END.has(last.toLowerCase())) {
+      const phrase = words
+        .slice(0, end)
+        .join(" ")
+        .replace(/[.,;]$/, "");
+      return phrase.length <= max ? phrase : null;
+    }
+  }
+  return null;
+}
 
 /**
- * A title short enough for a chip: what comes before a colon ("Ragas: Automated..." gives
- * "Ragas"), then whole words up to the limit, with "…" when words were dropped.
+ * A title short enough for a chip (or, with a larger `max`, for an @-mention): what comes before a colon ("Ragas: Automated..." gives
+ * "Ragas"). A longer one is cut after its first whole phrase, or failing that between words, with
+ * "…" when words were dropped (not after a "?" or "!", which already ends the name).
  */
-export function shortTitle(title: string): string {
+export function shortTitle(title: string, max = SHORT_TITLE_MAX): string {
   const full = title.trim().replace(/\s+/g, " ");
   const head = full.split(":")[0].trim() || full;
-  if (head.length <= SHORT_TITLE_MAX) return head;
-  const cut = head.slice(0, SHORT_TITLE_MAX + 1);
-  const space = cut.lastIndexOf(" ");
-  return `${head.slice(0, space > 0 ? space : SHORT_TITLE_MAX).trimEnd()}…`;
+  if (head.length <= max) return head;
+  const words = head.split(" ");
+  const phrase = firstPhrase(words, max);
+  if (phrase) return /[?!]$/.test(phrase) ? phrase : `${phrase}…`;
+  let kept = 0;
+  while (words.slice(0, kept + 1).join(" ").length <= max) kept++;
+  while (kept > 1 && CANNOT_END.has(words[kept - 1].toLowerCase())) kept--;
+  // One word longer than the whole limit is simply cut.
+  return `${kept ? words.slice(0, kept).join(" ") : head.slice(0, max)}…`;
+}
+
+/** What a paper is called when it is named with "@". */
+export function mentionName(title: string): string {
+  return shortTitle(title, MENTION_NAME_MAX);
 }
 
 /** Would this style's chip show a gap mark? Numbered chips name no author or year. */

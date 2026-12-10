@@ -63,7 +63,7 @@ test.describe("choosing a paper", () => {
 
   test("a long title is cut without an ellipsis in the question", () => {
     const long = "Seven Failure Points When Engineering a Retrieval Augmented Generation System";
-    expect(insertName("@", { start: 0, query: "" }, long).text).toBe("Seven Failure Points When ");
+    expect(insertName("@", { start: 0, query: "" }, long).text).toBe("Seven Failure Points ");
   });
 });
 

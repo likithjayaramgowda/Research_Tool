@@ -4,7 +4,7 @@ import { XIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Textarea } from "@/components/ui/textarea";
-import { shortTitle } from "@/lib/citation";
+import { mentionName } from "@/lib/citation";
 import { draft } from "@/lib/copy";
 import {
   MAX_MENTIONS,
@@ -143,7 +143,7 @@ export function QuestionBox({
               data-testid="mention-chip"
               title={paper.title}
             >
-              <span className="truncate">@{shortTitle(paper.title)}</span>
+              <span className="truncate">@{mentionName(paper.title)}</span>
               <button
                 type="button"
                 onClick={() => remove(paper)}
@@ -208,8 +208,8 @@ export function QuestionBox({
                       index === current ? "border-foreground bg-muted" : "border-transparent",
                     )}
                   >
-                    <span className="block text-sm font-semibold">{shortTitle(paper.title)}</span>
-                    {shortTitle(paper.title) !== paper.title && (
+                    <span className="block text-sm font-semibold">{mentionName(paper.title)}</span>
+                    {mentionName(paper.title) !== paper.title && (
                       <span
                         className={cn(
                           "block truncate text-xs",

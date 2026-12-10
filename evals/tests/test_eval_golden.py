@@ -116,6 +116,22 @@ def test_a_mention_becomes_the_papers_short_name_and_id_list() -> None:
     assert item.mentions == ("ares", "ragas", "selfrag")
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "@Seven Failure Points and @Making Retrieval-Augmented Language Models Robust?",
+        # The names from before titles were cut at a whole phrase.
+        "@Seven Failure Points When and @Making Retrieval-Augmented?",
+    ],
+)
+def test_old_and_new_short_names_both_become_what_the_app_inserts_now(written: str) -> None:
+    item = Item("A40", "comparison", written, "r", ())
+    assert item.question == (
+        "Seven Failure Points and Making Retrieval-Augmented Language Models Robust?"
+    )
+    assert item.mentions == ("failures", "robust")
+
+
 def test_before_sign_off_only_the_five_may_run() -> None:
     found = golden.load()
     unsigned = GoldenSet(found.items, "a model", "pending", "pending", found.fingerprint)

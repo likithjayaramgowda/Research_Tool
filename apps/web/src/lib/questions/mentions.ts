@@ -2,7 +2,7 @@
  * @-mentions in the question box (D37): the text side of the picker. Which "@..." is being typed,
  * which papers it matches, and what the box holds once one is chosen.
  */
-import { shortTitle } from "@/lib/citation";
+import { mentionName } from "@/lib/citation";
 
 /** The most papers one question can name (api: litlens_core MAX_MENTIONED_PAPERS). */
 export const MAX_MENTIONS = 5;
@@ -56,7 +56,7 @@ export function insertName(
   mention: ActiveMention,
   title: string,
 ): { text: string; caret: number } {
-  const name = shortTitle(title).replace(/…$/, "");
+  const name = mentionName(title).replace(/…$/, "");
   const after = text.slice(mention.start + 1 + mention.query.length).replace(/^ /, "");
   const head = `${text.slice(0, mention.start)}${name} `;
   return { text: head + after, caret: head.length };

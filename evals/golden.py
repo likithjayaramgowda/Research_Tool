@@ -15,18 +15,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "docs" / "eval" / "golden-draft.md"
 
-#: The short names the web app inserts for an @-mention (lib/citation.ts, shortTitle) -> paper key.
+#: Paper key -> the short name the web app inserts for an @-mention (lib/citation.ts, mentionName).
+SHORT_NAMES = {
+    "selfcheckgpt": "SelfCheckGPT",
+    "ragas": "Ragas",
+    "robust": "Making Retrieval-Augmented Language Models Robust",
+    "selfrag": "Self-RAG",
+    "ares": "ARES",
+    "densex": "Dense X Retrieval",
+    "failures": "Seven Failure Points",
+    "evalgen": "Who Validates the Validators?",
+    "ragbench": "RAGBench",
+    "ragchecker": "RAGChecker",
+}
+
+#: What the golden file may write after an "@" -> paper key. Includes the two names the app used
+#: while it cut titles at 32 characters.
 MENTION_NAMES = {
-    "SelfCheckGPT": "selfcheckgpt",
-    "Ragas": "ragas",
+    **{name: key for key, name in SHORT_NAMES.items()},
     "Making Retrieval-Augmented": "robust",
-    "Self-RAG": "selfrag",
-    "ARES": "ares",
-    "Dense X Retrieval": "densex",
     "Seven Failure Points When": "failures",
-    "Who Validates the Validators?": "evalgen",
-    "RAGBench": "ragbench",
-    "RAGChecker": "ragchecker",
 }
 
 #: arXiv id -> the paper key the golden file uses.
@@ -80,20 +88,18 @@ class Item:
     @property
     def question(self) -> str:
         """What the app would send: choosing a paper replaces "@..." with its short name."""
-        text = self.written
-        for name in sorted(MENTION_NAMES, key=len, reverse=True):
-            text = text.replace(f"@{name}", name)
-        return text
+        longest_first = sorted(MENTION_NAMES, key=len, reverse=True)
+        pattern = "@(" + "|".join(map(re.escape, longest_first)) + ")"
+        return re.sub(pattern, lambda m: SHORT_NAMES[MENTION_NAMES[m.group(1)]], self.written)
 
     @property
     def mentions(self) -> tuple[str, ...]:
         """The paper keys named with @, in the order they appear."""
-        found = [
-            (self.written.index(f"@{name}"), key)
-            for name, key in MENTION_NAMES.items()
-            if f"@{name}" in self.written
-        ]
-        return tuple(key for _, key in sorted(found))
+        found: dict[str, int] = {}
+        for name, key in MENTION_NAMES.items():
+            if (at := self.written.find(f"@{name}")) >= 0:
+                found[key] = at
+        return tuple(sorted(found, key=found.__getitem__))
 
 
 @dataclass(frozen=True)

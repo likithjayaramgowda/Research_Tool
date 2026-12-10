@@ -1,4 +1,4 @@
-import { shortTitle } from "@/lib/citation";
+import { mentionName } from "@/lib/citation";
 import { draft } from "@/lib/copy";
 import { PAUSED_MESSAGE } from "@/lib/uploads/messages";
 
@@ -73,5 +73,5 @@ export function removedNote(count: number): string {
 
 /** Beside an answer about several papers, for each one that had nothing close enough (D37). */
 export function nothingRelevantNote(title: string | null): string {
-  return draft(`Nothing relevant found in ${title ? shortTitle(title) : "one of the papers"}`);
+  return draft(`Nothing relevant found in ${title ? mentionName(title) : "one of the papers"}`);
 }

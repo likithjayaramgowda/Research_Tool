@@ -173,6 +173,43 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
 
   for (const theme of ["light", "dark"] as const) {
     for (const width of [390, 1280]) {
+      // The demo's longest names. With no authors, the citation chip names the paper by its title,
+      // and a chip never wraps, so this is where a phone screen would overflow.
+      test(`the longest short title fits, ${theme} ${width}px`, async ({ page }) => {
+        const named = "Making Retrieval-Augmented Language Models Robust…";
+        const short = "Making Retrieval-Augmented…";
+        const paper = { ...DEMO_PAPERS.find((p) => p.title.startsWith("Making"))!, authors: [] };
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await demo(page, {
+          ...PREPARED,
+          precomputed: false,
+          sources: [{ ...PREPARED.sources[0], paper_id: paper.id, page_start: 12, page_end: 12 }],
+          papers: [paper],
+        });
+        await mention(page, "making");
+        await expect(chips(page)).toHaveText([`@${named}`]);
+        await box(page).pressSequentially("is about what?");
+        await page.getByRole("button", { name: "Ask", exact: true }).click();
+        const cited = page.locator("[data-citation-chip]").filter({ hasText: short }).first();
+        await expect(cited).toBeVisible();
+        const edge = await cited.evaluate((chip) => chip.getBoundingClientRect().right);
+        expect(edge).toBeLessThanOrEqual(width);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBe(0);
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({
+          path: path.join(SHOTS, `long-title-${theme}-${width}.png`),
+          animations: "disabled",
+        });
+      });
+    }
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [390, 1280]) {
       test(`screenshot and axe, picker open ${theme} ${width}px`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
