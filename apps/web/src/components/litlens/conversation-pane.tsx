@@ -26,7 +26,7 @@ export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
   const [text, setText] = useState("");
-  /** Papers named with @ for the question being written (D37). */
+  /** Papers named with @ (D37). They stay after asking, for follow-ups; each chip has a remove. */
   const [mentioned, setMentioned] = useState<MentionPaper[]>([]);
 
   const submit = (event: React.FormEvent) => {
@@ -35,7 +35,6 @@ export function ConversationPane() {
     if (!question || busy) return;
     ask(question, mentioned);
     setText("");
-    setMentioned([]);
   };
 
   const left = session?.allowance ? questionsLeftText(session.allowance) : null;
