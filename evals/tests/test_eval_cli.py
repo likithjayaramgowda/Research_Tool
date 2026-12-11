@@ -275,8 +275,11 @@ def test_ids_of_splits_a_list() -> None:
         (["vectors", "--only", "A01"], ("vectors", ["A01"])),
         (["retrieval"], ("retrieval", [], None)),
         (["retrieval", "--half", "tune"], ("retrieval", [], "tune")),
-        (["run", "top5", "--only", "A01,U15"], ("run", "top5", ["A01", "U15"], None)),
-        (["run", "any-word", "--half", "report"], ("run", "any-word", [], "report")),
+        (["run", "top5", "--only", "A01,U15"], ("run", "top5", ["A01", "U15"], None, 100_000)),
+        (
+            ["run", "any-word", "--half", "report", "--max-tokens", "5"],
+            ("run", "any-word", [], "report", 5),
+        ),
         (["report", "baseline"], ("report", "baseline", None)),
         (["hand-check", "baseline"], ("hand_check", "baseline", 10)),
     ],
@@ -284,6 +287,7 @@ def test_ids_of_splits_a_list() -> None:
 def test_main_calls_the_step_asked_for(
     monkeypatch: pytest.MonkeyPatch, argv: list[str], called: tuple[object, ...]
 ) -> None:
+    monkeypatch.setattr(cli, "local_hour", lambda: 3)
     calls: list[tuple[object, ...]] = []
     for name in ("check", "vectors", "retrieval", "run", "report", "hand_check"):
         monkeypatch.setattr(cli, name, lambda *a, n=name: calls.append((n, *a)) or 0)
@@ -303,6 +307,39 @@ def test_main_exports_and_loads(
     assert "10 papers, 664 passages" in capsys.readouterr().out
 
 
-def test_main_says_why_a_question_may_not_run() -> None:
+def test_main_says_why_a_question_may_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "local_hour", lambda: 3)
     with pytest.raises(SystemExit, match="not signed off"):
         cli.main(["run", "baseline", "--only", "A02"])
+
+
+@pytest.mark.parametrize(("hour", "night"), [(22, False), (23, True), (3, True), (7, False)])
+def test_night_is_eleven_to_seven(hour: int, night: bool) -> None:
+    assert cli.is_night(hour) is night
+
+
+def test_local_hour_is_an_hour_of_the_day() -> None:
+    assert 0 <= cli.local_hour() <= 23
+
+
+def test_a_daytime_run_is_refused_unless_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(cli, "local_hour", lambda: 14)
+    monkeypatch.setattr(cli, "run", lambda name, *_: calls.append(name) or 0)
+    with pytest.raises(SystemExit, match="at night"):
+        cli.main(["run", "baseline"])
+    assert cli.main(["run", "baseline", "--daytime"]) == 0
+    assert calls == ["baseline"]
+
+
+def test_a_run_stops_before_its_token_cap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake_models(monkeypatch)
+    spent = cli.runner.Pacer
+
+    def used_most_of_it() -> runner.Pacer:
+        return spent(used={runner.BIG: 5_000})
+
+    monkeypatch.setattr(runner, "Pacer", used_most_of_it)
+    assert cli.run("baseline", ["A01"], None, 10_000) == 3
+    assert not (tmp_path / "baseline.json").exists()
+    assert cli.run("baseline", ["A01"], None, 11_000) == 0

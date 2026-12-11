@@ -32,6 +32,11 @@ Row = dict[str, Any]
 BIG, SMALL, QWEN = GROQ_MODELS
 #: Tokens a minute each model is paced to. Groq allows 8,000 (qwen: 7,000 of input).
 TOKENS_A_MINUTE = 6_500
+#: Most tokens one run may use on any one model: half of its day, because the live site has the
+#: same quota (owner's rule, 2026-12-11).
+MAX_TOKENS_A_RUN = 100_000
+#: Room a question needs. A run stops before starting one that could take it over its cap.
+TOKENS_A_QUESTION = 6_000
 #: Tries for a question refused because every model was busy for the minute.
 BUSY_TRIES = 3
 
@@ -75,6 +80,8 @@ class Pacer:
     sleep: Callable[[float], None] = time.sleep
     a_minute: int = TOKENS_A_MINUTE
     ready: dict[str, float] = field(default_factory=dict[str, float])
+    #: Tokens each model has used in this run.
+    used: dict[str, int] = field(default_factory=dict[str, int])
 
     def wait(self, model: str) -> None:
         delay = self.ready.get(model, 0.0) - self.clock()
@@ -82,6 +89,7 @@ class Pacer:
             self.sleep(delay)
 
     def spent(self, model: str, tokens: int) -> None:
+        self.used[model] = self.used.get(model, 0) + tokens
         start = max(self.clock(), self.ready.get(model, 0.0))
         self.ready[model] = start + tokens / self.a_minute * 60
 

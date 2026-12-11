@@ -65,6 +65,7 @@ def test_a_model_rests_long_enough_to_earn_its_tokens_back() -> None:
     assert time.slept == []
     pace.wait("m")
     assert time.slept == [60.0]
+    assert pace.used == {"m": 6000}
 
 
 class Fake:

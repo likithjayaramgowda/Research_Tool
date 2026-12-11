@@ -176,7 +176,21 @@ def retrieval(only: list[str], half: str | None = None) -> int:
     return 0
 
 
-def run(name: str, only: list[str], half: str | None = None) -> int:
+def is_night(hour: int) -> bool:
+    """11 pm to 7 am on this machine's clock, when the live site is quiet."""
+    return hour >= 23 or hour < 7
+
+
+def local_hour() -> int:
+    return datetime.now().hour
+
+
+def run(
+    name: str,
+    only: list[str],
+    half: str | None = None,
+    max_tokens: int = runner.MAX_TOKENS_A_RUN,
+) -> int:
     """Answer and judge each question, saving after each, so a stopped run carries on."""
     config = runner.CONFIGS[name]
     found = golden.load()
@@ -195,6 +209,11 @@ def run(name: str, only: list[str], half: str | None = None) -> int:
     pacer = runner.Pacer()
     for item in items:
         record = kept["items"].get(item.id)
+        unfinished = record is None or "judge" not in record
+        most = max(pacer.used.values(), default=0)
+        if unfinished and most + runner.TOKENS_A_QUESTION > max_tokens:
+            print(f"stopped at the cap of {max_tokens} tokens a run; run again another night")
+            return 3
         try:
             if record is None:
                 record = runner.answer(item, db, svc, ids, noting, pacer, config.model)
@@ -257,6 +276,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     running.add_argument("--only", type=ids_of, default=[])
     reporting = steps.add_parser("report")
     reporting.add_argument("config", choices=sorted(runner.CONFIGS))
+    running.add_argument("--max-tokens", type=int, default=runner.MAX_TOKENS_A_RUN)
+    running.add_argument("--daytime", action="store_true", help="run outside 11 pm to 7 am")
     for parser_with_half in (searching, running, reporting):
         parser_with_half.add_argument("--half", choices=("report", "tune"))
     checking = steps.add_parser("hand-check")
@@ -280,7 +301,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.step == "retrieval":
             return retrieval(args.only, args.half)
         if args.step == "run":
-            return run(args.config, args.only, args.half)
+            if not (args.daytime or is_night(local_hour())):
+                raise SystemExit(
+                    "evals run at night (11 pm to 7 am): the live site shares the quota. "
+                    "Add --daytime to run now."
+                )
+            return run(args.config, args.only, args.half, args.max_tokens)
     except ValueError as error:
         raise SystemExit(str(error)) from error
     if args.step == "report":

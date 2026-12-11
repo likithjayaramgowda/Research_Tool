@@ -48,6 +48,10 @@ A run saves after every question. Each configuration asks **one model, with no f
 quota runs out the run stops, and the same command carries on later. It refuses to carry on if the
 questions or settings changed in between.
 
+**Runs happen at night and are capped.** The live site shares the Groq quota, so `run` refuses
+outside 11 pm to 7 am (`--daytime` overrides) and stops before any model passes 100,000 tokens in
+one run (`--max-tokens` changes it). Run it again another night to finish.
+
 **Published numbers come from the report half** (`--half report`), which nothing is tuned on.
 Try settings on the other half (`--half tune`). The split is recorded at the top of
 [golden.md](../docs/eval/golden.md).
