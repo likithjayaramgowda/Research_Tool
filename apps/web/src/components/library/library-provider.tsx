@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { useTopics } from "@/components/topics/topics-provider";
 import { browserClient } from "@/lib/supabase/client";
 import { supabaseAnonKey } from "@/lib/supabase/env";
 import { putFile, toUploadError, uploadApi } from "@/lib/uploads/api";
@@ -17,6 +18,8 @@ export interface Upload {
   key: string;
   name: string;
   paperId: string | null;
+  /** The topic that was chosen when the file was added. */
+  topicId?: string;
   /** Bytes sent, 0 to 100. */
   percent: number;
   state: "waiting" | "sending" | "failed";
@@ -24,8 +27,10 @@ export interface Upload {
 }
 
 interface Library {
-  /** Null until the first read has answered. */
+  /** The current topic's papers. Null until the first read has answered. */
   papers: LibraryPaper[] | null;
+  /** Every topic's: the limits are the student's, across all of them. */
+  allPapers: LibraryPaper[] | null;
   loadFailed: boolean;
   uploads: Upload[];
   /** Papers this tab sent while the worker's host was refusing work. Not stored anywhere. */
@@ -35,6 +40,8 @@ interface Library {
   dismiss: (key: string) => void;
   /** Throws an UploadError if the paper could not be deleted. */
   remove: (paperId: string) => Promise<void>;
+  /** After a topic is deleted: remove its files and read the library again. */
+  tidy: () => Promise<void>;
 }
 
 const LibraryContext = createContext<Library | null>(null);
@@ -55,6 +62,8 @@ async function accessToken(): Promise<string | null> {
  */
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const userId = useSession()?.viewer.userId;
+  const topics = useTopics();
+  const topicId = topics?.current?.id;
   const [papers, setPapers] = useState<LibraryPaper[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -125,7 +134,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const send = useCallback(
-    async (key: string, file: File) => {
+    async (key: string, file: File, into: string | undefined) => {
       let paperId: string | null = null;
       let stored = false;
       try {
@@ -139,6 +148,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           name: file.name,
           size: file.size,
           type: declaredType(file),
+          topicId: into,
         });
         paperId = intent.paperId;
         change(key, { state: "sending", paperId });
@@ -166,12 +176,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         const key = crypto.randomUUID();
         setUploads((list) => [
           ...list,
-          { key, name: file.name, paperId: null, percent: 0, state: "waiting" },
+          { key, name: file.name, paperId: null, topicId, percent: 0, state: "waiting" },
         ]);
-        queue.current = queue.current.then(() => send(key, file));
+        queue.current = queue.current.then(() => send(key, file, topicId));
       }
     },
-    [send],
+    [send, topicId],
   );
 
   const dismiss = useCallback((key: string) => {
@@ -193,6 +203,20 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     [api, read],
   );
 
+  const tidy = useCallback(async () => {
+    await api.cleanup().catch(() => {}); // it also runs the next time the library opens
+    await read();
+  }, [api, read]);
+
+  // While the topics are still being read there is no "current" one to show.
+  const mine =
+    topics && !topics.current && !topics.failed
+      ? null
+      : topicId
+        ? (papers?.filter((p) => p.topicId === topicId) ?? null)
+        : papers;
+  const here = uploads.filter((u) => !u.topicId || u.topicId === topicId);
+
   // Leaving the page would stop a transfer part-way: ask first.
   const busy = uploads.some((u) => u.state !== "failed");
   useEffect(() => {
@@ -204,7 +228,18 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <LibraryContext
-      value={{ papers, loadFailed, uploads, pausedIds, reload, add, dismiss, remove }}
+      value={{
+        papers: mine,
+        allPapers: papers,
+        loadFailed,
+        uploads: here,
+        pausedIds,
+        reload,
+        add,
+        dismiss,
+        remove,
+        tidy,
+      }}
     >
       {children}
     </LibraryContext>

@@ -3,7 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import path from "node:path";
 
 import { finalOnly } from "./support/answers";
-import { DEMO_PAPERS, PREPARED, mockDemoLibrary } from "./support/demo";
+import { DEMO_PAPERS, PREPARED, RAG_TOPIC, mockDemoLibrary } from "./support/demo";
 
 // @-mentions (slice 2.8, D37): the picker on the demo with a canned API. Once through the whole
 // app with a really uploaded paper is in ask.spec.ts.
@@ -86,6 +86,7 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
       {
         question: "Ragas and ARES compare faithfulness",
         scope: "demo",
+        topic_id: RAG_TOPIC.id,
         paper_ids: [id("Ragas"), id("ARES")],
       },
     ]);
@@ -99,6 +100,7 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
     expect(asked[1]).toEqual({
       question: "and how do they differ?",
       scope: "demo",
+      topic_id: RAG_TOPIC.id,
       paper_ids: [id("Ragas"), id("ARES")],
     });
   });
@@ -113,7 +115,7 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
     await expect(page.getByTestId("mention-status")).toContainText("Removed Ragas");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByTestId("turn")).toHaveCount(1);
-    expect(asked).toEqual([{ question: "Ragas", scope: "demo" }]);
+    expect(asked).toEqual([{ question: "Ragas", scope: "demo", topic_id: RAG_TOPIC.id }]);
   });
 
   test("Escape closes the list and leaves the words; Tab then moves on", async ({ page }) => {
@@ -168,7 +170,9 @@ test.describe("the @ picker", { tag: "@ci" }, () => {
     await box(page).fill("How can hallucinations be detected?");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByTestId("turn")).toHaveCount(1);
-    expect(asked).toEqual([{ question: "How can hallucinations be detected?", scope: "demo" }]);
+    expect(asked).toEqual([
+      { question: "How can hallucinations be detected?", scope: "demo", topic_id: RAG_TOPIC.id },
+    ]);
   });
 
   for (const theme of ["light", "dark"] as const) {

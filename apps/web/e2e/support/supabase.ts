@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { createServerClient } from "@supabase/ssr";
 import type { Session } from "@supabase/supabase-js";
 
@@ -33,6 +35,26 @@ export async function seedUserCookies(): Promise<StateCookie[]> {
     options: { captchaToken: TURNSTILE_TEST_TOKEN },
   });
   if (error) throw new Error(`seed user sign-in failed: ${error.message}`);
+  return jar.filter((cookie) => cookie.value !== "");
+}
+
+/** Session cookies for a student made just now, for tests that change what a student owns. */
+export async function newUserCookies(): Promise<StateCookie[]> {
+  const jar: StateCookie[] = [];
+  const client = createServerClient(supabaseUrl(), anonKey(), {
+    cookies: {
+      getAll: () => [],
+      setAll: (cookies) => {
+        for (const { name, value } of cookies) jar.push({ name, value });
+      },
+    },
+  });
+  const { data, error } = await client.auth.signUp({
+    email: `e2e-${randomUUID()}@litlens.test`,
+    password: SEED_USER.password,
+    options: { captchaToken: TURNSTILE_TEST_TOKEN },
+  });
+  if (error || !data.session) throw new Error(`sign-up failed: ${error?.message}`);
   return jar.filter((cookie) => cookie.value !== "");
 }
 

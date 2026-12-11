@@ -7,6 +7,8 @@ import { useSession } from "@/components/auth/session-provider";
 import { DemoPapers } from "@/components/demo/demo-papers";
 import { useLibrary } from "@/components/library/library-provider";
 import { OwnLibrary } from "@/components/library/own-library";
+import { TopicManager } from "@/components/topics/topic-manager";
+import { TopicSelect } from "@/components/topics/topic-select";
 import { buttonVariants } from "@/components/ui/button";
 import { LIBRARY_PATH, signInPathFor } from "@/lib/auth/paths";
 import { papers as samplePapers } from "@/lib/fixtures";
@@ -62,6 +64,8 @@ export function LibraryPane({
             Library
           </h2>
         )}
+        <TopicSelect showLabel />
+        <TopicManager />
         {library ? (
           <OwnLibrary library={library} selectedId={selectedId} onSelect={onSelect} />
         ) : demo ? (

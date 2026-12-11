@@ -25,7 +25,8 @@ export function toUploadError(error: unknown): UploadError {
 }
 
 export interface Api {
-  intent(file: { name: string; size: number; type: string }): Promise<Intent>;
+  /** `topicId`: the topic to put it in; without one, the student's first. */
+  intent(file: { name: string; size: number; type: string; topicId?: string }): Promise<Intent>;
   /** `paused` is true if the worker's host refused to start, so the paper will wait. */
   complete(paperId: string): Promise<{ paused: boolean }>;
   remove(paperId: string): Promise<void>;
@@ -60,6 +61,7 @@ export function uploadApi(accessToken: () => Promise<string | null>): Api {
         file_name: file.name,
         size: file.size,
         content_type: file.type,
+        ...(file.topicId ? { topic_id: file.topicId } : {}),
       })) as { paper_id: string; upload_url: string };
       return { paperId: answer.paper_id, uploadUrl: answer.upload_url };
     },

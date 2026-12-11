@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccountMenu } from "@/components/auth/account-menu";
 import { CitationStyleSelect } from "@/components/citation/citation-style-select";
 import { LibraryProvider } from "@/components/library/library-provider";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { TopicSelect } from "@/components/topics/topic-select";
+import { TopicsProvider, useTopics } from "@/components/topics/topics-provider";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { draft } from "@/lib/copy";
@@ -41,7 +43,15 @@ export function AppShell({ workspace }: AppShellProps) {
       </LensProvider>
     </ConversationProvider>
   );
-  return workspace === "library" ? <LibraryProvider>{desk}</LibraryProvider> : desk;
+  if (workspace === "sample") return desk;
+  // Topics sit outside everything that depends on which one is chosen.
+  return workspace === "library" ? (
+    <TopicsProvider kind="own">
+      <LibraryProvider>{desk}</LibraryProvider>
+    </TopicsProvider>
+  ) : (
+    <TopicsProvider kind="demo">{desk}</TopicsProvider>
+  );
 }
 
 function Desk({ workspace }: AppShellProps) {
@@ -49,10 +59,16 @@ function Desk({ workspace }: AppShellProps) {
   const { passages, papers } = useConversation();
   const { activeId, clear } = useLens();
   const wide = useWide();
-  const [openedPaper, setOpenedPaper] = useState<string | null>(null);
+  const switches = useTopics()?.switches ?? 0;
+  const [opened, setOpened] = useState<{ id: string; at: number } | null>(null);
+  // A paper opened in one topic closes when the topic changes.
+  const openedPaper = opened?.at === switches ? opened.id : null;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const libraryButton = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+
+  // So does a highlighted citation.
+  useEffect(() => clear(), [switches, clear]);
 
   const passage = passages.find((p) => p.id === activeId);
   const view: SourceView | null = passage
@@ -62,13 +78,13 @@ function Desk({ workspace }: AppShellProps) {
       : null;
 
   const close = useCallback(() => {
-    setOpenedPaper(null);
+    setOpened(null);
     clear();
   }, [clear]);
 
   const openPaper = (id: string) => {
     clear();
-    setOpenedPaper(id);
+    setOpened({ id, at: switches });
   };
 
   // Remember what opened the drawer, to give it the focus back. (Safari does not focus a button
@@ -100,6 +116,7 @@ function Desk({ workspace }: AppShellProps) {
               <span className="text-graphite text-xs">{draft("Demo library")}</span>
             )}
             {sample && <span className="text-graphite text-xs">{draft("Sample library")}</span>}
+            <TopicSelect className="w-40 self-center sm:w-56" />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -130,7 +147,8 @@ function Desk({ workspace }: AppShellProps) {
           </aside>
 
           <main id="conversation" className="min-h-0 overflow-y-auto px-4 py-4 lg:px-6">
-            <ConversationPane />
+            {/* Switching topic starts the question box afresh: its @-mentions were the old one's. */}
+            <ConversationPane key={switches} />
           </main>
 
           <SourceDrawer view={view} onClose={close} returnTo={returnTo} />

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import path from "node:path";
 
 import { finalOnly } from "./support/answers";
-import { DEMO_PAPERS, PREPARED, SUGGESTED, mockDemoLibrary } from "./support/demo";
+import { DEMO_PAPERS, PREPARED, RAG_TOPIC, SUGGESTED, mockDemoLibrary } from "./support/demo";
 import { demoPaper } from "./support/worker";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/screenshots");
@@ -60,7 +60,7 @@ test.describe("the demo desk", { tag: "@ci" }, () => {
     });
     await page.goto("/demo");
     await page.getByRole("button", { name: SUGGESTED[0] }).click();
-    expect(asked).toEqual([{ question: SUGGESTED[0], scope: "demo" }]);
+    expect(asked).toEqual([{ question: SUGGESTED[0], scope: "demo", topic_id: RAG_TOPIC.id }]);
     const turn = page.getByTestId("turn").first();
     await expect(turn.getByTestId("precomputed-note")).toBeVisible();
     const reference = turn.locator("[data-reference]");

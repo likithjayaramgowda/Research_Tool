@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
 import { SuggestedQuestions } from "@/components/demo/suggested-questions";
+import { useLibrary } from "@/components/library/library-provider";
+import { useTopics } from "@/components/topics/topics-provider";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { questionsLeftText } from "@/lib/auth/activity";
@@ -25,6 +27,11 @@ const MAX_QUESTION = 500;
 export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
+  const library = useLibrary();
+  const emptyTopic =
+    (useTopics()?.topics?.length ?? 0) > 1 &&
+    library?.papers?.length === 0 &&
+    library.uploads.length === 0;
   const [text, setText] = useState("");
   /** Papers named with @ (D37). They stay after asking, for follow-ups; each chip has a remove. */
   const [mentioned, setMentioned] = useState<MentionPaper[]>([]);
@@ -78,10 +85,14 @@ export function ConversationPane() {
 
       {scope !== "demo" && turns.length === 0 && (
         <EmptyState
-          title={draft("Ask a question.")}
-          description={draft(
-            "Every sentence of the answer points to the passage it came from. If the papers do not say, LitLens says so.",
-          )}
+          title={emptyTopic ? draft("This topic has no papers yet.") : draft("Ask a question.")}
+          description={
+            emptyTopic
+              ? draft("Add one in the library, or switch to a topic that has papers.")
+              : draft(
+                  "Every sentence of the answer points to the passage it came from. If the papers do not say, LitLens says so.",
+                )
+          }
         />
       )}
       {/* Newest first, so the answer to what you just asked sits under the box you typed in. */}

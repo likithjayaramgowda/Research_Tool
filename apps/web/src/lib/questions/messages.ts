@@ -33,6 +33,7 @@ const REFUSALS = {
   too_many_papers: draft("Ask about at most 5 papers at a time."),
   paper_not_ready: draft("One of the chosen papers isn't ready yet."),
   paper_not_in_library: draft("One of the chosen papers is not in this library."),
+  topic_not_found: draft("That topic no longer exists. Reload the page."),
   not_configured: draft("Questions are not set up on this site."),
   network: draft("The server could not be reached. Check your connection and try again."),
 } as const;

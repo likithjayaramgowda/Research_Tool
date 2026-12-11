@@ -2,6 +2,7 @@
 
 import { DemoLoop } from "@/components/litlens/demo-loop";
 import { EmptyState } from "@/components/litlens/empty-state";
+import { useTopics } from "@/components/topics/topics-provider";
 import { Button } from "@/components/ui/button";
 import { draft } from "@/lib/copy";
 import { LibraryPaperRow } from "./library-paper-row";
@@ -17,6 +18,7 @@ interface OwnLibraryProps {
 /** The visitor's own papers and the files on their way into them. */
 export function OwnLibrary({ library, selectedId, onSelect }: OwnLibraryProps) {
   const { papers, loadFailed, uploads, reload, dismiss, remove } = library;
+  const severalTopics = (useTopics()?.topics?.length ?? 0) > 1;
   // A paper this tab is still sending is shown by its upload row, not twice.
   const sending = new Set(uploads.map((upload) => upload.paperId));
   const stored = (papers ?? []).filter((paper) => !sending.has(paper.id));
@@ -41,6 +43,17 @@ export function OwnLibrary({ library, selectedId, onSelect }: OwnLibraryProps) {
     );
   }
   if (stored.length === 0 && uploads.length === 0) {
+    // An empty topic beside others that have papers: no need to explain the product again.
+    if (severalTopics) {
+      return (
+        <div className="sheet p-4" data-testid="empty-topic">
+          <EmptyState
+            title={draft("No papers in this topic yet.")}
+            description={draft("Add a paper below. Questions here only search this topic.")}
+          />
+        </div>
+      );
+    }
     return (
       <div className="sheet flex flex-col gap-4 p-4">
         <DemoLoop variant="compact" />

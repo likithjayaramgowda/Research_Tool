@@ -6,6 +6,8 @@ export type LibraryStatus =
 /** One of the visitor's own papers, as the library lists it. */
 export interface LibraryPaper {
   id: string;
+  /** The topic it is in (D40). */
+  topicId: string;
   fileName: string;
   title: string | null;
   status: LibraryStatus;
@@ -29,7 +31,7 @@ export async function listOwnPapers(
   const { data, error } = await client
     .from("papers")
     .select(
-      "id, original_filename, title, status, progress, error, file_size_bytes, collections!inner(owner_id)",
+      "id, collection_id, original_filename, title, status, progress, error, file_size_bytes, collections!inner(owner_id)",
     )
     .eq("collections.owner_id", userId)
     .order("created_at")
@@ -37,6 +39,7 @@ export async function listOwnPapers(
   if (error) throw error;
   return data.map((row) => ({
     id: row.id as string,
+    topicId: row.collection_id as string,
     fileName: row.original_filename as string,
     title: (row.title as string | null) || null,
     status: row.status as LibraryStatus,

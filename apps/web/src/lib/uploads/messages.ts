@@ -32,6 +32,7 @@ const MESSAGES = {
   not_signed_in: draft("Your session has ended. Sign in again."),
   anonymous_not_allowed: draft("Uploading needs a Google account."),
   paper_not_found: draft("This paper is no longer in your library."),
+  topic_not_found: draft("That topic no longer exists. Reload the page."),
   file_missing: draft("The file did not arrive. Try uploading it again."),
   file_larger_than_declared: draft(
     "The file that arrived was larger than expected, so it was removed. Try uploading it again.",

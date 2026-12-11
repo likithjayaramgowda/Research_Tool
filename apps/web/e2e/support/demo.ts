@@ -5,6 +5,7 @@
  */
 import type { BrowserContext, Page } from "@playwright/test";
 
+import { DEMO_COLLECTION_ID } from "../../src/lib/demo/library";
 import listed from "../../src/lib/demo/papers.json";
 
 export const DEMO_PAPERS = listed.map((entry, index) => ({
@@ -55,8 +56,15 @@ export const PREPARED = {
   timing: {},
 };
 
-/** Answer the demo's two database reads from the fixed data above. */
+export const RAG_TOPIC = {
+  id: DEMO_COLLECTION_ID,
+  name: "RAG and LLM evaluation",
+  slug: "rag",
+};
+
+/** Answer the demo's database reads (its topic, papers and questions) from the fixed data above. */
 export async function mockDemoLibrary(target: Page | BrowserContext, questions = SUGGESTED) {
+  await target.route("**/rest/v1/collections?*", (route) => route.fulfill({ json: [RAG_TOPIC] }));
   await target.route("**/rest/v1/papers?*", (route) => route.fulfill({ json: DEMO_PAPERS }));
   await target.route("**/rest/v1/demo_answers?*", (route) =>
     route.fulfill({ json: questions.map((question, i) => ({ question, position: i + 1 })) }),

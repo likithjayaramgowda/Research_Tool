@@ -47,6 +47,7 @@ export async function askQuestion(
   signal?: AbortSignal,
   paperIds: string[] = [],
   fetcher: typeof fetch = fetch,
+  topicId?: string,
 ): Promise<void> {
   let response: Response;
   try {
@@ -56,6 +57,7 @@ export async function askQuestion(
       body: JSON.stringify({
         question,
         scope,
+        ...(topicId ? { topic_id: topicId } : {}),
         ...(paperIds.length > 0 ? { paper_ids: paperIds } : {}),
       }),
       signal,

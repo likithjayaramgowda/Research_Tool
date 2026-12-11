@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { useTopics } from "@/components/topics/topics-provider";
 import { accessToken } from "@/lib/auth/token";
 import { AskError, type Scope, askQuestion } from "@/lib/questions/ask";
 import type { MentionPaper } from "@/lib/questions/mentions";
@@ -15,6 +16,8 @@ export type Phase = "searching" | "writing" | "done" | "failed";
 
 export interface Turn {
   id: string;
+  /** The topic it was asked in (D40); absent where there are no topics. */
+  topicId?: string;
   question: string;
   phase: Phase;
   /** The model's words as they arrive: unchecked, shown without citations. */
@@ -30,7 +33,10 @@ interface Conversation {
   scope: Scope;
   /** The invented desk at /design/desk, which shows a hand-written answer. */
   sample: boolean;
-  /** Newest last. Held in this page only: anonymous answers are never stored (D23). */
+  /**
+   * This topic's questions, newest last. Held in this page only: anonymous answers are never
+   * stored (D23).
+   */
   turns: Turn[];
   busy: boolean;
   /** `papers`: those named with @, which the search is narrowed to (D37). */
@@ -66,6 +72,7 @@ export function ConversationProvider({
   const counter = useRef(0);
   const controllers = useRef(new Set<AbortController>());
   const charged = session?.questionCharged;
+  const topicId = useTopics()?.current?.id;
 
   useEffect(() => {
     const open = controllers.current;
@@ -81,7 +88,7 @@ export function ConversationProvider({
       const id = `q${++counter.current}`;
       const controller = new AbortController();
       controllers.current.add(controller);
-      setTurns((all) => [...all, { id, question, phase: "searching", draft: "" }]);
+      setTurns((all) => [...all, { id, topicId, question, phase: "searching", draft: "" }]);
       void (async () => {
         try {
           const token = await accessToken();
@@ -106,6 +113,8 @@ export function ConversationProvider({
             },
             controller.signal,
             mentioned.map((paper) => paper.id),
+            undefined,
+            topicId,
           );
         } catch (error) {
           if (controller.signal.aborted) return;
@@ -116,7 +125,7 @@ export function ConversationProvider({
         }
       })();
     },
-    [scope, change, charged],
+    [scope, topicId, change, charged],
   );
 
   const { passages, papers } = useMemo(() => {
@@ -134,9 +143,13 @@ export function ConversationProvider({
   }, [turns, sample]);
 
   const busy = turns.some((turn) => turn.phase === "searching" || turn.phase === "writing");
+  const here = useMemo(
+    () => turns.filter((turn) => !turn.topicId || turn.topicId === topicId),
+    [turns, topicId],
+  );
   const value = useMemo(
-    () => ({ scope, sample, turns, busy, ask, passages, papers }),
-    [scope, sample, turns, busy, ask, passages, papers],
+    () => ({ scope, sample, turns: here, busy, ask, passages, papers }),
+    [scope, sample, here, busy, ask, passages, papers],
   );
   return <ConversationContext value={value}>{children}</ConversationContext>;
 }
