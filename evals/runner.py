@@ -13,7 +13,7 @@ Two things the production path does not need are added here:
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -39,8 +39,9 @@ BUSY_TRIES = 3
 @dataclass(frozen=True)
 class Config:
     name: str
-    #: The model chain, first choice first.
-    models: tuple[str, ...] = GROQ_MODELS
+    #: The only model asked. No fallback: a run that switched model partway would compare
+    #: two things at once, so it stops instead and carries on later.
+    model: str = BIG
     top_n: int = 10
     min_similarity: float = 0.85
     #: "all": the keyword half needs every word (production today). "any": one is enough.
@@ -54,14 +55,16 @@ CONFIGS = {
     c.name: c
     for c in (
         Config("baseline"),
-        Config("20b-first", models=(SMALL, BIG, QWEN)),
+        Config("20b-first", model=SMALL),
         Config("top5", top_n=5),
+        Config("any-word", keyword="any"),
+        Config("threshold-084", min_similarity=0.84),
     )
 }
 
 
 class OutOfQuotaError(Exception):
-    """Every model is out for the day: stop, and run again later (finished questions are kept)."""
+    """The model is out for the day: stop, and run again later (finished questions are kept)."""
 
 
 @dataclass
@@ -194,14 +197,14 @@ def answer(
     ids: Mapping[str, str],
     noting: Noting,
     pacer: Pacer,
-    first_model: str,
+    model: str,
 ) -> Row:
     """One question, answered as production would, after waiting for the first model's turn."""
     request = questions.QuestionRequest(
         question=item.question, scope="demo", paper_ids=[ids[k] for k in item.mentions]
     )
     for attempt in range(BUSY_TRIES):
-        pacer.wait(first_model)
+        pacer.wait(model)
         noting.last = None
         started = svc.clock()
         first_delta: float | None = None
@@ -230,6 +233,7 @@ def answer(
     raise AssertionError("unreachable")
 
 
-def client_for(provider: Provider, models: Sequence[str]) -> tuple[LLMClient, Noting]:
+def client_for(provider: Provider, model: str) -> tuple[LLMClient, Noting]:
+    """A client with a chain of one, so a limit stops the run instead of changing the model."""
     noting = Noting(provider)
-    return LLMClient(noting, list(models)), noting
+    return LLMClient(noting, [model]), noting

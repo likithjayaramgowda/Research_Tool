@@ -1,4 +1,4 @@
-"""Read the golden set from its Markdown file (docs/eval/golden-draft.md).
+"""Read the golden set from its Markdown file (docs/eval/golden.md).
 
 The Markdown is the only copy: the reviewer edits it, and the harness reads what they edited.
 Each question is a `### A01 · why` heading followed by `**Question:**`, and for answerable ones a
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GOLDEN = ROOT / "docs" / "eval" / "golden-draft.md"
+GOLDEN = ROOT / "docs" / "eval" / "golden.md"
 
 #: Paper key -> the short name the web app inserts for an @-mention (lib/citation.ts, mentionName).
 SHORT_NAMES = {
@@ -110,6 +110,8 @@ class GoldenSet:
     signed_off: str
     #: Changes whenever any question, answer or passage does, so results name what they measured.
     fingerprint: str
+    #: The ids published numbers come from. Nothing is tuned on these.
+    report_half: tuple[str, ...] = ()
 
     @property
     def approved(self) -> bool:
@@ -158,6 +160,9 @@ def parse(text: str) -> GoldenSet:
     ids = [i.id for i in items]
     if len(ids) != len(set(ids)):
         raise ValueError("two questions share an id")
+    report_half = tuple(i.strip() for i in _header(text, "Report half").split(",") if i.strip())
+    if unknown := [i for i in report_half if i not in ids]:
+        raise ValueError(f"the report half names no question {', '.join(unknown)}")
     content = repr([(i.id, i.written, i.reference, i.golds, i.why) for i in items])
     return GoldenSet(
         tuple(items),
@@ -165,11 +170,20 @@ def parse(text: str) -> GoldenSet:
         _header(text, "Reviewed by"),
         _header(text, "Signed off"),
         hashlib.sha256(content.encode()).hexdigest()[:12],
+        report_half,
     )
 
 
 def load(path: Path = GOLDEN) -> GoldenSet:
     return parse(path.read_text())
+
+
+def half(golden: GoldenSet, name: str) -> list[str]:
+    """The ids in the "report" half or the "tune" half, in the file's order."""
+    if not golden.report_half:
+        raise ValueError("the golden file names no report half")
+    wanted = name == "report"
+    return [i.id for i in golden.items if (i.id in golden.report_half) is wanted]
 
 
 def select(golden: GoldenSet, wanted: list[str]) -> list[Item]:

@@ -1,12 +1,24 @@
-# Golden set (draft)
+# Golden set
 
 The questions LitLens is measured against, over the 10 demo papers (D14).
 
 - **Drafted by:** Claude Code (Anthropic's Claude, model claude-sonnet-5-5), 2026-12-10
 - **Reviewed by:** Likith Jayaram Gowda , 2026-12-11
 - **Signed off:** Likith Jayaram Gowda , 2026-12-11
+- **Report half:** A04, A05, A06, A07, A11, A12, A13, A17, A18, A22, A23, A24, A25, A30, A31, A32, A34, A36, A38, A40, U02, U04, U06, U08, U10, U13, U14, U16, U18, U20
 
 **40 answerable** (8 why, 8 how, 9 numbers, 7 what, 8 comparison) and **20 unanswerable** (10 near-misses, 4 off-topic, 6 false premises).
+
+## The two halves
+
+From 2026-12-11 the set is split in two. The **report half** (listed above: 20 answerable, 4 of
+each kind, and 10 unanswerable) is what published numbers come from, and **no setting is ever
+tuned on it**. The other 30 are the tuning half.
+
+It was picked by a fixed rule, not by how any question scored: sort each group (answerable,
+unanswerable) by kind and then id, and take every second one. One limit: the first full run
+used all 60, and it is what suggested any-word search and a threshold of 0.84, so those two
+choices were not made blind to the report half. Later ones are.
 
 ## Revisions before review
 

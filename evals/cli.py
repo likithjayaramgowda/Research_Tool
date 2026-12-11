@@ -33,7 +33,7 @@ import runner  # noqa: E402
 from app import questions  # noqa: E402
 from app.supabase import Connection  # noqa: E402
 from litlens_core.answer import ANSWER, AnswerSettings  # noqa: E402
-from litlens_core.llm import GroqProvider, LLMClient  # noqa: E402
+from litlens_core.llm import GroqProvider, LLMClient, ProviderExhaustedError  # noqa: E402
 
 Row = dict[str, Any]
 PROVIDER = "groq"
@@ -55,7 +55,7 @@ def run_header(config: runner.Config, golden_set: golden.GoldenSet) -> Row:
     return {
         "config": config.name,
         "provider": PROVIDER,
-        "models": list(config.models),
+        "models": [config.model],
         "prompt_version": ANSWER.stamp,
         "judge_model": judge.JUDGE_MODEL,
         "judge_prompts": [judge.SUPPORT.stamp, judge.NOTE.stamp, judge.PREMISE.stamp],
@@ -141,10 +141,17 @@ def vectors(only: list[str]) -> int:
     return 0
 
 
-def retrieval(only: list[str]) -> int:
+def chosen(found: golden.GoldenSet, only: list[str], half: str | None) -> list[golden.Item]:
+    """The questions to run: those named, one half, or all."""
+    if only and half:
+        raise ValueError("use --only or --half, not both")
+    return golden.select(found, golden.half(found, half) if half else only)
+
+
+def retrieval(only: list[str], half: str | None = None) -> int:
     """recall@5 and @10, keyword all-words against any-word, and the threshold sweep."""
     found = golden.load()
-    items = golden.select(found, only)
+    items = chosen(found, only, half)
     ids = corpus.paper_ids(corpus.read()[0])
     known = corpus.read_vectors()
     out: Row = {"golden": found.fingerprint, "git_sha": git_sha(), "variants": {}}
@@ -164,15 +171,16 @@ def retrieval(only: list[str]) -> int:
     out["thresholds"] = metrics.threshold_sweep(items, best, THRESHOLDS)
     for row in out["thresholds"]:
         print(json.dumps(row))
-    save(results_folder(found.approved) / "retrieval.json", out)
+    name = f"retrieval-{half}.json" if half else "retrieval.json"
+    save(results_folder(found.approved) / name, out)
     return 0
 
 
-def run(name: str, only: list[str]) -> int:
+def run(name: str, only: list[str], half: str | None = None) -> int:
     """Answer and judge each question, saving after each, so a stopped run carries on."""
     config = runner.CONFIGS[name]
     found = golden.load()
-    items = golden.select(found, only)
+    items = chosen(found, only, half)
     key = os.environ.get("GROQ_API_KEY", "")
     if not key:
         raise SystemExit("GROQ_API_KEY is not set (set -a; . ./.env.local; set +a)")
@@ -181,7 +189,7 @@ def run(name: str, only: list[str]) -> int:
     ids = corpus.paper_ids(corpus.read()[0])
     known = corpus.read_vectors()
     db = database(config.keyword)
-    client, noting = runner.client_for(GroqProvider(key), config.models)
+    client, noting = runner.client_for(GroqProvider(key), config.model)
     judging = LLMClient(GroqProvider(key), [judge.JUDGE_MODEL], max_wait_s=90)
     svc = services(known, client, config.settings())
     pacer = runner.Pacer()
@@ -189,7 +197,7 @@ def run(name: str, only: list[str]) -> int:
         record = kept["items"].get(item.id)
         try:
             if record is None:
-                record = runner.answer(item, db, svc, ids, noting, pacer, config.models[0])
+                record = runner.answer(item, db, svc, ids, noting, pacer, config.model)
                 kept["items"][item.id] = record
                 save(path, kept)
             if "judge" not in record:
@@ -197,8 +205,8 @@ def run(name: str, only: list[str]) -> int:
                 record = judge.judge(record, judging, pacer, truth)
                 kept["items"][item.id] = record
                 save(path, kept)
-        except runner.OutOfQuotaError:
-            print("every model is out for the day; run this again later to carry on")
+        except (runner.OutOfQuotaError, ProviderExhaustedError):
+            print("a model is out of quota; run this again later to carry on")
             return 2
         shown = [v["verdict"] for v in record.get("verdicts", [])]
         print(
@@ -206,14 +214,19 @@ def run(name: str, only: list[str]) -> int:
             f"first token {record['first_delta_s'] or 0:.1f}s {shown}",
             flush=True,
         )
-    return report(name)
+    return report(name, half)
 
 
-def report(name: str) -> int:
+def report(name: str, half: str | None = None) -> int:
     found = golden.load()
     kept = json.loads((results_folder(found.approved) / f"{name}.json").read_text())
+    items, records = list(found.items), kept["items"]
+    if half:
+        wanted = set(golden.half(found, half))
+        items = [i for i in items if i.id in wanted]
+        records = {i: r for i, r in records.items() if i in wanted}
     print(json.dumps(kept["run"], indent=1))
-    print(json.dumps(metrics.summary(found.items, kept["items"]), indent=1))
+    print(json.dumps(metrics.summary(items, records), indent=1))
     return 0
 
 
@@ -236,12 +249,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     steps = parser.add_subparsers(dest="step", required=True)
     for simple in ("export", "load", "check"):
         steps.add_parser(simple)
-    for name in ("vectors", "retrieval"):
-        steps.add_parser(name).add_argument("--only", type=ids_of, default=[])
+    steps.add_parser("vectors").add_argument("--only", type=ids_of, default=[])
+    searching = steps.add_parser("retrieval")
+    searching.add_argument("--only", type=ids_of, default=[])
     running = steps.add_parser("run")
     running.add_argument("config", choices=sorted(runner.CONFIGS))
     running.add_argument("--only", type=ids_of, default=[])
-    steps.add_parser("report").add_argument("config", choices=sorted(runner.CONFIGS))
+    reporting = steps.add_parser("report")
+    reporting.add_argument("config", choices=sorted(runner.CONFIGS))
+    for parser_with_half in (searching, running, reporting):
+        parser_with_half.add_argument("--half", choices=("report", "tune"))
     checking = steps.add_parser("hand-check")
     checking.add_argument("config", choices=sorted(runner.CONFIGS))
     checking.add_argument("--count", type=int, default=10)
@@ -261,13 +278,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.step == "vectors":
             return vectors(args.only)
         if args.step == "retrieval":
-            return retrieval(args.only)
+            return retrieval(args.only, args.half)
         if args.step == "run":
-            return run(args.config, args.only)
+            return run(args.config, args.only, args.half)
     except ValueError as error:
         raise SystemExit(str(error)) from error
     if args.step == "report":
-        return report(args.config)
+        return report(args.config, args.half)
     return hand_check(args.config, args.count)
 
 

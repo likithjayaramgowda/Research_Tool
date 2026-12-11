@@ -15,7 +15,8 @@ from app import questions
 from app.supabase import Reply
 from golden import Gold, Item
 from litlens_core.answer.prompt import Source
-from litlens_core.llm import Request
+from litlens_core.llm import ProviderExhaustedError, RateLimitedError, Request
+from litlens_core.llm.prompts import Prompt
 from litlens_core.llm.types import Completion, Delta, Finished, StreamEvent, Usage
 
 ITEM = Item("A01", "what", "What does @Ragas measure?", "r", (Gold("ragas", 3, 3, "the idea"),))
@@ -41,8 +42,15 @@ def pacer(time: Time) -> runner.Pacer:
 
 def test_the_configurations_differ_in_one_thing_each() -> None:
     base = runner.CONFIGS["baseline"]
-    assert (base.models, base.top_n, base.min_similarity) == (runner.GROQ_MODELS, 10, 0.85)
-    assert runner.CONFIGS["20b-first"].models == (runner.SMALL, runner.BIG, runner.QWEN)
+    assert (base.model, base.top_n, base.min_similarity, base.keyword) == (
+        runner.BIG,
+        10,
+        0.85,
+        "all",
+    )
+    assert runner.CONFIGS["20b-first"].model == runner.SMALL
+    assert runner.CONFIGS["any-word"].keyword == "any"
+    assert runner.CONFIGS["threshold-084"].settings().min_similarity == 0.84
     assert runner.CONFIGS["top5"].settings().top_n == 5
     assert base.settings().min_similarity == 0.85
 
@@ -76,10 +84,27 @@ def test_noting_remembers_the_model_asked() -> None:
     assert noting.last == "b"
 
 
-def test_client_for_keeps_the_chain_in_order() -> None:
-    client, noting = runner.client_for(Fake(), ("b", "a"))
-    assert list(client.models) == ["b", "a"]
+def test_client_for_asks_one_model_only() -> None:
+    client, noting = runner.client_for(Fake(), "b")
+    assert list(client.models) == ["b"]
     assert isinstance(noting, runner.Noting)
+
+
+class OutForTheDay(Fake):
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def complete(self, request: Request) -> Completion:
+        self.asked.append(request.model)
+        raise RateLimitedError(retry_after=3600, daily=True)
+
+
+def test_a_model_out_of_quota_stops_instead_of_falling_back() -> None:
+    provider = OutForTheDay()
+    client, _ = runner.client_for(provider, runner.BIG)
+    with pytest.raises(ProviderExhaustedError):
+        client.complete(Prompt("p", "1", "s", "u"))
+    assert provider.asked == [runner.BIG]
 
 
 @pytest.mark.parametrize(

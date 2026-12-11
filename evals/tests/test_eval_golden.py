@@ -1,6 +1,7 @@
 """Reading the golden set, and refusing to run it before a person has signed it off."""
 
 import re
+from collections import Counter
 
 import pytest
 
@@ -150,6 +151,35 @@ def test_after_sign_off_everything_may_run() -> None:
 def test_an_unknown_id_is_refused() -> None:
     with pytest.raises(ValueError, match="no question Z99"):
         golden.select(made(), ["Z99"])
+
+
+def test_the_report_half_is_read_and_the_rest_is_for_tuning() -> None:
+    found = golden.parse("- **Report half:** A33, U01\n" + TEXT)
+    assert golden.half(found, "report") == ["A33", "U01"]
+    assert golden.half(found, "tune") == ["A01"]
+
+
+def test_a_report_half_must_exist_and_name_real_questions() -> None:
+    with pytest.raises(ValueError, match="names no report half"):
+        golden.half(made(), "report")
+    with pytest.raises(ValueError, match="names no question Z99"):
+        golden.parse("- **Report half:** Z99\n" + TEXT)
+
+
+def test_the_real_report_half_is_a_balanced_half() -> None:
+    found = golden.load()
+    kinds = Counter(i.kind for i in found.items if i.id in found.report_half)
+    assert kinds == {
+        "what": 4,
+        "how": 4,
+        "numbers": 4,
+        "why": 4,
+        "comparison": 4,
+        "near-miss": 5,
+        "off-topic": 2,
+        "false-premise": 3,
+    }
+    assert len(golden.half(found, "tune")) == len(golden.half(found, "report")) == 30
 
 
 def test_the_real_file_has_the_agreed_shape() -> None:

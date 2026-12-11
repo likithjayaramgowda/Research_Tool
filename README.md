@@ -59,7 +59,7 @@ reasons behind the design are in [docs/adr](docs/adr).
 ### How the evaluation questions were made
 
 Answer quality is measured on 60 questions about the demo papers
-([golden-draft.md](docs/eval/golden-draft.md)): 40 the papers answer and 20 they don't.
+([golden.md](docs/eval/golden.md)): 40 the papers answer and 20 they don't.
 
 - Claude Code **drafted** them from the stored text of the 10 papers. Each answerable question
   quotes the passage that answers it, and a script checks the quotation word for word. Each

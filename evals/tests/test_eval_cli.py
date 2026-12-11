@@ -14,7 +14,9 @@ import cli
 import corpus
 import golden
 import judge
+import metrics
 import runner
+from litlens_core.llm import ProviderExhaustedError
 
 
 def signed(approved: bool = False) -> golden.GoldenSet:
@@ -207,6 +209,48 @@ def test_a_run_out_of_quota_keeps_what_it_has(
     assert list(json.loads((tmp_path / "baseline.json").read_text())["items"]) == ["A01"]
 
 
+def test_a_judge_out_of_quota_stops_the_run_too(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_models(monkeypatch)
+
+    def out(*_: object) -> dict[str, Any]:
+        raise ProviderExhaustedError(retry_after=3600, daily=True)
+
+    monkeypatch.setattr(judge, "judge", out)
+    assert cli.run("baseline", ["A01"]) == 2
+    assert list(json.loads((tmp_path / "baseline.json").read_text())["items"]) == ["A01"]
+
+
+def test_one_half_or_named_questions_but_not_both() -> None:
+    found = golden.load()
+    assert [i.id for i in cli.chosen(found, ["A01"], None)] == ["A01"]
+    with pytest.raises(ValueError, match="not both"):
+        cli.chosen(found, ["A01"], "report")
+
+
+def test_a_report_can_cover_one_half(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = golden.parse(golden.GOLDEN.read_text())
+    both = {i: answered(found.items[n]) for i, n in (("A01", 0), ("A04", 3))}
+    cli.save(tmp_path / "baseline.json", {"run": {}, "items": both})
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        metrics, "summary", lambda items, records: seen.append(sorted(records)) or {}
+    )
+    monkeypatch.setattr(
+        golden,
+        "load",
+        lambda: golden.GoldenSet(found.items, "m", "p", "d", "f", found.report_half),
+    )
+    monkeypatch.setattr(cli, "results_folder", lambda approved: tmp_path)
+    assert cli.report("baseline", "report") == 0
+    assert cli.report("baseline", "tune") == 0
+    assert cli.report("baseline") == 0
+    assert seen == [["A04"], ["A01"], ["A01", "A04"]]
+
+
 def test_a_run_needs_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="GROQ_API_KEY"):
@@ -229,9 +273,11 @@ def test_ids_of_splits_a_list() -> None:
     [
         (["check"], ("check",)),
         (["vectors", "--only", "A01"], ("vectors", ["A01"])),
-        (["retrieval"], ("retrieval", [])),
-        (["run", "top5", "--only", "A01,U15"], ("run", "top5", ["A01", "U15"])),
-        (["report", "baseline"], ("report", "baseline")),
+        (["retrieval"], ("retrieval", [], None)),
+        (["retrieval", "--half", "tune"], ("retrieval", [], "tune")),
+        (["run", "top5", "--only", "A01,U15"], ("run", "top5", ["A01", "U15"], None)),
+        (["run", "any-word", "--half", "report"], ("run", "any-word", [], "report")),
+        (["report", "baseline"], ("report", "baseline", None)),
         (["hand-check", "baseline"], ("hand_check", "baseline", 10)),
     ],
 )

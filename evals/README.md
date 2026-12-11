@@ -1,7 +1,7 @@
 # Evals
 
 How good are LitLens's answers? This measures it on the 10 demo papers, with a golden set of
-40 questions the papers answer and 20 they don't ([golden-draft.md](../docs/eval/golden-draft.md)).
+40 questions the papers answer and 20 they don't ([golden.md](../docs/eval/golden.md)).
 
 It calls the API's own `ask()` function, so the search, prompt, model chain, citation checks and
 refusals being measured are the ones students get. The database is a local copy of the demo papers.
@@ -34,7 +34,7 @@ uv run python evals/cli.py vectors     # embed the questions on the hosted embed
 uv run python evals/cli.py retrieval   # recall, all-words vs any-word, threshold sweep; no LLM
 
 set -a; . ./.env.local; set +a         # GROQ_API_KEY
-uv run python evals/cli.py run baseline      # or 20b-first, top5
+uv run python evals/cli.py run baseline      # or 20b-first, top5, any-word, threshold-084
 uv run python evals/cli.py report baseline
 uv run python evals/cli.py hand-check baseline   # 10 answers to check the judge by hand
 
@@ -44,8 +44,13 @@ supabase db reset --local              # before running the other test suites ag
 Until the golden set is signed off, only five questions may run, and their results stay in
 `evals/.cache/` (not committed). Signed-off results go to `evals/results/`.
 
-A run saves after every question. If Groq's daily quota runs out, run the same command tomorrow
-and it carries on. It refuses to carry on if the questions or settings changed in between.
+A run saves after every question. Each configuration asks **one model, with no fallback**: if its
+quota runs out the run stops, and the same command carries on later. It refuses to carry on if the
+questions or settings changed in between.
+
+**Published numbers come from the report half** (`--half report`), which nothing is tuned on.
+Try settings on the other half (`--half tune`). The split is recorded at the top of
+[golden.md](../docs/eval/golden.md).
 
 ## The pieces
 
