@@ -51,6 +51,9 @@ Everything else (`is_reference`, `status = 'ready'`, `'english'`, his comments) 
   0.85 keeps all eight answerable questions (margin 0.024) and stops all off-topic ones and half
   the near ones. The margin is thin and the sample small, so it is a **starting** value. Slice 2.5
   tunes it on the golden unanswerable questions. `LITLENS_MIN_SIMILARITY` overrides it.
+* **Now 0.84** (2026-12-11, owner's decision after slice 2.5). On the 60 golden questions 0.85
+  wrongly refused one answerable question; 0.84 refuses none and still stops every off-topic one.
+  The two near-misses it lets through were refused by the model.
 * **N (chunks sent, default 10)** is a setting (`LITLENS_TOP_N`) because 2.5 compares 5 against 10:
   more passages raise recall and cost; the real run showed 2.5K to 3.5K tokens in per question.
 
