@@ -158,8 +158,8 @@ def test_the_real_file_has_the_agreed_shape() -> None:
     kinds = [i.kind for i in found.items if not i.answerable]
     assert (len(answerable), len(kinds)) == (40, 20)
     assert (kinds.count("near-miss"), kinds.count("off-topic"), kinds.count("false-premise")) == (
-        8,
-        6,
+        10,
+        4,
         6,
     )
     comparisons = [i for i in answerable if i.kind == "comparison"]

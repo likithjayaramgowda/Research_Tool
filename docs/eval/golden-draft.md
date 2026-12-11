@@ -3,10 +3,26 @@
 The questions LitLens is measured against, over the 10 demo papers (D14).
 
 - **Drafted by:** Claude Code (Anthropic's Claude, model claude-sonnet-5-5), 2026-12-10
-- **Reviewed by:** pending
-- **Signed off:** pending
+- **Reviewed by:** Likith Jayaram Gowda , 2026-12-11
+- **Signed off:** Likith Jayaram Gowda , 2026-12-11
 
-**40 answerable** (8 why, 8 how, 9 numbers, 7 what, 8 comparison) and **20 unanswerable** (8 near-misses, 6 off-topic, 6 false premises).
+**40 answerable** (8 why, 8 how, 9 numbers, 7 what, 8 comparison) and **20 unanswerable** (10 near-misses, 4 off-topic, 6 false premises).
+
+## Revisions before review
+
+Claude Code revised the first draft on 2026-12-11, at Likith's request, before the review and
+sign-off recorded above.
+
+- **Reference answers trimmed to what the gold passage says:** A17 (dropped Flan-T5-large and
+  GPT-4), A31 (dropped "8 RAG systems"), A32 (dropped "mix relevant and irrelevant claims"),
+  A35 (dropped ARES's separate classifier per metric).
+- **A27:** the question now says "GPT annotator", as the passage does, not "GPT-4".
+- **A10:** checked, unchanged. Its passage follows "In the single-hop setting, generating training
+  data is straightforward", so "single-hop" is right.
+- **Reworded the way a student would ask:** A07, A09, A12, A22, A29, A32.
+- **Replaced two off-topic questions with near-misses:** U12 (was the northern lights) and U13
+  (was diesel engines).
+- **@-mentions** use the app's new, longer short names for two papers. Same papers.
 
 ## How to review
 
@@ -86,7 +102,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A07 · what
 
-**Question:** What two conditions must a language model meet to count as robust to retrieval?
+**Question:** If I want to say a model uses search results well, how should it behave when they help and when they have nothing to do with the question?
 
 **Reference answer:** Relevant context should improve its performance, and irrelevant context should not hurt it.
 
@@ -106,7 +122,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A09 · why
 
-**Question:** Why isn't filtering retrieved passages with an NLI model enough to make retrieval-augmented models robust?
+**Question:** What goes wrong if you use an entailment check to weed out unhelpful search results before the model reads them?
 
 **Reference answer:** It is good at spotting irrelevant context but too strict, so it also throws away relevant passages.
 
@@ -136,7 +152,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A12 · why
 
-**Question:** Why do the Self-RAG authors object to always retrieving a fixed number of passages?
+**Question:** According to the Self-RAG authors, what's the problem with looking up the same number of documents for every question?
 
 **Reference answer:** Retrieving regardless of need or relevance makes the model less versatile and can produce unhelpful responses.
 
@@ -188,7 +204,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 **Question:** What is the Propositionizer?
 
-**Reference answer:** A text generation model, fine-tuned from Flan-T5-large on GPT-4's output, that turns a passage into its list of propositions.
+**Reference answer:** A text generation model the authors fine-tune to take a passage and write out the list of propositions in it.
 
 **Gold:** densex, pp. 3-4
 
@@ -236,7 +252,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A22 · why
 
-**Question:** Why are RAG systems hard to test before they are in use?
+**Question:** Why is it so hard to try out a chatbot that answers from your documents before anyone has actually used it?
 
 **Reference answer:** No test data exists for them; it has to be created synthetically or found by piloting the system.
 
@@ -286,7 +302,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A27 · numbers
 
-**Question:** How closely did the GPT-4 annotator used for RAGBench agree with human judgements?
+**Question:** How closely did the GPT annotator used for RAGBench agree with human judgements?
 
 **Reference answer:** 93% at example level and 95% at span level on the DelucionQA test split.
 
@@ -306,7 +322,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A29 · why
 
-**Question:** Why is context relevance harder to predict than context utilization?
+**Question:** Why is it tougher for a model to tell which retrieved text matters for a question than which text an answer actually used?
 
 **Reference answer:** Most retrieved documents are related to the query, so the model must work out the answer to know which information is actually needed.
 
@@ -328,7 +344,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 **Question:** How was the data for RAGChecker's meta evaluation put together for human annotators?
 
-**Reference answer:** Pairs of responses to the same query from two of the 8 RAG systems, 280 instances in all, compared for correctness, completeness and overall quality.
+**Reference answer:** As pairs of responses from two baseline RAG systems to the same query, 280 in all, which annotators compare on correctness, completeness and overall assessment.
 
 **Gold:** ragchecker, p. 6
 
@@ -336,9 +352,9 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A32 · why
 
-**Question:** Why does RAGChecker measure the retriever's precision over whole chunks rather than individual claims?
+**Question:** When RAGChecker checks how much of what the search brought back is useful, why does it count whole pieces of text instead of single facts?
 
-**Reference answer:** It is easier to interpret, since RAG systems work with fixed-size chunks that mix relevant and irrelevant claims.
+**Reference answer:** Chunk-level precision is easier to interpret, because RAG systems usually work with documents cut into chunks of a fixed size.
 
 **Gold:** ragchecker, p. 5
 
@@ -376,7 +392,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 **Question:** What model does @ARES fine-tune as its judge, and what does @RAGBench fine-tune as its evaluator?
 
-**Reference answer:** Both fine-tune DeBERTa-v3-Large; ARES trains a separate classifier per metric, RAGBench adds a prediction head per metric to one NLI checkpoint.
+**Reference answer:** Both fine-tune DeBERTa-v3-Large; RAGBench starts from an NLI checkpoint and adds a shallow prediction head for each metric.
 
 **Gold:** ares, p. 3
 
@@ -388,7 +404,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A36 · comparison
 
-**Question:** How much training data do @Self-RAG and @Making Retrieval-Augmented each use?
+**Question:** How much training data do @Self-RAG and @Making Retrieval-Augmented Language Models Robust each use?
 
 **Reference answer:** Self-RAG uses 150k instruction-output pairs; the robustness work limits itself to 1,000 single-hop or 500 multi-hop questions.
 
@@ -444,7 +460,7 @@ Passages are quoted from CC BY 4.0 papers (`apps/web/src/lib/demo/papers.json`).
 
 ### A40 · comparison
 
-**Question:** What do @Seven Failure Points When and @Making Retrieval-Augmented say goes wrong when noisy or irrelevant passages reach the model?
+**Question:** What do @Seven Failure Points and @Making Retrieval-Augmented Language Models Robust say goes wrong when noisy or irrelevant passages reach the model?
 
 **Reference answer:** The failure points report says the model fails to extract an answer that is there; the robustness paper says irrelevant evidence can distract it and cause cascading errors in multi-hop reasoning.
 
@@ -603,29 +619,32 @@ printed only inside a figure image would not be found.
 
 **What the matches show:** No matches.
 
-### U12 · off-topic
+### U12 · near-miss
 
-**Question:** What causes the northern lights?
+**Question:** How much slower is it to search Dense X Retrieval's proposition index than its passage index?
 
-**Why unanswerable:** Not about these papers.
-
-**Searched:**
-
-- `aurora|northern lights|solar wind` → no passage in any paper
-
-**What the matches show:** No matches.
-
-### U13 · off-topic
-
-**Question:** How does a diesel engine ignite its fuel without a spark plug?
-
-**Why unanswerable:** Not about these papers.
+**Why unanswerable:** The paper discusses search time and index size, but reports no timing that compares the two.
 
 **Searched:**
 
-- `diesel|combustion|spark plug|\bpiston` → no passage in any paper
+- `search times?|slower|latency` → failures 4, evalgen 4, ares 1, densex 1
+- `queries per second|milliseconds|speed[- ]?up|times (as )?(long|slow)` → failures 1, selfrag 1
 
-**What the matches show:** No matches.
+**What the matches show:** Dense X says there are six times as many propositions as passages, that its index is about 768GB, and that good indexing "can enable sub-linear search times". It gives no measured time for either index. The other matches are about latency in general.
+
+### U13 · near-miss
+
+**Question:** Which vector database does the AI Tutor use to store the course material?
+
+**Why unanswerable:** The paper describes what the AI Tutor indexes but never names its database.
+
+**Searched:**
+
+- `AI ?Tutor` → failures 5
+- `vector (database|db|store)` → ragbench 4, failures 2
+- `faiss|chroma|pinecone|weaviate|milvus|qdrant|pgvector|elasticsearch|azure (ai|cognitive) search` → ragbench 4, ares 1, densex 1
+
+**What the matches show:** The AI Tutor passages name Whisper for transcribing videos, but no database. The failures paper mentions vector databases only in general. FAISS is named by ARES, Dense X and RAGBench for their own experiments, not for the AI Tutor.
 
 ### U14 · off-topic
 
