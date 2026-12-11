@@ -1,0 +1,110 @@
+{
+ "run": {
+  "config": "threshold-084",
+  "provider": "groq",
+  "models": [
+   "openai/gpt-oss-120b"
+  ],
+  "prompt_version": "answer@4",
+  "judge_model": "qwen/qwen3.8-27b",
+  "judge_prompts": [
+   "eval-support@1",
+   "eval-note@1",
+   "eval-premise@1"
+  ],
+  "top_n": 10,
+  "min_similarity": 0.84,
+  "keyword": "all",
+  "golden": "cca1f1c16ae4",
+  "signed_off": true,
+  "git_sha": "e96252d",
+  "started_at": "2026-12-11T14:38:20.772950+00:00"
+ },
+ "items": {
+  "U03": {
+   "id": "U03",
+   "question": "How many hours did it take to train Self-RAG's 13B model?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "training duration in hours.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3221,
+    "output_tokens": 33
+   },
+   "first_delta_s": 0.46324565099985193,
+   "model_first_token_s": 0.4387138279998908,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "U08": {
+   "id": "U08",
+   "question": "What temperature setting did Ragas use when calling gpt-3.5-turbo-16k?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "temperature setting used by Ragas for gpt-3.5-turbo-16k",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3263,
+    "output_tokens": 49
+   },
+   "first_delta_s": 0.5464358499993978,
+   "model_first_token_s": 0.5221398020003107,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "A22": {
+   "id": "A22",
+   "question": "Why is it so hard to try out a chatbot that answers from your documents before anyone has actually used it?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "RAG chatbots are hard to try out before real users because there is often no existing test data, so evaluation must be created experimentally through synthetic data or pilot studies.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "The Query process takes place at run time. A question expressed as natural language is first converted into a general query. To generalise the query a large language model is used which enables additional context such as previous chat history to be included in the new query. An embedding is then calculated from the new query to use for locating relevant documents from the database. Top-k similar documents are retrieved using a similarity method such as cosine similarity (vector databases have techniques such as inverted indexes to speed up retrieval time). The intuition is that chunks that are semantically close to the query are likely to contain the answer. Retrieved documents are then re-ranked to maximise the likelihood that the chunk with the answer is located near the top. The next stage is the Consolidator which is responsible for processing the chunks. This stage is needed to overcome the limitations of large language models 1) token limit and 2) rate limit. Services such as OpenAI have hard limits on the amount of text to include in a prompt. This restricts the number of chunks to include in a prompt to extract out an answer and a reduction strategy is needed to chain prompts to obtain an answer. These online services also restrict the number of tokens to use within a time frame restricting the latency of a system. Software engineers need to consider these tradeoffs when designing a RAG system. The final stage of a RAG pipeline is when the answer is extracted from the generated text. Readers are responsible for filtering the noise from the prompt, adhering to formatting instructions (i.e. answer the question as a list of options), and producing the output to return for the query. Implementation of a RAG system requires customising multiple prompts to process questions and answers. This process ensures that questions relevant for the domain are returned. The use of large language models to answer real time questions from documents opens up new application domains where question and answering is new capability. Thus, RAG systems are difficult to test as no data exists and needs to be experimentally discovered through either a) synthetic data generation, or b) piloting the system with minimal testing."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 2535,
+    "output_tokens": 93
+   },
+   "first_delta_s": 0.6354455890004829,
+   "model_first_token_s": 0.6073591000003944,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  }
+ }
+}

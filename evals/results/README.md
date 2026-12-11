@@ -39,3 +39,24 @@ It counts as **better answers** only if both hold:
 1. more of the 20 answerable questions get an answer whose every sentence the judge finds fully
    supported;
 2. no fewer of the 10 unanswerable questions are handled correctly.
+
+**Status, 2026-12-11:** not run yet. 120b's daily quota was used up; no other model was
+substituted.
+
+### The report half so far (baseline)
+
+| | target | baseline |
+|---|---|---|
+| answerable questions answered | | 80% (16 of 20) |
+| answers with every sentence fully supported | | 12 of 20 |
+| faithfulness | ≥ 0.90 | 0.72 |
+| abstention (strict) | ≥ 0.90 | 0.90 (0.80) |
+| recall@10, all words | ≥ 0.85 | 0.50 |
+| recall@10, any word (search only) | ≥ 0.85 | 0.58 |
+
+## Threshold 0.84
+
+`threshold-084.json` holds the only three questions whose outcome the change from 0.85 could
+alter without already being refused by the model: the two near-misses it newly lets through
+(U03, U08) were both refused by the model, and the answerable A22, refused today, was answered
+with its one sentence supported.
