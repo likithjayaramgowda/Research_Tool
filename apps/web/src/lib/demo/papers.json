@@ -78,5 +78,185 @@
     "licence_url": "http://creativecommons.org/licenses/by/4.0/",
     "licence_checked": "2026-12-08",
     "sha256": "1034bf8f0b909895540e093f2d42d6d81f1dfae51711fcf1b0379dc834c084c2"
+  },
+  {
+    "arxiv_id": "2507.00933",
+    "version": "v1",
+    "title": "A first look at rocky exoplanets with JWST",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "5f7bf701147a7e41f85d2cc0d866a36b436328ccd4dffbda440d5b209daf49de",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2509.19247",
+    "version": "v1",
+    "title": "Exploring the Sub-Neptune Frontier with JWST",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "993d156edb19b7c0af47c438f49103496d5cca1462d6a19bb976b447f989e79b",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2301.04191",
+    "version": "v1",
+    "title": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "9732cf336f8e88cae8185b80988eeaa0eae21899d0b50e6daeb7ad2f228f79fd",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2211.10487",
+    "version": "v1",
+    "title": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "b4c9d207aed8525ab6875a8cdb6a3f3a1f497dfcefca521b9876c4258b1dd7b2",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2305.05697",
+    "version": "v1",
+    "title": "The Hazy and Metal-Rich Atmosphere of GJ 1214 b Constrained by Near and Mid-Infrared Transmission Spectroscopy",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "982124a1c68aac60a4d73193d4f59002b63b1e53167d06c85456fbfa66999b8d",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2305.00868",
+    "version": "v2",
+    "title": "High Tide or Riptide on the Cosmic Shoreline? A Water-Rich Atmosphere or Stellar Contamination for the Warm Super-Earth GJ~486b from JWST Observations",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "3c2e4675c770e4d5e71276d2a4f339046aac32a0471a861e69cf2a72fb5953f5",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2308.05899",
+    "version": "v1",
+    "title": "Potential Atmospheric Compositions of TRAPPIST-1 c constrained by JWST/MIRI Observations at 15 $μ$m",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "c68f72e69162ceb06511841426f265abcf1d297c1c0cf598b7bc07430c2359d0",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2504.12946",
+    "version": "v2",
+    "title": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "6c1f6e94be7f3ba5e4f16b67f10822e19bbbb1ce77871b60c31c3d93cd0cacf7",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2409.04386",
+    "version": "v3",
+    "title": "Reliable Detections of Atmospheres on Rocky Exoplanets with Photometric JWST Phase Curves",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "2885ecbe99c38bbf233128605f16493c15f7b1f3f5b7a9014066529b74f406a2",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2401.15548",
+    "version": "v1",
+    "title": "Muted Features in the JWST NIRISS Transmission Spectrum of Hot-Neptune LTT 9779 b",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "749df59038e0035036c1437624a03d563c71e986dc57e747052dcf7a0e5486f8",
+    "topic": "exoplanets"
+  },
+  {
+    "arxiv_id": "2108.13356",
+    "version": "v2",
+    "title": "The global polarisation of remote work",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "4d8d0ff5117c8e9b397807b9d17bdf71cf636fda1f7fe09c6c382fd6e69b3123",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2506.16671",
+    "version": "v1",
+    "title": "A new equilibrium: COVID-19 lockdowns and WFH persistence",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "c0b10bdd90c2a63329eb0c21e610271c5af937f4fe192520620ef947daef2ee2",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2511.18481",
+    "version": "v1",
+    "title": "The Effects of Remote Working on Scientific Collaboration and Impact",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "33e0af0d995fdb4318707b07a41658e75eab977566560a25a9d4ef49c1663197",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2611.31860",
+    "version": "v1",
+    "title": "The Effect of Remote Working on Regional Waste: Evidence from South Korea",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "301dc551fba7c6e4abb1036a5352da022191f5bb1476af30f40405938385ae4c",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2608.07588",
+    "version": "v1",
+    "title": "Workplace dependence in urban economies",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "bba9362e09c7f97851990ec4120acf78c0d688fa1745b86983d082357f81a993",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2109.07988",
+    "version": "v1",
+    "title": "The Enduring Effects of COVID-19 on Travel Behavior in the United States: A Panel Study on Observed and Expected Changes in Telecommuting, Mode Choice, Online Shopping and Air Travel",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "094ffd0b816bcc8b33e4b64d60a8f257904fc249f0dc7ba5631f17f9bf30ed23",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2602.17790",
+    "version": "v1",
+    "title": "Work from Home and Job Satisfaction: Differences by Disability Status among Healthcare Workers",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "2b8507c3b2410366fefd6ca469c5fef33b4c585324cba7e7e01547f385256b8f",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2401.08922",
+    "version": "v1",
+    "title": "Post-Pandemic Hybrid Work in Software Companies: Findings from an Industrial Case Study",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "dd3bf2d45072ea5eb8a0a7c70acced2481ea9a8530186adfe2e865e4b452816c",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2505.15743",
+    "version": "v1",
+    "title": "Who \"Controls\" Where Work Shall be Done? State-of-Practice in Post-Pandemic Remote Work Regulation",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "527999d7e469f510be8f9c180fe38556258a100a8f26d86006f26313596b0dfc",
+    "topic": "remote-work"
+  },
+  {
+    "arxiv_id": "2407.10094",
+    "version": "v3",
+    "title": "Work From Home and Privacy Challenges: What Do Workers Face and What are They Doing About it?",
+    "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+    "licence_checked": "2026-12-11",
+    "sha256": "2d7425d8ccff5e9191447382b1fec28ae99aac71f2b4d838bd3db4b91be9d0c9",
+    "topic": "remote-work"
   }
 ]

@@ -22,6 +22,7 @@ from litlens_worker.demo import (
     paper_id,
     publish,
     search,
+    topic_of,
 )
 from litlens_worker.store import Row, StoreError
 
@@ -281,7 +282,7 @@ def test_publishing_nothing_removes_the_answers() -> None:
     assert publish(demo, []) == 0
     (call,) = seen
     assert call.url.path == "/rest/v1/rpc/replace_demo_answers"
-    assert json.loads(call.content) == {"new_answers": []}
+    assert json.loads(call.content) == {"new_answers": [], "topic": DEMO_COLLECTION_ID}
 
 
 @pytest.mark.parametrize(
@@ -322,7 +323,7 @@ def test_a_failed_write_is_an_error() -> None:
 
     demo = demo_store(broken)
     with pytest.raises(StoreError):
-        demo.replace_answers([])
+        demo.replace_answers([], DEMO_COLLECTION_ID)
     with pytest.raises(StoreError):
         demo.upload("demo/x.pdf", b"x")
 
@@ -332,3 +333,66 @@ def test_every_listed_paper_is_cc_by_and_listed_once() -> None:
     assert {p["licence_url"] for p in listed} == {"http://creativecommons.org/licenses/by/4.0/"}
     assert len({p["arxiv_id"] for p in listed}) == len(listed)
     assert all(len(p["sha256"]) == 64 for p in listed)
+
+
+# ── several demo topics (D40) ───────────────────────────────────────────────────────────────
+OTHER_TOPIC = "00000000-0000-0000-0000-0000000000e1"
+
+
+def test_a_topic_is_found_by_its_slug_and_must_be_a_demo() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        found = request.url.params["slug"] == "eq.exoplanets"
+        return httpx2.Response(200, json=[{"id": OTHER_TOPIC}] if found else [])
+
+    demo = demo_store(handle)
+    assert demo.topic_id("exoplanets") == OTHER_TOPIC
+    assert seen[0].url.params["is_demo"] == "is.true"  # a student's topic is never a target
+    with pytest.raises(DemoRefusedError, match="no demo topic called 'nope'"):
+        demo.topic_id("nope")
+
+
+def test_a_listed_paper_names_its_topic_and_the_first_is_the_default() -> None:
+    assert topic_of(ENTRY) == "rag"
+    assert topic_of({**ENTRY, "topic": "exoplanets"}) == "exoplanets"
+
+
+def test_a_paper_is_stored_in_the_topic_it_was_given() -> None:
+    store = fresh()
+    sent = Recorder(store)
+    made, _ = with_arxiv(store)
+    add_paper(store, demo_store(sent), made, ENTRY, DATA, collection=OTHER_TOPIC)
+    assert json.loads(sent.seen[1].content)["collection_id"] == OTHER_TOPIC
+
+
+def test_search_looks_only_in_the_topic_given_and_says_which() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json=[])
+
+    (found,) = search(
+        demo_store(handle),
+        FakeEmbedder(),
+        ["Why?"],
+        collection=OTHER_TOPIC,
+        match_count=1,
+        candidates=1,
+        rrf_k=60,
+    )
+    assert json.loads(seen[0].content)["collection"] == OTHER_TOPIC
+    assert found["collection"] == OTHER_TOPIC
+
+
+def test_publishing_to_a_topic_replaces_that_topics_answers_and_cites_only_its_papers() -> None:
+    demo, seen = publisher([passage(collection=OTHER_TOPIC)])
+    assert publish(demo, [answer()], OTHER_TOPIC) == 1
+    assert json.loads(seen[1].content)["topic"] == OTHER_TOPIC
+    # A passage from the first topic is refused for another topic's answer.
+    demo, seen = publisher([passage(collection=DEMO_COLLECTION_ID)])
+    with pytest.raises(DemoRefusedError):
+        publish(demo, [answer()], OTHER_TOPIC)
+    assert [r.method for r in seen] == ["GET"]

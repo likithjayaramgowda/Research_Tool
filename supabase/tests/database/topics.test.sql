@@ -6,7 +6,7 @@
 -- are shown to go through signed_in_uid() and not plain auth.uid().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(40);
 
 insert into auth.users (id, is_anonymous) values
   ('e0000000-0000-0000-0000-000000000001', false),
@@ -154,18 +154,37 @@ select ok(
   and not has_table_privilege('anon', 'public.collections', 'update'),
   'the signed-out role has no insert or update at all');
 
--- Asked a second way, on a topic nothing else has touched, and with the read rule widened for a
--- moment (this transaction is rolled back): the delete and update rules must refuse on their own,
--- not because the read rule happens to hide the row.
-reset role;
-create policy "test only: everything is visible" on public.collections
-  for select to authenticated using (true);
+-- Asked a second way, on a topic nothing else has touched. The read rule is widened for this whole
+-- file (see "pgtap: every collection is visible" above), so the delete and update rules must
+-- refuse on their own, not because the read rule happens to hide the row.
 set local role authenticated;
 select pg_temp.sign_in('e0000000-0000-0000-0000-000000000001', false);
 select is(pg_temp.removed('ec000000-0000-0000-0000-000000000003'), 0,
   'another student''s topic cannot be deleted, even when it can be seen');
 select is(pg_temp.renamed('ec000000-0000-0000-0000-000000000003'), 0,
   'nor renamed, even when it can be seen');
+
+-- ── a topic that is not published is not readable ──────────────────────────────────────────
+-- Put the real read rule back first (the widened one was only for the tests above).
+reset role;
+drop policy "pgtap: every collection is visible" on public.collections;
+insert into public.papers (id, collection_id, storage_path, original_filename, file_size_bytes, status)
+values ('ed000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000e1',
+        'demo/hidden.pdf', 'hidden.pdf', 1000, 'ready');
+set local role authenticated;
+select pg_temp.sign_in('e0000000-0000-0000-0000-000000000001', false);
+select is((select count(*)::int from public.collections where slug = 'exoplanets'), 0,
+  'a student cannot see a demo topic that is not published');
+select is((select count(*)::int from public.papers where original_filename = 'hidden.pdf'), 0,
+  'nor its papers');
+select pg_temp.sign_in('e0000000-0000-0000-0000-000000000002', true);
+select is((select count(*)::int from public.collections where slug = 'exoplanets'), 0,
+  'nor can an anonymous session');
+reset role;
+update public.collections set published = true where slug = 'exoplanets';
+set local role authenticated;
+select is((select count(*)::int from public.papers where original_filename = 'hidden.pdf'), 1,
+  'once published, its papers can be read');
 
 select * from finish();
 rollback;

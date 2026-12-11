@@ -3,13 +3,17 @@
 Everything here needs the service-role key, which only the worker holds (D22). Nothing is
 automatic: the owner runs each step by hand (`modal run`, see app.py and docs/deploy.md).
 
-* `add_paper` puts one listed PDF into the demo collection and processes it with the same
+Several demo topics (D40): each is a collection with a slug (`rag`, `exoplanets`, ...). Every step
+takes the topic's collection id, found by slug with `topic_id`. A paper on the list belongs to the
+topic named in its `topic` field, `rag` if it names none.
+
+* `add_paper` puts one listed PDF into a demo topic and processes it with the same
   pipeline as any upload. Only a file whose SHA-256 is on the list is accepted, so no wrong
   file can end up in a library everyone reads. Its title becomes the one on the list (arXiv's).
 * `search` returns what the question API would find in the demo, so a suggested answer can be
   prepared from it.
-* `publish` replaces the precomputed answers, after checking every citation points at a passage
-  of a ready demo paper.
+* `publish` replaces ONE topic's precomputed answers, after checking every citation points at a
+  passage of a ready paper in that same topic.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ import hashlib
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypedDict, cast
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 from urllib.parse import quote
 
 import httpx2
@@ -46,6 +50,8 @@ class DemoPaper(TypedDict):
     title: str
     licence_url: str
     sha256: str
+    #: The demo topic's slug. Left out for the first topic, `rag`.
+    topic: NotRequired[str]
 
 
 class DemoAnswer(TypedDict):
@@ -60,6 +66,14 @@ class DemoAnswer(TypedDict):
 
 class DemoRefusedError(Exception):
     pass
+
+
+#: The topic a listed paper belongs to when it names none.
+FIRST_TOPIC = "rag"
+
+
+def topic_of(entry: DemoPaper) -> str:
+    return entry.get("topic", FIRST_TOPIC)
 
 
 def paper_id(arxiv_id: str) -> str:
@@ -88,15 +102,32 @@ class DemoStore:
     def insert_paper(self, row: Row) -> None:
         _ok(self.http.post("/rest/v1/papers", json=row), "adding the demo paper")
 
+    def topic_id(self, slug: str) -> str:
+        """The collection id of a demo topic. Unknown, or not a demo, is an error."""
+        response = self.http.get(
+            "/rest/v1/collections",
+            params={"select": "id", "slug": f"eq.{slug}", "is_demo": "is.true"},
+        )
+        rows = cast(list[Row], _ok(response, "finding the demo topic"))
+        if not rows:
+            raise DemoRefusedError(f"there is no demo topic called {slug!r}")
+        return str(rows[0]["id"])
+
     def hybrid_search(
-        self, text: str, vector: Sequence[float], match_count: int, candidates: int, rrf_k: int
+        self,
+        text: str,
+        vector: Sequence[float],
+        collection: str,
+        match_count: int,
+        candidates: int,
+        rrf_k: int,
     ) -> list[Row]:
         response = self.http.post(
             "/rest/v1/rpc/hybrid_search",
             json={
                 "query_text": text,
                 "query_embedding": "[" + ",".join(f"{v:.7g}" for v in vector) + "]",
-                "collection": DEMO_COLLECTION_ID,
+                "collection": collection,
                 "match_count": match_count,
                 "candidates": candidates,
                 "rrf_k": rrf_k,
@@ -111,10 +142,12 @@ class DemoStore:
         )
         return cast(list[Row], _ok(response, "reading passages"))
 
-    def replace_answers(self, rows: list[Row]) -> None:
-        """Replace every precomputed answer in one transaction: all of the new set, or, if any
-        row is refused, all of the old one."""
-        response = self.http.post("/rest/v1/rpc/replace_demo_answers", json={"new_answers": rows})
+    def replace_answers(self, rows: list[Row], collection: str) -> None:
+        """Replace one topic's precomputed answers in one transaction: all of the new set, or, if
+        any row is refused, all of the old one. The other topics' answers are not touched."""
+        response = self.http.post(
+            "/rest/v1/rpc/replace_demo_answers", json={"new_answers": rows, "topic": collection}
+        )
         _ok(response, "replacing the answers")
 
 
@@ -126,6 +159,7 @@ def add_paper(
     data: bytes,
     *,
     again: bool = False,
+    collection: str = DEMO_COLLECTION_ID,
 ) -> Row:
     """One listed paper, from its bytes to ready. Returns what was stored, and any problem.
 
@@ -142,7 +176,7 @@ def add_paper(
         demo.insert_paper(
             {
                 "id": found,
-                "collection_id": DEMO_COLLECTION_ID,
+                "collection_id": collection,
                 "storage_path": path,
                 "original_filename": f"{entry['arxiv_id']}{entry['version']}.pdf",
                 "file_size_bytes": len(data),
@@ -191,17 +225,21 @@ def search(
     embedder: Embedder,
     questions: Sequence[str],
     *,
+    collection: str = DEMO_COLLECTION_ID,
     match_count: int,
     candidates: int,
     rrf_k: int,
 ) -> list[Row]:
-    """For each question: the vector-and-keyword hits and the passages, as the API would get."""
+    """For each question: the vector-and-keyword hits and the passages, as the API would get,
+    searching only this topic. Each result also carries the topic's id."""
     results: list[Row] = []
     for question in questions:
         _, (vector,) = embedder.embed([question], lambda _fraction: None)
-        hits = demo.hybrid_search(question, vector, match_count, candidates, rrf_k)
+        hits = demo.hybrid_search(question, vector, collection, match_count, candidates, rrf_k)
         rows = demo.chunks([str(h["chunk_id"]) for h in hits]) if hits else []
-        results.append({"question": question, "hits": hits, "chunks": rows})
+        results.append(
+            {"question": question, "collection": collection, "hits": hits, "chunks": rows}
+        )
     return results
 
 
@@ -221,8 +259,11 @@ def _check_answer(answer: DemoAnswer) -> set[str]:
     return cited
 
 
-def publish(demo: DemoStore, answers: Sequence[DemoAnswer]) -> int:
-    """Replace the precomputed answers with these, in this order. Checks all before writing."""
+def publish(
+    demo: DemoStore, answers: Sequence[DemoAnswer], collection: str = DEMO_COLLECTION_ID
+) -> int:
+    """Replace this topic's precomputed answers with these, in this order. Checks all before
+    writing, and every cited passage must be in a ready paper of THIS topic."""
     cited: set[str] = set()
     for answer in answers:
         cited |= _check_answer(answer)
@@ -232,11 +273,12 @@ def publish(demo: DemoStore, answers: Sequence[DemoAnswer]) -> int:
     usable = {
         str(r["id"])
         for r in rows
-        if r["papers"]["collection_id"] == DEMO_COLLECTION_ID and r["papers"]["status"] == "ready"
+        if r["papers"]["collection_id"] == collection and r["papers"]["status"] == "ready"
     }
     if cited - usable:
-        raise DemoRefusedError(f"{len(cited - usable)} cited passages are not in the ready demo")
+        raise DemoRefusedError(f"{len(cited - usable)} cited passages are not in the ready topic")
     demo.replace_answers(
-        [{"position": position, **answer} for position, answer in enumerate(answers, start=1)]
+        [{"position": position, **answer} for position, answer in enumerate(answers, start=1)],
+        collection,
     )
     return len(answers)

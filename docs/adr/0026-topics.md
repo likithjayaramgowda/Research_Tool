@@ -27,7 +27,11 @@ The demo wants several topics in place of D21's single fixed collection. The dat
    during a release (D32). A topic the caller may not use gets `topic_not_found`, whether it
    exists or not, before anything is charged or stored.
 7. **A demo topic is hidden until `published`**, so its papers can be processed and its answers
-   reviewed on the live database before visitors see it.
+   reviewed on the live database before visitors see it. Hidden is enforced by the read rule on
+   `collections` (published demo topics, or your own), and the papers rule reads through it, so
+   an unpublished topic's papers and passages are unreadable too, not just left off the page.
+   The two demo topics after the first are created by a migration, empty and unpublished: a demo
+   collection cannot be deleted once it exists.
 8. **Deleting a topic deletes its rows by cascade.** Its files are removed by the existing upload
    clean-up, which the web app calls straight after, with the daily clean-up as a backstop.
 9. **The switcher is a native `<select>`**, which brings keyboard, screen reader and phone

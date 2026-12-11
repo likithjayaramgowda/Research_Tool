@@ -16,7 +16,8 @@ Five functions run the service:
 
 Three more write the demo library, only when the owner runs them (demo.py, docs/deploy.md):
 `add_demo_paper` (through `modal run -m litlens_worker.app::demo_add --folder <PDFs>`),
-`demo_search` and `publish_demo_answers` (both through scripts/demo_answers.py).
+`demo_search` and `publish_demo_answers` (both through scripts/demo_answers.py). All three take a
+demo topic (D40): `--topic exoplanets`; without one, the first topic, `rag`.
 
 Deploy from the repository root: `uv run modal deploy -m litlens_worker.app` (docs/deploy.md).
 
@@ -32,7 +33,7 @@ import os
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import modal
 
@@ -242,18 +243,24 @@ def _demo_store() -> DemoStore:
     retries=0,
 )
 def add_demo_paper(entry: DemoPaper, data: bytes, again: bool = False) -> dict[str, object]:
-    from litlens_worker.demo import add_paper
+    from litlens_worker.demo import add_paper, topic_of
 
     _log_to_stdout()
     queue, pipeline = _pipeline()
-    return add_paper(queue, _demo_store(), pipeline, entry, data, again=again)  # type: ignore[arg-type]
+    demo = _demo_store()
+    # The paper goes into the topic its list entry names (D40).
+    collection = demo.topic_id(topic_of(entry))
+    # The queue is also a Store (one object does both jobs); its declared type says only Queue.
+    return add_paper(
+        cast("Any", queue), demo, pipeline, entry, data, again=again, collection=collection
+    )
 
 
 @app.function(
     image=light_image, secrets=[secret], max_containers=1, timeout=300, scaledown_window=30
 )
 def demo_search(
-    questions: list[str], match_count: int, candidates: int, rrf_k: int
+    questions: list[str], match_count: int, candidates: int, rrf_k: int, topic: str = "rag"
 ) -> list[dict[str, object]]:
     from litlens_worker.demo import search
     from litlens_worker.embedder import EdgeEmbedder
@@ -263,6 +270,7 @@ def demo_search(
         demo,
         EdgeEmbedder(demo.http),
         questions,
+        collection=demo.topic_id(topic),
         match_count=match_count,
         candidates=candidates,
         rrf_k=rrf_k,
@@ -283,10 +291,11 @@ def embed_questions(questions: list[str]) -> list[list[float]]:
 @app.function(
     image=light_image, secrets=[secret], max_containers=1, timeout=120, scaledown_window=2
 )
-def publish_demo_answers(answers: list[DemoAnswer]) -> int:
+def publish_demo_answers(answers: list[DemoAnswer], topic: str = "rag") -> int:
     from litlens_worker.demo import publish
 
-    return publish(_demo_store(), answers)
+    demo = _demo_store()
+    return publish(demo, answers, demo.topic_id(topic))
 
 
 #: The list of demo papers, which the web app reads too (it shows each one's licence).
@@ -294,11 +303,17 @@ DEMO_MANIFEST = "apps/web/src/lib/demo/papers.json"
 
 
 @app.local_entrypoint()
-def demo_add(folder: str, again: bool = False) -> None:
-    """Add every listed paper from `folder` (named <arxiv id><version>.pdf), one at a time."""
+def demo_add(folder: str, again: bool = False, topic: str = "rag") -> None:
+    """Add the listed papers of one topic from `folder` (files named <arxiv id><version>.pdf),
+    one at a time. `--topic exoplanets` picks another topic; the list says which is whose."""
+    from litlens_worker.demo import topic_of
+
     manifest = Path(__file__).resolve().parents[2] / DEMO_MANIFEST
     failed = 0
-    for entry in json.loads(manifest.read_text()):
+    entries = [e for e in json.loads(manifest.read_text()) if topic_of(e) == topic]
+    if not entries:
+        raise SystemExit(f"no listed paper belongs to the topic {topic!r}")
+    for entry in entries:
         data = (Path(folder) / f"{entry['arxiv_id']}{entry['version']}.pdf").read_bytes()
         result = add_demo_paper.remote(entry, data, again)
         print(json.dumps(result), flush=True)

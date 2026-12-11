@@ -268,27 +268,36 @@ Vercel if the poke did not get through.
 ## 9. The demo library (slice 2.6, ADR 0022)
 Only the worker writes the demo (D31). Both steps below are run by hand and change **production**.
 
+**Topics (D40).** The demo has several topics. The first is `rag`; the others are created by
+migrations, empty and unpublished (`20261215090000_demo_topics.sql`: `exoplanets`, `remote-work`).
+A paper's list entry names its topic in a `topic` field; without one it is in `rag`. Every
+command below takes `--topic <slug>` and means `rag` without it. A topic is shown on `/demo`
+only after `update public.collections set published = true where slug = '<slug>'`, which is the
+last step, after its answers have been read by a person.
+
 **Papers.** List each one in `apps/web/src/lib/demo/papers.json` (arXiv ID, version, title, licence
-URL, SHA-256 of the PDF) after checking its licence on its arXiv page (CC BY only, D14). Put the
-PDFs in one folder, named `<arxiv id><version>.pdf`, then:
+URL, SHA-256 of the PDF, topic) after checking its licence on its arXiv page (CC BY only, D14).
+Put the PDFs in one folder, named `<arxiv id><version>.pdf`, then:
 ```sh
-uv run modal run -m litlens_worker.app::demo_add --folder <folder>
+uv run modal run -m litlens_worker.app::demo_add --folder <folder> --topic exoplanets
 ```
 A file whose SHA-256 is not the listed one is refused. A paper already `ready` is left alone (its
 title and arXiv ID are still set from the list), so published answers keep their passages. If it reports authors or year not from arXiv (arXiv was
 slow), run `refresh_metadata` (section 8: dry run first), then `demo_add` again to check.
 
-**Answers.** Edit `docs/demo/questions.json`, then:
+**Answers.** Edit the topic's `questions.json` (`docs/demo/` for `rag`, `docs/demo/<slug>/` for the
+others), then, **at night only** (the live site shares Groq's daily quota, and a draft spends
+about 6,000 tokens a question):
 ```sh
 set -a; . ./.env.local; set +a                       # GROQ_API_KEY
-uv run python scripts/demo_answers.py draft          # or --only 3,5
+uv run python scripts/demo_answers.py --topic exoplanets draft          # or --only 3,5
 ```
-Read `docs/demo/review-sheet.md`: every sentence beside the passages it cites. Publish only what a
-person approved (open item 19); `--without` drops single sentences:
+Read the topic's `review-sheet.md`: every sentence beside the passages it cites. Publish only what
+a person approved (open item 19); `--without` drops single sentences:
 ```sh
-uv run python scripts/demo_answers.py publish --approved 1,2,5 --without 2.3
+uv run python scripts/demo_answers.py --topic exoplanets publish --approved 1,2,5 --without 2.3
 ```
-`publish` replaces all published answers with the ones given, in one transaction. A demo paper
+`publish` replaces that topic's published answers (the others are untouched) with the ones given, in one transaction. A demo paper
 that published answers cite is refused processing, even with `--again`, because its passages
 would get new ids. To reprocess one, first publish a set that does not cite it.
 

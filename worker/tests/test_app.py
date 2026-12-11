@@ -143,34 +143,67 @@ def test_the_add_wrapper_passes_the_paper_to_the_writer(
 ) -> None:
     calls: list[tuple[object, ...]] = []
 
-    def add_paper(*args: object, again: bool) -> dict[str, object]:
-        calls.append((*args, again))
+    def add_paper(*args: object, again: bool, collection: str) -> dict[str, object]:
+        calls.append((*args, again, collection))
         return {"problems": []}
 
+    class Demo:
+        def topic_id(self, slug: str) -> str:
+            return f"id-of-{slug}"
+
+    demo = Demo()
     monkeypatch.setattr(app, "_pipeline", lambda: ("queue", "pipeline"))
-    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    monkeypatch.setattr(app, "_demo_store", lambda: demo)
     monkeypatch.setattr("litlens_worker.demo.add_paper", add_paper)
     run = app.add_demo_paper.local
     entry = {"arxiv_id": "2309.15217"}
     result = run(entry, b"pdf", again=True) if again else run(entry, b"pdf")  # type: ignore[arg-type]
     assert result == {"problems": []}
-    assert calls == [("queue", "demo", "pipeline", entry, b"pdf", again)]
+    # A paper that names no topic goes into the first; the writer is told which collection.
+    assert calls == [("queue", demo, "pipeline", entry, b"pdf", again, "id-of-rag")]
+
+
+def test_a_paper_goes_into_the_topic_its_entry_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[object] = []
+
+    class Demo:
+        def topic_id(self, slug: str) -> str:
+            return f"id-of-{slug}"
+
+    def add_paper(*args: object, again: bool, collection: str) -> dict[str, object]:
+        calls.append(collection)
+        return {"problems": []}
+
+    monkeypatch.setattr(app, "_pipeline", lambda: ("queue", "pipeline"))
+    monkeypatch.setattr(app, "_demo_store", lambda: Demo())
+    monkeypatch.setattr("litlens_worker.demo.add_paper", add_paper)
+    app.add_demo_paper.local({"arxiv_id": "1", "topic": "exoplanets"}, b"pdf")  # type: ignore[arg-type]
+    assert calls == ["id-of-exoplanets"]
 
 
 @pytest.mark.usefixtures("supabase_env")
 def test_the_search_wrapper_embeds_with_the_same_client(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[object, ...]] = []
 
-    def search(demo: object, embedder: object, questions: list[str], **sizes: int) -> list[object]:
+    def search(
+        demo: object, embedder: object, questions: list[str], **sizes: object
+    ) -> list[object]:
         calls.append((demo, embedder, questions, sizes))
         return [{"question": "Why?"}]
 
     monkeypatch.setattr("litlens_worker.demo.search", search)
+
+    def topic_id(self: object, slug: str) -> str:
+        return f"id-{slug}"
+
+    monkeypatch.setattr("litlens_worker.demo.DemoStore.topic_id", topic_id)
     assert app.demo_search.local(["Why?"], 10, 20, 60) == [{"question": "Why?"}]
     ((demo, embedder, questions, sizes),) = calls
     assert embedder.http is demo.http  # type: ignore[attr-defined]
     assert questions == ["Why?"]
-    assert sizes == {"match_count": 10, "candidates": 20, "rrf_k": 60}
+    assert sizes == {"collection": "id-rag", "match_count": 10, "candidates": 20, "rrf_k": 60}
+    app.demo_search.local(["Why?"], 10, 20, 60, "exoplanets")
+    assert calls[1][3]["collection"] == "id-exoplanets"  # type: ignore[index]
 
 
 @pytest.mark.usefixtures("supabase_env")
@@ -189,22 +222,33 @@ def test_the_eval_questions_are_embedded_by_the_workers_embedder(
 
 
 def test_the_publish_wrapper_publishes_what_it_was_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[object, object]] = []
+    calls: list[tuple[object, object, object]] = []
 
-    def publish(demo: object, answers: object) -> int:
-        calls.append((demo, answers))
+    class Demo:
+        def topic_id(self, slug: str) -> str:
+            return f"id-of-{slug}"
+
+    demo = Demo()
+
+    def publish(store: object, answers: object, collection: object) -> int:
+        calls.append((store, answers, collection))
         return 2
 
-    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    monkeypatch.setattr(app, "_demo_store", lambda: demo)
     monkeypatch.setattr("litlens_worker.demo.publish", publish)
     assert app.publish_demo_answers.local(["a", "b"]) == 2  # type: ignore[list-item]
-    assert calls == [("demo", ["a", "b"])]
+    assert app.publish_demo_answers.local(["a"], "remote-work") == 2  # type: ignore[list-item]
+    assert calls == [(demo, ["a", "b"], "id-of-rag"), (demo, ["a"], "id-of-remote-work")]
 
 
 def test_a_refused_publish_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
     from litlens_worker.demo import DemoRefusedError
 
-    monkeypatch.setattr(app, "_demo_store", lambda: "demo")
+    class Demo:
+        def topic_id(self, slug: str) -> str:
+            return slug
+
+    monkeypatch.setattr(app, "_demo_store", lambda: Demo())
     with pytest.raises(DemoRefusedError):
         app.publish_demo_answers.local(
             [{"question": "", "answer": [], "model": "", "prompt_version": "", "created_at": ""}]
@@ -223,7 +267,9 @@ class Remote:
         return {"problems": self.problems[len(self.sent) - 1]}
 
 
-LISTED = json.loads((ROOT / app.DEMO_MANIFEST).read_text())
+LISTED = [
+    e for e in json.loads((ROOT / app.DEMO_MANIFEST).read_text()) if e.get("topic", "rag") == "rag"
+]
 
 
 @pytest.mark.parametrize("bad", [0, 2])
@@ -249,3 +295,27 @@ def test_demo_add_sends_every_listed_file_and_fails_if_any_has_a_problem(
     # A problem with one paper does not stop the others.
     assert remote.sent == [(e["arxiv_id"], e["arxiv_id"].encode(), True) for e in LISTED]
     assert capsys.readouterr().out.count("problems") == len(LISTED)
+
+
+def test_demo_add_sends_only_the_chosen_topics_papers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = [
+        {"arxiv_id": "1.1", "version": "v1"},
+        {"arxiv_id": "2.2", "version": "v1", "topic": "exoplanets"},
+        {"arxiv_id": "3.3", "version": "v2", "topic": "exoplanets"},
+        {"arxiv_id": "4.4", "version": "v1", "topic": "remote-work"},
+    ]
+    manifest = tmp_path / "papers.json"
+    manifest.write_text(json.dumps(listed))
+    monkeypatch.setattr(app, "DEMO_MANIFEST", str(manifest))  # an absolute path wins the join
+    for entry in listed:
+        (tmp_path / f"{entry['arxiv_id']}{entry['version']}.pdf").write_bytes(b"x")
+    remote = Remote([[], []])
+    monkeypatch.setattr(app, "add_demo_paper", remote)
+    run = app.demo_add.info.raw_f
+    assert run
+    run(str(tmp_path), topic="exoplanets")
+    assert [sent[0] for sent in remote.sent] == ["2.2", "3.3"]
+    with pytest.raises(SystemExit, match="no listed paper belongs to the topic 'nope'"):
+        run(str(tmp_path), topic="nope")

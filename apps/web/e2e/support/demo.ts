@@ -8,7 +8,12 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { DEMO_COLLECTION_ID } from "../../src/lib/demo/library";
 import listed from "../../src/lib/demo/papers.json";
 
-export const DEMO_PAPERS = listed.map((entry, index) => ({
+// The first topic's papers: the list also holds the other topics' (D40).
+const firstTopic = listed.filter(
+  (entry) => ((entry as { topic?: string }).topic ?? "rag") === "rag",
+);
+
+export const DEMO_PAPERS = firstTopic.map((entry, index) => ({
   id: `p${index}`,
   title: entry.title,
   authors: [{ family: "Author", given: "A." }],

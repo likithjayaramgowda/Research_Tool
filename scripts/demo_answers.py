@@ -7,6 +7,10 @@ Run from the repository root. The Groq key comes from the environment (`.env.loc
     uv run python scripts/demo_answers.py draft --only 3,5   # again, after editing those
     uv run python scripts/demo_answers.py publish --approved 1,2,3 --without 3.2
 
+Several demo topics (D40): `--topic exoplanets` (before `draft` or `publish`). The first topic,
+`rag`, keeps its files in docs/demo/; every other topic has a folder docs/demo/<slug>/ with its own
+questions.json, drafts.json and review-sheet.md. Publishing replaces that topic's answers only.
+
 `draft` writes docs/demo/drafts.json and docs/demo/review-sheet.md. A person reads the sheet:
 every sentence next to the full text of the passages it cites. Nothing reaches the site until
 `publish`, which sends only the numbers given, less any sentences named by `--without` (their
@@ -49,6 +53,14 @@ FOLDER = ROOT / "docs" / "demo"
 QUESTIONS = FOLDER / "questions.json"
 DRAFTS = FOLDER / "drafts.json"
 SHEET = FOLDER / "review-sheet.md"
+#: The first demo topic keeps its files where they always were.
+FIRST_TOPIC = "rag"
+
+
+def folder_for(topic: str) -> Path | None:
+    """Where a topic's questions, drafts and review sheet live; None for the first topic."""
+    return None if topic == FIRST_TOPIC else FOLDER / topic
+
 
 Row = dict[str, Any]
 log = logging.getLogger("litlens.demo")
@@ -63,6 +75,9 @@ class Found:
 
     def demo_answer(self, question: str, collection: str) -> Row | None:
         return None  # always ask the model: this is how the stored answer is made
+
+    def demo_topic(self, topic: str) -> str:
+        return topic  # the worker found the passages in this topic already
 
     def record_usage(self, kind: str, amount: int = 1) -> Reply:
         return Reply(200, 0)  # demo answers bypass metering (D24c)
@@ -120,12 +135,16 @@ class Limits:
 
 
 def answer_one(
-    question: str, found: Found, client: LLMClient, settings: AnswerSettings
+    question: str,
+    found: Found,
+    client: LLMClient,
+    settings: AnswerSettings,
+    topic_id: str | None = None,
 ) -> tuple[Row, int]:
     """The API's final answer payload for this question, and how many passages were sent."""
     caller = Caller("demo-precompute", True, "", cast(UserSupabase, found))
     services = questions.Services(NoEmbedder(), lambda: client, settings)
-    request = questions.QuestionRequest(question=question, scope="demo")
+    request = questions.QuestionRequest(question=question, scope="demo", topic_id=topic_id)
     events = list(questions.ask(caller, request, services))
     final = next(e for e in events if e["type"] in ("final", "error"))
     if final["type"] == "error":
@@ -250,23 +269,30 @@ def draft(
     settings: AnswerSettings,
     limits: Limits,
     pause: Callable[[float], None] = time.sleep,
+    folder: Path | None = None,
 ) -> list[Row]:
-    asked = cast(list[str], json.loads(QUESTIONS.read_text()))
+    questions_file, drafts_file, sheet_file = (
+        (QUESTIONS, DRAFTS, SHEET)
+        if folder is None
+        else (folder / "questions.json", folder / "drafts.json", folder / "review-sheet.md")
+    )
+    asked = cast(list[str], json.loads(questions_file.read_text()))
     wanted = list(only) or list(range(1, len(asked) + 1))
     kept: dict[int, Row] = {}
-    if only and DRAFTS.exists():
-        kept = {d["number"]: d for d in json.loads(DRAFTS.read_text())}
+    if only and drafts_file.exists():
+        kept = {d["number"]: d for d in json.loads(drafts_file.read_text())}
     results = search([asked[n - 1] for n in wanted])
     for number, result in zip(wanted, results, strict=True):
         found = Found(result["hits"], result["chunks"])
         question = asked[number - 1]
+        topic_id = cast(str | None, result.get("collection"))
         try:
-            payload, sent = answer_one(question, found, client, settings)
+            payload, sent = answer_one(question, found, client, settings, topic_id)
         except HTTPException as refusal:
             # Refused even after the in-request wait: wait out the minute once and say so.
             limits.note(f"question {number} refused: {refusal.detail}; trying again in 60 s")
             pause(60)
-            payload, sent = answer_one(question, found, client, settings)
+            payload, sent = answer_one(question, found, client, settings, topic_id)
         kept[number] = draft_of(number, payload, datetime.now(UTC))
         used = cast(Row, payload["usage"] or {})
         print(
@@ -277,13 +303,14 @@ def draft(
             flush=True,
         )
     drafts = [kept[n] for n in sorted(kept)]
-    DRAFTS.write_text(json.dumps(drafts, indent=2, ensure_ascii=False) + "\n")
-    SHEET.write_text(review_sheet(drafts))
+    drafts_file.write_text(json.dumps(drafts, indent=2, ensure_ascii=False) + "\n")
+    sheet_file.write_text(review_sheet(drafts))
     return drafts
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Draft or publish the demo answers.")
+    parser.add_argument("--topic", default=FIRST_TOPIC, help="the demo topic's slug")
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("draft").add_argument("--only", type=numbers_of, default=[])
     publishing = steps.add_parser("publish")
@@ -291,11 +318,14 @@ def main(argv: list[str] | None = None) -> int:
     publishing.add_argument("--without", type=names_of, default=[])
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    folder = folder_for(args.topic)
 
     if args.step == "publish":
-        answers = approved_answers(json.loads(DRAFTS.read_text()), args.approved, args.without)
+        drafts_file = DRAFTS if folder is None else folder / "drafts.json"
+        answers = approved_answers(json.loads(drafts_file.read_text()), args.approved, args.without)
         with worker() as modal_app:
-            print(f"published {modal_app.publish_demo_answers.remote(answers)} answers")
+            published = modal_app.publish_demo_answers.remote(answers, args.topic)
+            print(f"published {published} answers to the topic {args.topic}")
         return 0
 
     client = llm.build_client(os.environ)
@@ -307,10 +337,10 @@ def main(argv: list[str] | None = None) -> int:
 
         def search(asked: list[str]) -> list[Row]:
             return modal_app.demo_search.remote(
-                asked, settings.top_n, settings.candidates, settings.rrf_k
+                asked, settings.top_n, settings.candidates, settings.rrf_k, args.topic
             )
 
-        draft(args.only, search, limits.watch(client), settings, limits)
+        draft(args.only, search, limits.watch(client), settings, limits, folder=folder)
     print(f"limits hit: {len(limits.events)}")
     for event in limits.events:
         print(f"  {event}")

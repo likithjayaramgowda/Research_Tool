@@ -123,8 +123,8 @@ select is(pg_temp.whole('stranger', 'new'), (select ids from demo_chunks),
 -- Layers. The collections policy also hides other people's rows, so a hole in the papers policy
 -- could hide behind it. Relax it (inside this transaction only): papers and chunks must still keep
 -- the owner's rows from another student, and from an anonymous session carrying the owner's id.
-drop policy "collections: owner or demo reads" on public.collections;
-create policy "collections: owner or demo reads" on public.collections
+drop policy "collections: owner or published demo reads" on public.collections;
+create policy "collections: owner or published demo reads" on public.collections
   for select to authenticated using (true);
 
 create function pg_temp.sees(uid text, anonymous boolean) returns text[] language plpgsql as $$

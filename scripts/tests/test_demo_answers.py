@@ -57,6 +57,7 @@ def test_a_question_with_nothing_close_enough_has_no_answer() -> None:
 def test_the_stand_in_database_charges_nothing_and_has_no_stored_answer() -> None:
     found = script.Found(RESULT["hits"], RESULT["chunks"])
     assert found.demo_answer("How?", "topic") is None
+    assert found.demo_topic("topic-2") == "topic-2"
     assert found.record_usage("questions").status == 200
     assert found.hybrid_search("How?") == RESULT["hits"]
     assert found.chunks_with_papers(["c1"]) == [CHUNK] and found.chunks_with_papers([]) == []
@@ -152,10 +153,12 @@ def test_publishing_sends_the_approved_answers_to_the_worker(
 ) -> None:
     run([], [])
     sent: list[list[dict[str, Any]]] = []
+    topics: list[str] = []
 
     class Publish:
-        def remote(self, answers: list[dict[str, Any]]) -> int:
+        def remote(self, answers: list[dict[str, Any]], topic: str) -> int:
             sent.append(answers)
+            topics.append(topic)
             return len(answers)
 
     class Worker:
@@ -168,6 +171,48 @@ def test_publishing_sends_the_approved_answers_to_the_worker(
     monkeypatch.setattr(script, "worker", fake)
     assert script.main(["publish", "--approved", "2"]) == 0
     assert [a["question"] for a in sent[0]] == ["Two?"]
+    assert topics == ["rag"]
+
+
+def test_another_topic_has_its_own_folder_and_is_published_to_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(script, "FOLDER", tmp_path)
+    assert script.folder_for("rag") is None
+    assert script.folder_for("exoplanets") == tmp_path / "exoplanets"
+    (tmp_path / "exoplanets").mkdir()
+    (tmp_path / "exoplanets" / "questions.json").write_text(json.dumps(["One?"]))
+    asked: list[list[str]] = []
+
+    def search(questions: list[str]) -> list[dict[str, Any]]:
+        asked.append(questions)
+        return [{**RESULT, "collection": "00000000-0000-0000-0000-0000000000e1"}]
+
+    folder = script.folder_for("exoplanets")
+    script.draft([], search, echo(), AnswerSettings(), script.Limits(), folder=folder)
+    # The drafts and the sheet are in the topic's folder, not the first topic's files.
+    assert (tmp_path / "exoplanets" / "drafts.json").exists()
+    assert "One?" in (tmp_path / "exoplanets" / "review-sheet.md").read_text()
+
+    sent: list[tuple[list[dict[str, Any]], str]] = []
+
+    class Publish:
+        def remote(self, answers: list[dict[str, Any]], topic: str) -> int:
+            sent.append((answers, topic))
+            return len(answers)
+
+    class Worker:
+        publish_demo_answers = Publish()
+
+    @contextmanager
+    def fake() -> Generator[Worker]:
+        yield Worker()
+
+    monkeypatch.setattr(script, "worker", fake)
+    assert script.main(["--topic", "exoplanets", "publish", "--approved", "1"]) == 0
+    assert [(a["question"], topic) for answers, topic in sent for a in answers] == [
+        ("One?", "exoplanets")
+    ]
 
 
 def test_drafting_without_a_key_stops_before_the_worker(monkeypatch: pytest.MonkeyPatch) -> None:
