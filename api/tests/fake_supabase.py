@@ -122,12 +122,14 @@ class FakeSupabase:
             case ("POST", "/rest/v1/messages"):
                 return self.saved
             case ("GET", "/rest/v1/collections"):
-                # Filtered as PostgREST would: a named id, and for a demo topic its two flags.
+                # Filtered as PostgREST would: only by what was asked, so a test notices if
+                # the API forgets one of the filters.
                 rows = self.collections
                 if "id" in call.query:
                     rows = [r for r in rows if call.query["id"] == f"eq.{r['id']}"]
-                if "is_demo" in call.query:
-                    rows = [r for r in rows if r.get("is_demo") and r.get("published")]
+                for flag in ("is_demo", "published"):
+                    if flag in call.query:
+                        rows = [r for r in rows if r.get(flag)]
                 if "owner_id" in call.query:
                     rows = [r for r in rows if not r.get("is_demo")]
                 return Reply(200, rows)
