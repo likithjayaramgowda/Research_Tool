@@ -112,6 +112,12 @@ def test_a_demo_paper_is_added_searched_answered_and_read_by_a_visitor(
         store.remove_file(f"demo/{paper}.pdf")
 
 
+def set_published(store: SupabaseStore, topic: str, published: bool) -> None:
+    store.http.patch(
+        "/rest/v1/collections", params={"id": f"eq.{topic}"}, json={"published": published}
+    ).raise_for_status()
+
+
 def test_a_paper_in_a_second_topic_is_searched_and_answered_there_and_nowhere_else(
     worker: tuple[SupabaseStore, Pipeline], demo: DemoStore, settings: Settings
 ) -> None:
@@ -156,12 +162,16 @@ def test_a_paper_in_a_second_topic_is_searched_and_answered_there_and_nowhere_el
         as_visitor = UserSupabase(
             settings.url, settings.anon_key, sign_in_anonymously(settings), connection.send
         )
+        # Not published yet: a visitor cannot read its passages, so there is nothing to show.
+        assert precomputed(as_visitor, QUESTION, second) is None
+        set_published(store, second, True)
         shown = precomputed(as_visitor, QUESTION, second)
         assert shown and shown["precomputed"]
         # The same words asked of the first topic find no prepared answer.
         assert precomputed(as_visitor, QUESTION, first) is None
         connection.close()
     finally:
+        set_published(store, second, False)
         publish(demo, [], second)
         store.http.delete("/rest/v1/papers", params={"id": f"eq.{paper}"}).raise_for_status()
         store.remove_file(f"demo/{paper}.pdf")
