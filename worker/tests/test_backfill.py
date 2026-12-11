@@ -100,16 +100,16 @@ def test_nothing_is_written_when_arxiv_adds_nothing() -> None:
 
 
 @pytest.mark.parametrize(
-    ("parser", "arxiv", "result"),
+    ("stored", "parser", "arxiv", "result"),
     [
-        (FakeParser(blocks=[]), FakeArxiv(), "no_arxiv_id"),
-        (FakeParser(blocks=[STAMP]), FakeArxiv(None), "no_answer"),
+        (None, FakeParser(blocks=[]), FakeArxiv(), "no_arxiv_id"),
+        ("1706.03762", FakeParser(blocks=[]), FakeArxiv(None), "no_answer"),
     ],
 )
 def test_no_id_or_no_answer_writes_nothing(
-    parser: FakeParser, arxiv: FakeArxiv, result: str
+    stored: str | None, parser: FakeParser, arxiv: FakeArxiv, result: str
 ) -> None:
-    store = ready()
+    store = ready(arxiv_id=stored)
     assert run(store, arxiv, parser) == result
     assert store.writes == []
 
@@ -122,10 +122,10 @@ def test_only_ready_papers_are_looked_at(status: str) -> None:
 
 
 def test_a_missing_or_grown_file_is_left_alone() -> None:
-    missing = ready()
+    missing = ready(arxiv_id=None)
     missing.data = None
     assert run(missing) == "skipped"
-    grown = ready(file_size_bytes=1)
+    grown = ready(arxiv_id=None, file_size_bytes=1)
     assert run(grown) == "skipped"
     assert missing.writes == grown.writes == []
 
@@ -185,3 +185,16 @@ def test_the_id_and_what_arxiv_says_are_written_together_each_with_its_source() 
     (written,) = store.writes
     assert written["arxiv_id"] == "1706.03762" and written["year"] == 2017
     assert written["metadata_sources"] == {"arxiv_id": "pdf", "authors": "arxiv", "year": "arxiv"}
+
+
+def test_a_paper_that_already_has_its_id_is_not_read_and_arxiv_is_asked_about_that_id() -> None:
+    # A demo paper's ID comes from the list, and its PDF may not print one at all.
+    arxiv = FakeArxiv()
+    store = ready(arxiv_id="2211.10487")
+    parser = FakeParser(blocks=[])  # a file that prints no ID
+    assert run(store, arxiv, parser) == "filled"
+    assert arxiv.asked == ["2211.10487"]
+    assert "download" not in store.log
+    (written,) = store.writes
+    assert written["year"] == 2017 and "arxiv_id" not in written
+    assert written["metadata_sources"] == {"authors": "arxiv", "year": "arxiv"}
