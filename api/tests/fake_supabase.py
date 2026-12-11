@@ -20,6 +20,10 @@ USER = "11111111-1111-1111-1111-111111111111"
 COLLECTION = "22222222-2222-2222-2222-222222222222"
 
 
+#: The first demo topic (D40), where a stored answer belongs unless it says otherwise.
+DEMO_TOPIC = "00000000-0000-0000-0000-0000000000de"
+
+
 @dataclass
 class Call:
     method: str
@@ -106,11 +110,27 @@ class FakeSupabase:
                 return Reply(200, [r for r in self.chunk_rows if r["id"] in wanted])
             case ("GET", "/rest/v1/demo_answers"):
                 asked = call.query["question"].removeprefix("eq.")
-                return Reply(200, [r for r in self.demo_answers if r["question"] == asked])
+                topic = call.query["collection_id"].removeprefix("eq.")
+                return Reply(
+                    200,
+                    [
+                        r
+                        for r in self.demo_answers
+                        if r["question"] == asked and r.get("collection_id", DEMO_TOPIC) == topic
+                    ],
+                )
             case ("POST", "/rest/v1/messages"):
                 return self.saved
             case ("GET", "/rest/v1/collections"):
-                return Reply(200, self.collections)
+                # Filtered as PostgREST would: a named id, and for a demo topic its two flags.
+                rows = self.collections
+                if "id" in call.query:
+                    rows = [r for r in rows if call.query["id"] == f"eq.{r['id']}"]
+                if "is_demo" in call.query:
+                    rows = [r for r in rows if r.get("is_demo") and r.get("published")]
+                if "owner_id" in call.query:
+                    rows = [r for r in rows if not r.get("is_demo")]
+                return Reply(200, rows)
             case ("POST", "/rest/v1/collections"):
                 return Reply(201, [{"id": COLLECTION}])
             case ("GET", "/rest/v1/papers") if "title" in call.query.get("select", ""):

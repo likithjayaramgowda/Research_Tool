@@ -42,6 +42,8 @@ class IntentRequest(BaseModel):
     #: In bytes, as the browser reports it. The client's word: see open item 13.
     size: int
     content_type: str
+    #: The topic to put it in (D40). Without one: the student's first topic.
+    topic_id: uuid.UUID | None = None
 
 
 class IntentResponse(BaseModel):
@@ -114,7 +116,12 @@ def create_upload(caller: SignedIn, request: IntentRequest) -> IntentResponse:
 
     sweep_quietly(caller)
     db = caller.db
-    collection = db.own_collection(caller.user_id) or db.create_collection(caller.user_id)
+    if request.topic_id:
+        collection = db.own_collection(caller.user_id, str(request.topic_id))
+        if collection is None:
+            raise api_error("topic_not_found")
+    else:
+        collection = db.own_collection(caller.user_id) or db.create_collection(caller.user_id)
 
     # This check gives a readable answer early. The one that cannot be raced or skipped is the
     # database trigger, which refuses the insert below with the same codes.

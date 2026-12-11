@@ -138,7 +138,7 @@ def test_nothing_is_metered_and_no_stored_answer_is_used() -> None:
     assert db.record_usage("question") == Reply(200, 0)
     assert db.begin_question() == "eval"
     db.end_question("eval")
-    assert db.demo_answer("q") is None
+    assert db.demo_answer("q", "topic") is None
     assert runner.caller(db).db is db
 
 

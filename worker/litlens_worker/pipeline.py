@@ -25,7 +25,7 @@ from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_
 from litlens_worker.embedder import Embedder
 from litlens_worker.errors import PaperGoneError, Reason, RefusedError
 from litlens_worker.preflight import check_pdf
-from litlens_worker.store import DEMO_COLLECTION_ID, Row, Store
+from litlens_worker.store import Row, Store
 
 log = logging.getLogger("litlens.worker")
 
@@ -141,8 +141,9 @@ class Pipeline:
         if paper["status"] not in RUNNABLE:
             # Still "uploading": no job should exist, and the file may be half there.
             return Outcome("skipped")
-        if paper.get("collection_id") == DEMO_COLLECTION_ID and self.store.has_published_answers(
-            paper_id
+        # A demo paper of any topic (D40) is stored under demo/; a student cannot make that path.
+        if str(paper.get("storage_path", "")).startswith("demo/") and (
+            self.store.has_published_answers(paper_id)
         ):
             # New passages get new ids, and the published answers cite the old ones.
             log.warning("paper %s not processed again: published answers cite it", paper_id)

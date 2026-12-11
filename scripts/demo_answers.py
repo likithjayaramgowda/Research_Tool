@@ -61,7 +61,7 @@ class Found:
     hits: list[Row]
     chunks: list[Row]
 
-    def demo_answer(self, question: str) -> Row | None:
+    def demo_answer(self, question: str, collection: str) -> Row | None:
         return None  # always ask the model: this is how the stored answer is made
 
     def record_usage(self, kind: str, amount: int = 1) -> Reply:

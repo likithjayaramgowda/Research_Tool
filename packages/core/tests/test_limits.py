@@ -161,3 +161,9 @@ def test_the_upload_limits_trigger_uses_the_core_constants() -> None:
 def test_sql_constants_are_read_and_the_last_wins() -> None:
     sql = "  max_papers constant integer := 3;\n  max_papers  constant integer := 2 * 5;\n"
     assert _sql_constant(sql, "max_papers") == 10
+
+
+def test_the_database_allows_as_many_topics_as_the_constant_says() -> None:
+    migrations = Path(__file__).resolve().parents[3] / "supabase" / "migrations"
+    sql = (migrations / "20261214090000_topics.sql").read_text()
+    assert _sql_constant(sql, "max_topics") == limits.MAX_TOPICS

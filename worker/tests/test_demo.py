@@ -139,6 +139,7 @@ def ready_demo_store(cited: bool) -> FakeStore:
     assert store.row
     store.row.update(
         collection_id=DEMO_COLLECTION_ID,
+        storage_path="demo/ragas.pdf",
         status="ready",
         title="Ragas",
         authors=[{"family": "Es"}],
@@ -174,6 +175,13 @@ def test_a_demo_paper_no_answer_cites_is_processed() -> None:
     store = ready_demo_store(cited=False)
     assert pipeline(store).process(PAPER).result == "ready"
     assert "cited?" in store.log
+
+
+def test_a_cited_paper_in_a_second_demo_topic_is_protected_too() -> None:
+    store = ready_demo_store(cited=True)
+    assert store.row
+    store.row["collection_id"] = "00000000-0000-0000-0000-000000000002"
+    assert pipeline(store).process(PAPER).cited_by_demo is True
 
 
 def test_a_students_paper_is_never_asked_about_demo_answers() -> None:

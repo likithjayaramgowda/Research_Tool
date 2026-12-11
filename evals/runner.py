@@ -137,7 +137,7 @@ class EvalDb(UserSupabase):
     def end_question(self, token: str) -> None:
         pass
 
-    def demo_answer(self, question: str) -> Row | None:
+    def demo_answer(self, question: str, collection: str) -> Row | None:
         return None  # always ask the model
 
 

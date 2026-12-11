@@ -3,13 +3,13 @@ begin;
 select plan(11);
 
 select ok(
-  not has_function_privilege('anon', 'public.replace_demo_answers(jsonb)', 'execute'),
+  not has_function_privilege('anon', 'public.replace_demo_answers(jsonb, uuid)', 'execute'),
   'no session-less caller may publish');
 select ok(
-  not has_function_privilege('authenticated', 'public.replace_demo_answers(jsonb)', 'execute'),
+  not has_function_privilege('authenticated', 'public.replace_demo_answers(jsonb, uuid)', 'execute'),
   'no signed-in or anonymous session may publish');
 select ok(
-  has_function_privilege('service_role', 'public.replace_demo_answers(jsonb)', 'execute'),
+  has_function_privilege('service_role', 'public.replace_demo_answers(jsonb, uuid)', 'execute'),
   'the worker may publish');
 
 select is(

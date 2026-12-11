@@ -76,7 +76,7 @@ def test_a_first_upload_creates_the_library(supabase: FakeSupabase) -> None:
     supabase.collections = []
     assert client.post(INTENT, json=FILE, headers=AUTH).status_code == 201
     (created,) = supabase.made("POST", "/rest/v1/collections")
-    assert created.body == {"owner_id": USER, "name": "My library"}
+    assert created.body == {"owner_id": USER, "name": "My papers"}
 
 
 @pytest.mark.parametrize(

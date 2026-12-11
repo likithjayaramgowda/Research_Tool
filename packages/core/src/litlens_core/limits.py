@@ -24,3 +24,6 @@ MAX_PAPERS = 30
 
 #: The most pages a single paper may have.
 MAX_PAGES = 60
+
+#: Topics (collections) one student may have (D40). The database trigger enforces it.
+MAX_TOPICS = 10

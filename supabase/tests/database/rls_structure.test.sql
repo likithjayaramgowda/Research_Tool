@@ -70,9 +70,9 @@ select is(
 );
 
 select is(
-  (select count(*)::int from public.collections where is_demo),
-  1,
-  'exactly one demo collection exists'
+  (select array_agg(c.slug::text) from public.collections c where c.is_demo and c.published),
+  array['rag'],
+  'the migrations leave one published demo topic'
 );
 
 -- D22: the privileged write path stays one narrow, reviewed function.

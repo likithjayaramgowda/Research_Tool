@@ -23,6 +23,10 @@ TIMEOUT_SECONDS = 15.0
 Row = dict[str, Any]
 
 
+#: The topic a student starts with (D40).
+DEFAULT_TOPIC_NAME = "My papers"
+
+
 class SupabaseError(Exception):
     """Supabase could not be reached, or answered in a way the API has no meaning for."""
 
@@ -157,11 +161,16 @@ class UserSupabase:
             raise SupabaseError(f"the question slot was not freed: {reply.status}")
 
     # ── tables ──────────────────────────────────────────────────────────────────────────────
-    def own_collection(self, user_id: str) -> str | None:
-        """The user's oldest collection. v1 has one library per student."""
-        query = urlencode(
-            {"select": "id", "owner_id": f"eq.{user_id}", "order": "created_at,id", "limit": "1"}
-        )
+    def own_collection(self, user_id: str, topic: str | None = None) -> str | None:
+        """This topic if it is the user's own; without one, their oldest (D40).
+
+        The owner filter matters: RLS also lets everyone read the demo topics.
+        `topic` must already be known to be a UUID: it goes into the query string.
+        """
+        wanted = {"select": "id", "owner_id": f"eq.{user_id}"}
+        if topic:
+            wanted["id"] = f"eq.{topic}"
+        query = urlencode({**wanted, "order": "created_at,id", "limit": "1"})
         rows = _rows(self._call("GET", f"/rest/v1/collections?{query}"))
         return str(rows[0]["id"]) if rows else None
 
@@ -169,7 +178,7 @@ class UserSupabase:
         reply = self._call(
             "POST",
             "/rest/v1/collections",
-            {"owner_id": user_id, "name": "My library"},
+            {"owner_id": user_id, "name": DEFAULT_TOPIC_NAME},
             {"Prefer": "return=representation"},
         )
         return str(_rows(reply)[0]["id"])
@@ -306,11 +315,20 @@ class UserSupabase:
         )
         return _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
 
-    def demo_answer(self, question: str) -> Row | None:
-        """A precomputed demo answer for exactly this question, if there is one (D24c)."""
+    def demo_topic(self, topic: str) -> str | None:
+        """This id if it is a published demo topic (D40). It must already be a UUID."""
+        query = urlencode(
+            {"select": "id", "id": f"eq.{topic}", "is_demo": "is.true", "published": "is.true"}
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/collections?{query}"))
+        return str(rows[0]["id"]) if rows else None
+
+    def demo_answer(self, question: str, collection: str) -> Row | None:
+        """A topic's precomputed answer for exactly this question, if there is one (D24c)."""
         query = urlencode(
             {
                 "select": "answer,model,prompt_version",
+                "collection_id": f"eq.{collection}",
                 "question": f"eq.{question}",
                 "limit": "1",
             }

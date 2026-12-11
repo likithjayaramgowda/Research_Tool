@@ -97,6 +97,8 @@ class QuestionRequest(BaseModel):
     scope: Scope = "library"
     #: Papers named with @ (D37). Empty: the whole collection, as before.
     paper_ids: list[str] = []
+    #: The topic being asked (D40). Without one: the student's first, or the first demo topic.
+    topic_id: str | None = None
 
 
 @dataclass
@@ -156,14 +158,36 @@ def clean_paper_ids(raw: Sequence[str]) -> list[str]:
     return found
 
 
-def collection_for(caller: Caller, scope: Scope) -> str | None:
-    """The one collection a question searches: the demo, or the caller's own (D31)."""
+def clean_topic_id(raw: str | None) -> str | None:
+    """The topic asked for, as a UUID; refused if it is not one."""
+    if raw is None:
+        return None
+    try:
+        return str(UUID(raw))
+    except ValueError:
+        raise api_error("topic_not_found") from None
+
+
+def collection_for(caller: Caller, scope: Scope, topic: str | None = None) -> str | None:
+    """The one collection a question searches: a demo topic, or one of the caller's own (D31).
+
+    A topic that is named must be one the scope allows. Someone else's and one that does not
+    exist get the same refusal. None: a student who has no topic yet.
+    """
     if scope == "demo":
-        return DEMO_COLLECTION_ID
-    return caller.db.own_collection(caller.user_id)
+        if topic is None or topic == DEMO_COLLECTION_ID:
+            return DEMO_COLLECTION_ID
+        found = caller.db.demo_topic(topic)
+    else:
+        found = caller.db.own_collection(caller.user_id, topic)
+    if found is None and topic is not None:
+        raise api_error("topic_not_found")
+    return found
 
 
-def mentioned_papers(caller: Caller, scope: Scope, paper_ids: list[str]) -> list[Row]:
+def mentioned_papers(
+    caller: Caller, scope: Scope, paper_ids: list[str], topic: str | None = None
+) -> list[Row]:
     """The named papers, as rows, in the order named. Each must be a ready paper in the
     collection being asked.
 
@@ -172,7 +196,7 @@ def mentioned_papers(caller: Caller, scope: Scope, paper_ids: list[str]) -> list
     """
     if not paper_ids:
         return []
-    collection = collection_for(caller, scope)
+    collection = collection_for(caller, scope, topic)
     rows = caller.db.papers_in_collection(collection, paper_ids) if collection else []
     by_id = {str(r["id"]): r for r in rows}
     if any(i not in by_id for i in paper_ids):
@@ -315,9 +339,11 @@ def _saved_sentences(payload: Row) -> list[Row]:
 
 
 # ── step 2: a precomputed demo answer ───────────────────────────────────────────────────────
-def precomputed(db: UserSupabase, question: str) -> Row | None:
-    """The stored answer to exactly this demo question, rebuilt with its passages; else None."""
-    found = db.demo_answer(question)
+def precomputed(
+    db: UserSupabase, question: str, collection: str = DEMO_COLLECTION_ID
+) -> Row | None:
+    """The topic's stored answer to exactly this question, rebuilt with its passages; else None."""
+    found = db.demo_answer(question, collection)
     stored = found.get("answer") if found else None
     if not isinstance(stored, list) or not stored:
         return None
@@ -397,7 +423,12 @@ def below_minimum(nearest: list[Row], papers: list[Row], minimum: float) -> list
 
 
 def find_evidence(
-    caller: Caller, question: str, scope: Scope, svc: Services, papers: list[Row]
+    caller: Caller,
+    question: str,
+    scope: Scope,
+    svc: Services,
+    papers: list[Row],
+    topic: str | None = None,
 ) -> Evidence | None:
     """Steps 5 to 7. None means "refuse: nothing close enough" (and the model is never called)."""
     db = caller.db
@@ -411,7 +442,7 @@ def find_evidence(
         raise _embed_refusal(error) from error
     timing["embed_s"] = svc.clock() - started
 
-    collection = collection_for(caller, scope)
+    collection = collection_for(caller, scope, topic)
     if collection is None:
         return None
 
@@ -497,16 +528,19 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
     svc.step("validate")
     question = clean_question(request.question)
     paper_ids = clean_paper_ids(request.paper_ids)
+    topic = clean_topic_id(request.topic_id)
     if request.scope == "library" and caller.is_anonymous:
         raise api_error("library_needs_account")
 
     try:
-        papers = mentioned_papers(caller, request.scope, paper_ids)
+        # A named topic is checked here, before a prepared answer or a charge.
+        collection = collection_for(caller, request.scope, topic) if topic else None
+        papers = mentioned_papers(caller, request.scope, paper_ids, topic)
 
         # A precomputed answer was written from the whole demo, so it is not the answer to the
         # same words asked of particular papers. It costs nothing, so it needs no slot.
         if request.scope == "demo" and not papers:
-            ready = precomputed(caller.db, question)
+            ready = precomputed(caller.db, question, collection or DEMO_COLLECTION_ID)
             if ready is not None:
                 svc.step("precomputed")
                 return iter(
@@ -525,7 +559,7 @@ def ask(caller: Caller, request: QuestionRequest, svc: Services) -> Iterator[Eve
         raise api_error("supabase_unavailable") from error
 
     try:
-        return _answer(caller, request.scope, question, papers, client, slot, svc)
+        return _answer(caller, request.scope, question, papers, client, slot, svc, topic)
     except SupabaseError as error:
         slot.free()
         log.warning("a question's database step failed: %s", error)
@@ -543,13 +577,14 @@ def _answer(
     client: LLMClient,
     slot: Slot,
     svc: Services,
+    topic: str | None = None,
 ) -> Iterator[Event]:
     """Steps 4 to 7, then the stream. The stream frees the slot; so does an early end here."""
     svc.step("charge")
     remaining = charge(caller.db)
     start: Event = {"type": "start", "remaining": remaining}
 
-    evidence = find_evidence(caller, question, scope, svc, papers)
+    evidence = find_evidence(caller, question, scope, svc, papers, topic)
     if evidence is None or not evidence.sources:
         log.info(
             "no evidence: best similarity %s",
@@ -573,7 +608,9 @@ def _answer(
         first = next(pieces, None)  # a limit or an outage shows up here, before any byte is sent
     except LLMError as error:
         raise llm.refusal_for(error) from error
-    events = _stream(caller, scope, question, start, evidence, stream, first, pieces, slot, svc)
+    events = _stream(
+        caller, scope, question, start, evidence, stream, first, pieces, slot, svc, topic
+    )
     return _freeing(events, slot)
 
 
@@ -596,6 +633,7 @@ def _stream(
     pieces: Iterator[str],
     slot: Slot,
     svc: Services,
+    topic: str | None = None,
 ) -> Iterator[Event]:
     began = svc.clock()
     remaining = start["remaining"]
@@ -663,11 +701,18 @@ def _stream(
     # the stream ends: a client that hangs up after "final" would cancel what follows.
     yield {"type": "final", "answer": payload}
     svc.step("save")
-    _save(caller, scope, question, payload, outcome == "answered")
+    _save(caller, scope, question, payload, outcome == "answered", topic)
     usage.record_tokens(caller.db, used)
 
 
-def _save(caller: Caller, scope: Scope, question: str, payload: Row, answered: bool) -> bool:
+def _save(
+    caller: Caller,
+    scope: Scope,
+    question: str,
+    payload: Row,
+    answered: bool,
+    topic: str | None = None,
+) -> bool:
     """Store the question and the checked answer in the student's own library (D23).
 
     Only for signed-in students asking their own library, and only answers that passed: an
@@ -677,7 +722,7 @@ def _save(caller: Caller, scope: Scope, question: str, payload: Row, answered: b
     if caller.is_anonymous or scope != "library" or not answered:
         return False
     try:
-        collection = caller.db.own_collection(caller.user_id)
+        collection = caller.db.own_collection(caller.user_id, topic)
         if collection is None:
             return False
         # Two inserts, question first, so the history reads in order even though both rows

@@ -56,7 +56,7 @@ def test_a_question_with_nothing_close_enough_has_no_answer() -> None:
 
 def test_the_stand_in_database_charges_nothing_and_has_no_stored_answer() -> None:
     found = script.Found(RESULT["hits"], RESULT["chunks"])
-    assert found.demo_answer("How?") is None
+    assert found.demo_answer("How?", "topic") is None
     assert found.record_usage("questions").status == 200
     assert found.hybrid_search("How?") == RESULT["hits"]
     assert found.chunks_with_papers(["c1"]) == [CHUNK] and found.chunks_with_papers([]) == []
