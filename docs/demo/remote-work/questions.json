@@ -3,6 +3,9 @@
   "Where do remote platform jobs concentrate across countries and within countries, according to the study of the global polarisation of remote work?",
   "How did the shift to remote collaboration change the geography and the citation impact of scientific collaborations?",
   "How do companies in the study of remote work regulation handle where work is done, and what was the most popular arrangement?",
-  "Do the studies of company remote-work policies and of healthcare workers' job satisfaction agree on whether employees benefit from working remotely?",
+  {
+    "question": "Do the studies of remote scientific collaboration and of healthcare workers' work from home reach the same conclusion about whether remote work helps or harms?",
+    "papers": ["2511.18481", "2602.17790"]
+  },
   "How did working from home change the types of household waste in South Korean regions?"
 ]

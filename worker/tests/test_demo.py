@@ -396,3 +396,83 @@ def test_publishing_to_a_topic_replaces_that_topics_answers_and_cites_only_its_p
     with pytest.raises(DemoRefusedError):
         publish(demo, [answer()], OTHER_TOPIC)
     assert [r.method for r in seen] == ["GET"]
+
+
+PAPER_A = {
+    "id": "pa",
+    "title": "A",
+    "original_filename": "a.pdf",
+    "status": "ready",
+    "arxiv_id": "1",
+}
+PAPER_B = {
+    "id": "pb",
+    "title": "B",
+    "original_filename": "b.pdf",
+    "status": "ready",
+    "arxiv_id": "2",
+}
+
+
+def mention_server(papers: list[Row]) -> tuple[DemoStore, list[httpx2.Request]]:
+    seen: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        if request.url.path == "/rest/v1/papers":
+            return httpx2.Response(200, json=papers)
+        if "rpc" in request.url.path:
+            return httpx2.Response(200, json=[{"chunk_id": "c1", "paper_id": "pa"}])
+        return httpx2.Response(200, json=[{"id": "c1"}])
+
+    return demo_store(handle), seen
+
+
+def test_named_papers_are_found_by_arxiv_id_in_the_order_given() -> None:
+    demo, seen = mention_server([PAPER_A, PAPER_B])
+    assert demo.papers_by_arxiv(OTHER_TOPIC, ["2", "1"]) == [PAPER_B, PAPER_A]
+    assert seen[0].url.params["collection_id"] == f"eq.{OTHER_TOPIC}"
+    assert seen[0].url.params["arxiv_id"] == "in.(2,1)"
+
+
+def test_a_named_paper_that_is_not_in_the_topic_stops_the_search() -> None:
+    demo, _ = mention_server([PAPER_A])
+    with pytest.raises(DemoRefusedError, match="not in this topic: 2"):
+        demo.papers_by_arxiv(OTHER_TOPIC, ["1", "2"])
+
+
+def test_two_named_papers_split_the_places_and_each_gets_its_closest_passage() -> None:
+    demo, seen = mention_server([PAPER_A, PAPER_B])
+    (found,) = search(
+        demo,
+        FakeEmbedder(),
+        ["Why?"],
+        collection=OTHER_TOPIC,
+        match_count=10,
+        candidates=20,
+        rrf_k=60,
+        mentions=[["1", "2"]],
+    )
+    asked, nearest = (json.loads(r.content) for r in seen if "rpc" in r.url.path)
+    assert asked["only_papers"] == ["pa", "pb"] and asked["per_paper"] == 5
+    assert asked["candidates"] == 200 and asked["query_text"] == "Why?"
+    assert nearest["query_text"] == "" and nearest["per_paper"] == 1
+    assert nearest["match_count"] == 2 and nearest["candidates"] == 5_000
+    assert found["papers"] == [PAPER_A, PAPER_B] and found["nearest"]
+
+
+def test_one_named_paper_is_searched_alone_with_no_split() -> None:
+    demo, seen = mention_server([PAPER_A])
+    found, plain = search(
+        demo,
+        FakeEmbedder(),
+        ["Why?", "And?"],
+        match_count=10,
+        candidates=20,
+        rrf_k=60,
+        mentions=[["1"], []],
+    )
+    asked = json.loads(next(r for r in seen if "rpc" in r.url.path).content)
+    assert asked["only_papers"] == ["pa"] and asked["per_paper"] is None
+    assert asked["candidates"] == 20
+    assert found["nearest"] == [] and "papers" not in plain

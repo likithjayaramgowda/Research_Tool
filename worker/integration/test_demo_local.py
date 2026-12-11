@@ -139,9 +139,9 @@ def test_a_paper_in_a_second_topic_is_searched_and_answered_there_and_nowhere_el
     try:
         stored = store.paper(paper)
         assert stored and stored["status"] == "ready" and stored["collection_id"] == second
-        kwargs = {"match_count": 50, "candidates": 50, "rrf_k": 60}
-        (here,) = search(demo, pipeline.embedder, [QUESTION], collection=second, **kwargs)
-        (there,) = search(demo, pipeline.embedder, [QUESTION], collection=first, **kwargs)
+        sizes = {"match_count": 50, "candidates": 50, "rrf_k": 60}
+        (here,) = search(demo, pipeline.embedder, [QUESTION], collection=second, **sizes)  # type: ignore[arg-type]
+        (there,) = search(demo, pipeline.embedder, [QUESTION], collection=first, **sizes)  # type: ignore[arg-type]
         mine = [c for c in here["chunks"] if c["paper_id"] == paper]
         assert mine and here["collection"] == second
         assert [c for c in there["chunks"] if c["paper_id"] == paper] == []

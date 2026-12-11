@@ -286,7 +286,9 @@ title and arXiv ID are still set from the list), so published answers keep their
 slow), run `refresh_metadata` (section 8: dry run first), then `demo_add` again to check.
 
 **Answers.** Edit the topic's `questions.json` (`docs/demo/` for `rag`, `docs/demo/<slug>/` for the
-others), then, **at night only** (the live site shares Groq's daily quota, and a draft spends
+others). An entry is the question's words, or `{"question": "...", "papers": ["<arXiv id>", ...]}`
+to name papers with @ as a student would: the places are then split evenly between them, and each
+one's closest passage must be close enough (D37), exactly as in the live API. Then, **at night only** (the live site shares Groq's daily quota, and a draft spends
 about 6,000 tokens a question):
 ```sh
 set -a; . ./.env.local; set +a                       # GROQ_API_KEY

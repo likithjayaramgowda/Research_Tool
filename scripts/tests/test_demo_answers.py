@@ -131,7 +131,7 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def run(only: list[int], asked: list[list[str]]) -> list[dict[str, Any]]:
-    def search(questions: list[str]) -> list[dict[str, Any]]:
+    def search(questions: list[str], mentions: list[list[str]]) -> list[dict[str, Any]]:
         asked.append(questions)
         return [RESULT for _ in questions]
 
@@ -184,7 +184,7 @@ def test_another_topic_has_its_own_folder_and_is_published_to_itself(
     (tmp_path / "exoplanets" / "questions.json").write_text(json.dumps(["One?"]))
     asked: list[list[str]] = []
 
-    def search(questions: list[str]) -> list[dict[str, Any]]:
+    def search(questions: list[str], mentions: list[list[str]]) -> list[dict[str, Any]]:
         asked.append(questions)
         return [{**RESULT, "collection": "00000000-0000-0000-0000-0000000000e1"}]
 
@@ -238,3 +238,79 @@ def test_the_worker_runs_only_for_as_long_as_the_block(monkeypatch: pytest.Monke
         assert found is modal_app
         steps.append("working")
     assert steps == ["started", "working", "stopped"]
+
+
+PA = "00000000-0000-0000-0000-00000000000a"
+PB = "00000000-0000-0000-0000-00000000000b"
+PAPER_A: dict[str, Any] = {"id": PA, "title": "A", "original_filename": "a.pdf", "status": "ready"}
+PAPER_B: dict[str, Any] = {"id": PB, "title": "B", "original_filename": "b.pdf", "status": "ready"}
+CHUNK_A: dict[str, Any] = {
+    **CHUNK,
+    "paper_id": PA,
+    "papers": {"id": PA, "title": "A", "authors": [], "year": 2023},
+}
+CHUNK_B: dict[str, Any] = {
+    **CHUNK,
+    "id": "c2",
+    "paper_id": PB,
+    "papers": {"id": PB, "title": "B", "authors": [], "year": 2024},
+}
+NEAR_A: dict[str, Any] = {"chunk_id": "c1", "paper_id": PA, "meaning_similarity": 0.9}
+NEAR_B: dict[str, Any] = {"chunk_id": "c2", "paper_id": PB, "meaning_similarity": 0.9}
+BOTH: dict[str, Any] = {
+    "hits": [NEAR_A, NEAR_B],
+    "chunks": [CHUNK_A, CHUNK_B],
+    "papers": [PAPER_A, PAPER_B],
+    "nearest": [NEAR_A, NEAR_B],
+}
+
+
+def pair(nearest: list[dict[str, Any]] | None = None) -> script.Found:
+    return script.Found(
+        BOTH["hits"],
+        BOTH["chunks"],
+        BOTH["papers"],
+        BOTH["nearest"] if nearest is None else nearest,
+    )
+
+
+def test_a_question_is_its_words_or_its_words_and_the_papers_it_names() -> None:
+    asked, named = script.questions_in(["One?", {"question": "Two?", "papers": ["1", "2"]}])
+    assert asked == ["One?", "Two?"] and named == [[], ["1", "2"]]
+
+
+def test_a_question_that_names_two_papers_is_answered_from_both_through_the_apis_own_path() -> None:
+    payload, sent = script.answer_one(
+        "Do they agree?", pair(), echo(), AnswerSettings(), None, [PA, PB]
+    )
+    # The echo model cites only the first passage; what matters is that both papers' passages
+    # were sent to the model.
+    assert sent == 2 and payload["status"] == "answered"
+
+
+def test_a_named_paper_whose_closest_passage_is_far_is_left_out() -> None:
+    far_b = {**NEAR_B, "meaning_similarity": 0.1}
+    payload, sent = script.answer_one(
+        "Do they agree?", pair([NEAR_A, far_b]), echo(), AnswerSettings(), None, [PA, PB]
+    )
+    assert sent == 1 and {p["id"] for p in payload["papers"]} == {PA}
+
+
+def test_the_stand_in_database_answers_both_searches_of_a_named_pair() -> None:
+    found = pair()
+    assert found.hybrid_search("words") == BOTH["hits"]
+    assert found.hybrid_search("") == BOTH["nearest"]
+    assert found.papers_in_collection("c", [PB]) == [PAPER_B]
+
+
+def test_drafting_a_named_pair_sends_the_names_to_the_search(folder: Path) -> None:
+    (folder / "q.json").write_text(json.dumps(["One?", {"question": "Two?", "papers": ["1", "2"]}]))
+    seen: list[tuple[list[str], list[list[str]]]] = []
+
+    def search(questions: list[str], mentions: list[list[str]]) -> list[dict[str, Any]]:
+        seen.append((questions, mentions))
+        return [RESULT, BOTH]
+
+    drafts = script.draft([], search, echo(), AnswerSettings(), script.Limits())
+    assert seen == [(["One?", "Two?"], [[], ["1", "2"]])]
+    assert drafts[1]["status"] == "answered"

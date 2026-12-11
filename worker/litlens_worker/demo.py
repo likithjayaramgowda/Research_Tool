@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 import httpx2
 
+from litlens_core.answer.settings import MENTION_CANDIDATES, NEAREST_CANDIDATES, places_per_paper
 from litlens_worker.embedder import Embedder
 from litlens_worker.store import BUCKET, DEMO_COLLECTION_ID, Row, Store, StoreError
 
@@ -121,7 +122,13 @@ class DemoStore:
         match_count: int,
         candidates: int,
         rrf_k: int,
+        only_papers: Sequence[str] | None = None,
+        per_paper: int | None = None,
     ) -> list[Row]:
+        """The same search the question API runs; `only_papers` is an @-mention (D37)."""
+        narrowed: Row = (
+            {"only_papers": list(only_papers), "per_paper": per_paper} if only_papers else {}
+        )
         response = self.http.post(
             "/rest/v1/rpc/hybrid_search",
             json={
@@ -131,9 +138,30 @@ class DemoStore:
                 "match_count": match_count,
                 "candidates": candidates,
                 "rrf_k": rrf_k,
+                **narrowed,
             },
         )
         return cast(list[Row], _ok(response, "searching the demo"))
+
+    def papers_by_arxiv(self, collection: str, arxiv_ids: Sequence[str]) -> list[Row]:
+        """The topic's papers with these arXiv IDs, in the order given. One that is not in the
+        topic is an error: a question that names a paper must really have it."""
+        response = self.http.get(
+            "/rest/v1/papers",
+            params={
+                "select": "id,title,original_filename,status,arxiv_id",
+                "collection_id": f"eq.{collection}",
+                "arxiv_id": f"in.({','.join(arxiv_ids)})",
+            },
+        )
+        by_arxiv = {
+            str(r["arxiv_id"]): r
+            for r in cast(list[Row], _ok(response, "finding the named papers"))
+        }
+        missing = [a for a in arxiv_ids if a not in by_arxiv]
+        if missing:
+            raise DemoRefusedError(f"not in this topic: {', '.join(missing)}")
+        return [by_arxiv[a] for a in arxiv_ids]
 
     def chunks(self, chunk_ids: Sequence[str]) -> list[Row]:
         response = self.http.get(
@@ -229,17 +257,42 @@ def search(
     match_count: int,
     candidates: int,
     rrf_k: int,
+    mentions: Sequence[Sequence[str]] | None = None,
 ) -> list[Row]:
     """For each question: the vector-and-keyword hits and the passages, as the API would get,
-    searching only this topic. Each result also carries the topic's id."""
+    searching only this topic. Each result also carries the topic's id.
+
+    `mentions[i]` lists the arXiv IDs of the papers question i names with @. With two or more,
+    the places are split evenly between them and each one's closest passage is read too, exactly
+    as the API does (D37); the result then also carries `papers` and `nearest`.
+    """
     results: list[Row] = []
-    for question in questions:
+    for number, question in enumerate(questions):
         _, (vector,) = embedder.embed([question], lambda _fraction: None)
-        hits = demo.hybrid_search(question, vector, collection, match_count, candidates, rrf_k)
-        rows = demo.chunks([str(h["chunk_id"]) for h in hits]) if hits else []
-        results.append(
-            {"question": question, "collection": collection, "hits": hits, "chunks": rows}
+        named = list(mentions[number]) if mentions else []
+        papers = demo.papers_by_arxiv(collection, named) if named else []
+        ids = [str(p["id"]) for p in papers]
+        several = len(ids) > 1
+        hits = demo.hybrid_search(
+            question,
+            vector,
+            collection,
+            match_count,
+            MENTION_CANDIDATES if several else candidates,
+            rrf_k,
+            ids,
+            places_per_paper(match_count, len(ids)),
         )
+        nearest = (
+            demo.hybrid_search("", vector, collection, len(ids), NEAREST_CANDIDATES, rrf_k, ids, 1)
+            if several
+            else []
+        )
+        rows = demo.chunks([str(h["chunk_id"]) for h in hits]) if hits else []
+        result: Row = {"question": question, "collection": collection, "hits": hits, "chunks": rows}
+        if papers:
+            result |= {"papers": papers, "nearest": nearest}
+        results.append(result)
     return results
 
 

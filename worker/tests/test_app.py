@@ -201,9 +201,16 @@ def test_the_search_wrapper_embeds_with_the_same_client(monkeypatch: pytest.Monk
     ((demo, embedder, questions, sizes),) = calls
     assert embedder.http is demo.http  # type: ignore[attr-defined]
     assert questions == ["Why?"]
-    assert sizes == {"collection": "id-rag", "match_count": 10, "candidates": 20, "rrf_k": 60}
-    app.demo_search.local(["Why?"], 10, 20, 60, "exoplanets")
+    assert sizes == {
+        "collection": "id-rag",
+        "match_count": 10,
+        "candidates": 20,
+        "rrf_k": 60,
+        "mentions": None,
+    }
+    app.demo_search.local(["Why?"], 10, 20, 60, "exoplanets", [["2507.00933", "2507.00934"]])
     assert calls[1][3]["collection"] == "id-exoplanets"  # type: ignore[index]
+    assert calls[1][3]["mentions"] == [["2507.00933", "2507.00934"]]  # type: ignore[index]
 
 
 @pytest.mark.usefixtures("supabase_env")

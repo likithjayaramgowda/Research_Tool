@@ -72,6 +72,12 @@ class Found:
 
     hits: list[Row]
     chunks: list[Row]
+    #: The papers named with @ (rows as the API reads them), and each one's closest passage.
+    papers: list[Row] = field(default_factory=list[Row])
+    nearest: list[Row] = field(default_factory=list[Row])
+
+    def papers_in_collection(self, collection: str, paper_ids: list[str]) -> list[Row]:
+        return [p for p in self.papers if str(p["id"]) in paper_ids]
 
     def demo_answer(self, question: str, collection: str) -> Row | None:
         return None  # always ask the model: this is how the stored answer is made
@@ -88,8 +94,10 @@ class Found:
     def end_question(self, token: str) -> None:
         pass
 
-    def hybrid_search(self, *_: object) -> list[Row]:
-        return self.hits
+    def hybrid_search(self, text: str, *_: object) -> list[Row]:
+        # The API asks twice about named papers: with the words, and, with none, for each
+        # paper's closest passage in meaning.
+        return self.hits if text else self.nearest
 
     def chunks_with_papers(self, chunk_ids: list[str]) -> list[Row]:
         return [row for row in self.chunks if str(row["id"]) in set(chunk_ids)]
@@ -140,17 +148,37 @@ def answer_one(
     client: LLMClient,
     settings: AnswerSettings,
     topic_id: str | None = None,
+    paper_ids: list[str] | None = None,
 ) -> tuple[Row, int]:
     """The API's final answer payload for this question, and how many passages were sent."""
     caller = Caller("demo-precompute", True, "", cast(UserSupabase, found))
     services = questions.Services(NoEmbedder(), lambda: client, settings)
-    request = questions.QuestionRequest(question=question, scope="demo", topic_id=topic_id)
+    request = questions.QuestionRequest(
+        question=question, scope="demo", topic_id=topic_id, paper_ids=paper_ids or []
+    )
     events = list(questions.ask(caller, request, services))
     final = next(e for e in events if e["type"] in ("final", "error"))
     if final["type"] == "error":
         raise RuntimeError(f"the stream broke: {final.get('code')}")
     payload = cast(Row, final["answer"])
     return payload, int(payload.get("sources_sent") or 0)
+
+
+def questions_in(entries: Sequence[str | Row]) -> tuple[list[str], list[list[str]]]:
+    """The questions and, for each, the arXiv IDs of the papers it names with @ (maybe none).
+
+    An entry is the question's words, or `{"question": ..., "papers": ["2507.00933", ...]}`.
+    """
+    asked: list[str] = []
+    named: list[list[str]] = []
+    for entry in entries:
+        if isinstance(entry, str):
+            asked.append(entry)
+            named.append([])
+        else:
+            asked.append(str(entry["question"]))
+            named.append([str(a) for a in entry.get("papers", [])])
+    return asked, named
 
 
 def draft_of(number: int, payload: Row, when: datetime) -> Row:
@@ -264,7 +292,7 @@ def worker() -> Generator[Any]:
 
 def draft(
     only: Sequence[int],
-    search: Callable[[list[str]], list[Row]],
+    search: Callable[[list[str], list[list[str]]], list[Row]],
     client: LLMClient,
     settings: AnswerSettings,
     limits: Limits,
@@ -276,23 +304,26 @@ def draft(
         if folder is None
         else (folder / "questions.json", folder / "drafts.json", folder / "review-sheet.md")
     )
-    asked = cast(list[str], json.loads(questions_file.read_text()))
+    asked, named = questions_in(json.loads(questions_file.read_text()))
     wanted = list(only) or list(range(1, len(asked) + 1))
     kept: dict[int, Row] = {}
     if only and drafts_file.exists():
         kept = {d["number"]: d for d in json.loads(drafts_file.read_text())}
-    results = search([asked[n - 1] for n in wanted])
+    results = search([asked[n - 1] for n in wanted], [named[n - 1] for n in wanted])
     for number, result in zip(wanted, results, strict=True):
-        found = Found(result["hits"], result["chunks"])
+        found = Found(
+            result["hits"], result["chunks"], result.get("papers", []), result.get("nearest", [])
+        )
+        paper_ids = [str(p["id"]) for p in found.papers]
         question = asked[number - 1]
         topic_id = cast(str | None, result.get("collection"))
         try:
-            payload, sent = answer_one(question, found, client, settings, topic_id)
+            payload, sent = answer_one(question, found, client, settings, topic_id, paper_ids)
         except HTTPException as refusal:
             # Refused even after the in-request wait: wait out the minute once and say so.
             limits.note(f"question {number} refused: {refusal.detail}; trying again in 60 s")
             pause(60)
-            payload, sent = answer_one(question, found, client, settings, topic_id)
+            payload, sent = answer_one(question, found, client, settings, topic_id, paper_ids)
         kept[number] = draft_of(number, payload, datetime.now(UTC))
         used = cast(Row, payload["usage"] or {})
         print(
@@ -335,9 +366,9 @@ def main(argv: list[str] | None = None) -> int:
     limits = Limits()
     with worker() as modal_app:
 
-        def search(asked: list[str]) -> list[Row]:
+        def search(asked: list[str], mentions: list[list[str]]) -> list[Row]:
             return modal_app.demo_search.remote(
-                asked, settings.top_n, settings.candidates, settings.rrf_k, args.topic
+                asked, settings.top_n, settings.candidates, settings.rrf_k, args.topic, mentions
             )
 
         draft(args.only, search, limits.watch(client), settings, limits, folder=folder)

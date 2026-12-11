@@ -260,7 +260,12 @@ def add_demo_paper(entry: DemoPaper, data: bytes, again: bool = False) -> dict[s
     image=light_image, secrets=[secret], max_containers=1, timeout=300, scaledown_window=30
 )
 def demo_search(
-    questions: list[str], match_count: int, candidates: int, rrf_k: int, topic: str = "rag"
+    questions: list[str],
+    match_count: int,
+    candidates: int,
+    rrf_k: int,
+    topic: str = "rag",
+    mentions: list[list[str]] | None = None,
 ) -> list[dict[str, object]]:
     from litlens_worker.demo import search
     from litlens_worker.embedder import EdgeEmbedder
@@ -274,6 +279,7 @@ def demo_search(
         match_count=match_count,
         candidates=candidates,
         rrf_k=rrf_k,
+        mentions=mentions,
     )
 
 
