@@ -74,6 +74,18 @@ def test_another_student_cannot_see_rename_or_delete_it(user_a: Session, user_b:
     assert len(names(user_a, ids.A.collection)) == 1
 
 
+def test_another_student_cannot_delete_or_rename_an_empty_topic(
+    make_user: Callable[[], Session],
+) -> None:
+    # A new, empty topic: nothing else about it (papers, other rows) could be what stops them.
+    owner, other = make_user(), make_user()
+    topic = str(uuid.uuid4())
+    assert create(owner, "Private", topic)[0] == 201
+    assert other.delete("collections", {"id": topic}).affected == 0
+    assert other.update("collections", {"id": topic}, {"name": "Taken"}).affected == 0
+    assert names(owner, topic) == ["Private"]
+
+
 def test_an_anonymous_session_writes_no_topic(anon: Session, user_a: Session) -> None:
     assert create(anon, "Anon")[0] == 403
     for topic in (ids.A.collection, ids.DEMO_COLLECTION):

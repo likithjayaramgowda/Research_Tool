@@ -32,6 +32,11 @@ async function leaveForGoogle(page: Page, authPath: string) {
   return { auth: await authRequest, google: new URL((await google).url()) };
 }
 
+/** Google must ask which account, or signing out of LitLens would sign the visitor straight back in. */
+function expectAccountChooser(google: URL) {
+  expect(google.searchParams.get("prompt")).toBe("select_account");
+}
+
 function expectBasicScopesOnly(google: URL) {
   const scopes = (google.searchParams.get("scope") ?? "").split(" ").filter(Boolean);
   expect(scopes.length).toBeGreaterThan(0);
@@ -51,6 +56,7 @@ test.describe("a visitor without a session", () => {
     // PKCE: the code challenge goes to Auth, and only this browser holds the verifier.
     expect(new URL(auth.url()).searchParams.get("code_challenge")).toBeTruthy();
     expectBasicScopesOnly(google);
+    expectAccountChooser(google);
   });
 });
 
@@ -68,6 +74,7 @@ test.describe("an anonymous demo session", () => {
       `${setting("NEXT_PUBLIC_SITE_URL")}/auth/callback?next=%2Fapp`,
     );
     expectBasicScopesOnly(google);
+    expectAccountChooser(google);
   });
 
   test("a Google account that already has a library: sign in to it instead", async ({ page }) => {

@@ -6,14 +6,16 @@
 -- are shown to go through signed_in_uid() and not plain auth.uid().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(36);
 
 insert into auth.users (id, is_anonymous) values
   ('e0000000-0000-0000-0000-000000000001', false),
   ('e0000000-0000-0000-0000-000000000002', false);
 insert into public.collections (id, owner_id, name) values
   ('ec000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001', 'Mine'),
-  ('ec000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', 'Theirs');
+  ('ec000000-0000-0000-0000-000000000002', 'e0000000-0000-0000-0000-000000000002', 'Theirs'),
+  -- Only the last two tests touch this one, so no earlier test can have changed it first.
+  ('ec000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000002', 'Also theirs');
 
 create function pg_temp.sign_in(uid text, anonymous boolean) returns void language sql as $$
   select set_config('request.jwt.claims',
@@ -151,6 +153,19 @@ select ok(
   not has_table_privilege('anon', 'public.collections', 'insert')
   and not has_table_privilege('anon', 'public.collections', 'update'),
   'the signed-out role has no insert or update at all');
+
+-- Asked a second way, on a topic nothing else has touched, and with the read rule widened for a
+-- moment (this transaction is rolled back): the delete and update rules must refuse on their own,
+-- not because the read rule happens to hide the row.
+reset role;
+create policy "test only: everything is visible" on public.collections
+  for select to authenticated using (true);
+set local role authenticated;
+select pg_temp.sign_in('e0000000-0000-0000-0000-000000000001', false);
+select is(pg_temp.removed('ec000000-0000-0000-0000-000000000003'), 0,
+  'another student''s topic cannot be deleted, even when it can be seen');
+select is(pg_temp.renamed('ec000000-0000-0000-0000-000000000003'), 0,
+  'nor renamed, even when it can be seen');
 
 select * from finish();
 rollback;

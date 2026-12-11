@@ -37,7 +37,12 @@ export function GoogleSignIn({ next, mode }: GoogleSignInProps) {
     setPending(true);
     setFailed(false);
     const auth = browserClient().auth;
-    const options = { redirectTo: authCallbackUrl(siteUrl(), next) };
+    const options = {
+      redirectTo: authCallbackUrl(siteUrl(), next),
+      // Always show Google's account chooser. Without it, a visitor who signed out of LitLens but
+      // not out of Google is approved again at once, which looks like never having signed out.
+      queryParams: { prompt: "select_account" },
+    };
     const { error } =
       mode === "link"
         ? await auth.linkIdentity({ provider: "google", options })

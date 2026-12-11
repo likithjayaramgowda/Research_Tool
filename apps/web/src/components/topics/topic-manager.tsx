@@ -134,18 +134,15 @@ export function TopicManager() {
       <Dialog open={open === "delete"} onOpenChange={(next) => !next && !busy && show(null)}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>{draft("Delete this topic?")}</DialogTitle>
+            <DialogTitle className="break-words">
+              {draft(
+                `Delete '${current.name}' and its ${papers} ${papers === 1 ? "paper" : "papers"}?`,
+              )}
+            </DialogTitle>
             <DialogDescription>
-              {papers === 1
-                ? draft(
-                    "Its 1 paper and any saved questions are deleted too. This can't be undone.",
-                  )
-                : draft(
-                    `Its ${papers} papers and any saved questions are deleted too. This can't be undone.`,
-                  )}
+              {draft("Its saved questions and answers are deleted too. This can't be undone.")}
             </DialogDescription>
           </DialogHeader>
-          <p className="font-heading text-sm font-semibold break-words">{current.name}</p>
           {failure && (
             <p role="alert" className="text-alert text-sm">
               {topicMessage(failure)}

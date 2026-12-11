@@ -131,8 +131,10 @@ test.describe("a student's topics", { tag: "@ci" }, () => {
 
     // With a paper in it, deleting asks first, and Cancel keeps everything.
     await library(page).getByRole("button", { name: "Delete topic" }).click();
-    const question = page.getByRole("dialog", { name: "Delete this topic?" });
-    await expect(question).toContainText("Its 1 paper");
+    const question = page.getByRole("dialog", {
+      name: "Delete 'Sleep and memory' and its 1 paper?",
+    });
+    await expect(question).toBeVisible();
     await question.getByRole("button", { name: "Cancel" }).click();
     await expect(row(page, name)).toBeVisible();
     await library(page).getByRole("button", { name: "Delete topic" }).click();
@@ -209,16 +211,26 @@ test.describe("a student's topics", { tag: "@ci" }, () => {
         await shot("topic-empty");
         await pane
           .locator('input[type="file"]')
-          .setInputFiles(testPdf("normal", "Water vapour on a hot Jupiter.pdf"));
-        await expect(pane.getByTestId("library-paper")).toContainText("waiting to be processed");
+          .setInputFiles([
+            testPdf("normal", "Water vapour on a hot Jupiter.pdf"),
+            testPdf("normal", "Clouds on a warm Neptune.pdf"),
+          ]);
+        await expect(pane.getByTestId("library-paper")).toHaveCount(2);
+        await expect(pane.getByTestId("library-paper").last()).toContainText(
+          "waiting to be processed",
+        );
         await pane.getByRole("button", { name: "Delete topic" }).click();
-        await expect(page.getByRole("dialog", { name: "Delete this topic?" })).toBeVisible();
+        await expect(
+          page.getByRole("dialog", { name: "Delete 'Exoplanet atmospheres' and its 2 papers?" }),
+        ).toBeVisible();
         await shot("topic-delete");
         await page
-          .getByRole("dialog", { name: "Delete this topic?" })
+          .getByRole("dialog", { name: "Delete 'Exoplanet atmospheres' and its 2 papers?" })
           .getByRole("button", { name: "Delete topic" })
           .click();
-        await expect(page.getByRole("dialog", { name: "Delete this topic?" })).toHaveCount(0);
+        await expect(
+          page.getByRole("dialog", { name: "Delete 'Exoplanet atmospheres' and its 2 papers?" }),
+        ).toHaveCount(0);
         await context.close();
       });
     }
