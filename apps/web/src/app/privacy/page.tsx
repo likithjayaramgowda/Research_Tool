@@ -43,8 +43,8 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     paragraphs: [
       // D5
       "When you ask a question, the question and the passages from your papers that best match it are sent to Groq, whose language models write the answer. Groq handles them under its own terms and privacy policy.",
-      // Architecture: traces store question and chunk IDs, not paper text
-      "LitLens keeps diagnostic traces of requests so that problems can be found. A trace records identifiers, such as the IDs of a question and of the passages used, not the text of your papers.",
+      // D23, D9
+      "In your own library, a question and its answer are saved with the topic you asked in. Server logs record that a request happened and how it went, not your question and not the text of your papers.",
     ],
   },
   {
@@ -66,15 +66,26 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     id: "where",
     heading: "Where your data is kept",
     paragraphs: [
-      "Accounts, papers and usage counts are stored with Supabase. The site is hosted on Vercel.",
+      "Accounts, papers, saved questions and usage counts are stored with Supabase. The site is hosted on Vercel.",
+      // ADR 0015, ADR 0017
+      "Uploaded PDFs are read and split into passages on Modal. If a paper carries an arXiv ID, that ID is sent to arXiv to look up its authors and year.",
+    ],
+  },
+  {
+    id: "download",
+    heading: "Downloading your data",
+    paragraphs: [
+      // 4.4
+      "If you are signed in, the account menu has Download my data. It gives you a JSON file with your topics, the titles of your papers, and your saved questions and answers. It does not include the PDFs.",
     ],
   },
   {
     id: "deletion",
     heading: "Deleting your account",
     paragraphs: [
-      // 4.4: no date promised
-      "Deleting your account yourself is not available yet. It is planned for a later release, and no date has been set.",
+      // 4.4, D22
+      "If you are signed in, the account menu has Delete my account. It asks you to type the words, then removes every topic, paper, stored file, passage, saved question and answer and usage count, and finally the account itself. It usually finishes within a minute, and otherwise within about 30 minutes. It cannot be undone.",
+      "Totals that do not say who, such as how many papers the whole site processed in a month, are kept. Logs kept by the services named above are not removed by this; they expire on those services' own schedules.",
     ],
   },
 ];
@@ -89,10 +100,10 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-16 sm:px-8">
         <article className="max-w-[70ch]">
           <h1 className="text-3xl">Privacy policy</h1>
-          <p className="reading text-graphite mt-3">{draft("Last updated 10 December 2026.")}</p>
+          <p className="reading text-graphite mt-3">{draft("Last updated 12 December 2026.")}</p>
           <p className="reading mt-6">
             {draft(
-              "LitLens is a portfolio prototype built by Likith Jayaram Gowda. This page says what it collects and where that goes. It describes how LitLens is designed to work, and some parts, such as uploading papers and asking questions, are still being built.",
+              "LitLens is a portfolio prototype built by Likith Jayaram Gowda. This page says what it collects and where that goes.",
             )}
           </p>
           {SECTIONS.map((section) => (

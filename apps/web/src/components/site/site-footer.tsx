@@ -16,7 +16,7 @@ export function SiteFooter() {
         >
           Source code on GitHub
         </a>
-        <Link href="/#how-it-works" className="rounded-md underline underline-offset-4">
+        <Link href="/how-it-works" className="rounded-md underline underline-offset-4">
           How it works
         </Link>
         <Link href="/privacy" className="rounded-md underline underline-offset-4">

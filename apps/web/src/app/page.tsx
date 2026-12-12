@@ -115,6 +115,11 @@ export default function Home() {
               </li>
             ))}
           </ol>
+          <p className="reading mt-10">
+            <Link href="/how-it-works" className="rounded-md underline underline-offset-4">
+              {draft("Read how it works, and where it can go wrong")}
+            </Link>
+          </p>
         </section>
 
         <section

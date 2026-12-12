@@ -11,7 +11,7 @@ export function SiteHeader() {
       </Link>
       <nav aria-label="Main" className="flex items-center gap-2 sm:gap-4">
         <Link
-          href="/#how-it-works"
+          href="/how-it-works"
           className="rounded-md px-2 py-1 text-sm underline-offset-4 hover:underline"
         >
           How it works

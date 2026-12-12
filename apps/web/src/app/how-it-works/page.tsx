@@ -1,0 +1,135 @@
+import type { Metadata } from "next";
+
+import { PipelineDiagram } from "@/components/site/pipeline-diagram";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
+import { draft } from "@/lib/copy";
+
+export const metadata: Metadata = {
+  title: "How it works, LitLens",
+  description: "How LitLens reads your papers and answers from them, and where it can go wrong.",
+};
+
+const EVALS_URL = "https://github.com/likithjayaramgowda/Research_Tool/tree/main/evals/results";
+const link = "rounded-md underline underline-offset-4";
+
+// From evals/results/README.md (2026-12-11): 120b, top 10 passages, the baseline run.
+const RESULTS = [
+  { measure: "The passage with the answer is among the 10 found", got: "0.52", target: "0.85" },
+  { measure: "Answer sentences fully supported by their citations", got: "0.72", target: "0.90" },
+  { measure: "Unanswerable questions handled correctly", got: "0.95", target: "0.90" },
+];
+
+export default function HowItWorksPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-16 sm:px-8">
+        <h1 className="text-3xl">{draft("How it works")}</h1>
+        <p className="reading mt-4">
+          {draft(
+            "There are two paths through LitLens. One runs once for each paper you upload. The other runs every time you ask a question. They meet at the stored passages.",
+          )}
+        </p>
+        <PipelineDiagram />
+
+        <Section id="citations" title={draft("Why every sentence has a citation")}>
+          <p className="reading">
+            {draft(
+              "A language model can write a fluent sentence that no paper says. So LitLens gives the model numbered passages, asks it to cite one for every sentence, and then checks the reply with ordinary code. A sentence that cites nothing, cites a passage that was not sent, or quotes words that passage does not contain is removed. If none are left, or more than half failed, you get no answer. Choosing a citation shows you the passage on its page, so you can check it yourself.",
+            )}
+          </p>
+        </Section>
+
+        <Section id="scope" title={draft("What topics and @-mentions do")}>
+          <p className="reading">
+            {draft(
+              "A topic is its own library. A question searches only the papers of the topic you have chosen, so papers from another project cannot get into the answer.",
+            )}
+          </p>
+          <p className="reading mt-3">
+            {draft(
+              "Typing @ and choosing a paper narrows a question to it: all ten passages come from that paper. With two to five papers, the ten places are split evenly between them, so a comparison sees every side. A chosen paper with nothing relevant is left out, and the answer says so.",
+            )}
+          </p>
+        </Section>
+
+        <Section id="limits" title={draft("The limits, honestly")}>
+          <h3 className="text-lg">{draft("The search can miss the passage that answers you")}</h3>
+          <p className="reading mt-2">
+            {draft(
+              "Only ten passages reach the model. If the one that matters is ranked eleventh, the answer is written without it: it may say it can't find something your papers do contain, or answer from a weaker passage. “I can't find this” reports what the search found. It does not prove your papers are silent.",
+            )}
+          </p>
+          <h3 className="mt-6 text-lg">{draft("A citation is not proof")}</h3>
+          <p className="reading mt-2">
+            {draft(
+              "The checks show that a sentence points at a passage that was really sent. They cannot show that the passage supports what the sentence says. The model can read it wrongly, or add a familiar detail the paper never states. Read the passage before you rely on the sentence.",
+            )}
+          </p>
+          <h3 className="mt-6 text-lg">{draft("What the tests measured")}</h3>
+          <p className="reading mt-2">
+            {draft(
+              "A set of 40 questions the demo papers answer and 20 they don't, run once on 11 December 2026:",
+            )}
+          </p>
+          <table className="border-rule mt-4 w-full max-w-[70ch] border-collapse text-sm">
+            <thead>
+              <tr className="border-rule border-b text-left">
+                <th scope="col" className="py-2 pr-4 font-semibold">
+                  {draft("Measure")}
+                </th>
+                <th scope="col" className="py-2 pr-4 font-semibold">
+                  {draft("Measured")}
+                </th>
+                <th scope="col" className="py-2 font-semibold">
+                  {draft("Target")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {RESULTS.map((row) => (
+                <tr key={row.measure} className="border-rule border-b">
+                  <th scope="row" className="py-2 pr-4 text-left font-normal">
+                    {draft(row.measure)}
+                  </th>
+                  <td className="py-2 pr-4">{row.got}</td>
+                  <td className="py-2">{row.target}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="reading mt-4">
+            {draft(
+              "Two of the three are below target. The second is probably lower than shown, because the model used as judge accepted some sentences it should not have. These 60 questions were also used to tune settings, which flatters the numbers.",
+            )}{" "}
+            <a href={EVALS_URL} className={link}>
+              {draft("Read the full results on GitHub")}
+            </a>
+            .
+          </p>
+        </Section>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={`${id}-heading`} className="mt-12 max-w-[70ch]">
+      <h2 id={`${id}-heading`} className="mb-4 text-xl">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
