@@ -51,9 +51,11 @@ select n, name, ok, actual from (values
  (6, 'the papers bucket is private',
      (select public from storage.buckets where id = 'papers') = false,
      (select public::text from storage.buckets where id = 'papers')),
- (7, 'exactly one demo collection exists',
-     (select count(*) from public.collections where is_demo) = 1,
-     (select count(*)::text from public.collections where is_demo)),
+ (7, 'every demo topic has a slug, and the first one is published (D40)',
+     not exists (select 1 from public.collections where is_demo and slug is null)
+     and exists (select 1 from public.collections where is_demo and slug = 'rag' and published),
+     (select coalesce(string_agg(format('%s=%s', slug, published), ',' order by position), 'none')
+        from public.collections where is_demo)),
  (8, 'the only SECURITY DEFINER functions in public are handle_new_user and record_usage (D22)',
      (select array_agg(p.proname::text order by p.proname) from pg_proc p
        where p.pronamespace = 'public'::regnamespace and p.prosecdef) = array['handle_new_user', 'record_usage'],
