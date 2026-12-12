@@ -47,3 +47,13 @@ export function runWorker(paperId: string, pause = 0): Promise<WorkerOutcome> {
     });
   });
 }
+
+/** The worker's deletion run, as Modal would start it (local Supabase only). */
+export function runDeletions(): { accounts: number; failed: number } {
+  const args = ["run", "python", "-m", "litlens_worker.local", "--delete-accounts"];
+  const out = execFileSync("uv", [...args, "--parser", "pdfium"], { cwd: ROOT });
+  return JSON.parse(String(out).trim().split("\n").at(-1) ?? "") as {
+    accounts: number;
+    failed: number;
+  };
+}

@@ -33,6 +33,8 @@ export const PAGES: {
   },
   { name: "design", path: "/design", state: NO_SESSION },
   { name: "privacy", path: "/privacy", state: NO_SESSION },
+  { name: "how-it-works", path: "/how-it-works", state: NO_SESSION },
+  { name: "account-deleted", path: "/account-deleted", state: NO_SESSION, ready: "main h1" },
 ];
 
 export const THEMES = ["light", "dark"] as const;

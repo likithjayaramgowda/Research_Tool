@@ -23,11 +23,12 @@ test.describe("the privacy policy", { tag: "@ci" }, () => {
       "Groq",
       "Cloudflare Turnstile",
       "not the text of your papers",
-      "not available yet",
+      "Download my data",
+      "Delete my account",
     ]) {
       expect(text, `the policy no longer says "${phrase}"`).toContain(phrase);
     }
-    // Placeholder wording is wrapped in draft(), so no marker may show (D29), and no date is promised.
+    // Placeholder wording is wrapped in draft(), so no marker may show (D29).
     expect(text).not.toContain("TODO(copy)");
     await expect(page.getByTestId("privacy-contact").getByRole("link").first()).toBeVisible();
   });
