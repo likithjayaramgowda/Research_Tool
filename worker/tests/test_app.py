@@ -98,6 +98,29 @@ def test_the_backstop_finishes_deletions_only_if_one_was_asked_for(
     assert len(calls) == started
 
 
+@pytest.mark.parametrize(("pending", "started"), [([], []), (["a"], ["deletion"])])
+def test_the_backstop_looks_for_an_unfinished_deletion_every_time(
+    monkeypatch: pytest.MonkeyPatch, pending: list[str], started: list[str]
+) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "http://db")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    spawned: list[str] = []
+
+    def no_jobs(_self: object) -> int:
+        return 0
+
+    def asked(_self: object) -> list[str]:
+        return pending
+
+    monkeypatch.setattr("litlens_worker.store.SupabaseStore.waiting", no_jobs)
+    monkeypatch.setattr("litlens_worker.deletion.DeletionStore.pending", asked)
+    monkeypatch.setattr(
+        app, "delete_accounts", SimpleNamespace(spawn=lambda: spawned.append("deletion"))
+    )
+    assert app.backstop.local() == 0
+    assert spawned == started
+
+
 def test_the_deletion_wrapper_uses_the_workers_service_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
