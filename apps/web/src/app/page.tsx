@@ -1,14 +1,10 @@
 import Link from "next/link";
 
-import { ComparisonTable } from "@/components/litlens/comparison-table";
 import { DemoLoop } from "@/components/litlens/demo-loop";
-import { GapGrid } from "@/components/litlens/gap-grid";
 import { HeroLens } from "@/components/litlens/hero-lens";
-import { PaperCard } from "@/components/litlens/paper-card";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { buttonVariants } from "@/components/ui/button";
-import { comparison, gapCheck, papers } from "@/lib/fixtures";
 import { draft } from "@/lib/copy";
 
 const STEPS = [
@@ -16,7 +12,7 @@ const STEPS = [
     title: "Upload",
     // The limits are R4 and must stay right: 50 MB in all, 20 MB per file.
     body: draft(
-      "Add up to 30 papers (50 MB in all, 20 MB per file) to a private workspace. LitLens reads every one and builds a paper card for it.",
+      "Add up to 30 papers (50 MB in all, 20 MB per file) to a private workspace. LitLens reads every one, page by page.",
     ),
   },
   {
@@ -26,27 +22,6 @@ const STEPS = [
   {
     title: "Check",
     body: "Choose a chip and the source sheet scrolls to the exact passage and highlights it. If the answer is not in your papers, LitLens tells you.",
-  },
-];
-
-const FEATURES = [
-  {
-    id: "feature-cards",
-    title: "Paper cards",
-    body: "Each paper boiled down to its question, method, data, findings and limitations, so you can tell at a glance whether to read it closely.",
-    preview: <PaperCard paper={papers[0]} />,
-  },
-  {
-    id: "feature-compare",
-    title: "Compare papers",
-    body: "The same few facts for every paper, side by side, so differences in design and sample stand out.",
-    preview: <ComparisonTable rows={comparison} />,
-  },
-  {
-    id: "feature-gaps",
-    title: "Gap Check",
-    body: "Write down your own research idea. LitLens breaks it into parts and shows which ones your papers already study, and which nobody does yet.",
-    preview: <GapGrid data={gapCheck} />,
   },
 ];
 
@@ -120,30 +95,6 @@ export default function Home() {
               {draft("Read how it works, and where it can go wrong")}
             </Link>
           </p>
-        </section>
-
-        <section
-          aria-labelledby="more-heading"
-          className="mx-auto flex w-full max-w-6xl flex-col gap-20 px-4 py-16 sm:px-8"
-        >
-          <h2 id="more-heading" className="text-2xl">
-            More than answers
-          </h2>
-          {FEATURES.map((feature) => (
-            <section
-              key={feature.id}
-              aria-labelledby={feature.id}
-              className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-12"
-            >
-              <div className="flex max-w-md flex-col gap-3">
-                <h3 id={feature.id} className="text-xl">
-                  {feature.title}
-                </h3>
-                <p className="reading text-base">{feature.body}</p>
-              </div>
-              <div className="min-w-0">{feature.preview}</div>
-            </section>
-          ))}
         </section>
       </main>
       <SiteFooter />

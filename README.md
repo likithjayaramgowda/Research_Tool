@@ -3,11 +3,10 @@
 Ask questions of your research papers and get answers with a citation on every sentence.
 
 LitLens is a RAG (retrieval-augmented generation) web app for research students. Upload up to 30
-papers to a private workspace, then ask questions answered only from those papers. It also builds
-paper cards, finds research gaps, and checks how relevant each paper is to your topic.
+papers to a private workspace, then ask questions answered only from those papers.
 
-> **Status:** working prototype: sign-in, uploads, cited answers and a demo library. Paper cards
-> and research gaps are not built yet. This is a portfolio project, not a product.
+> **Status:** working prototype: sign-in, uploads, cited answers and a demo library. This is a
+> portfolio project, not a product.
 
 ## Repo layout
 | Folder | What it is |

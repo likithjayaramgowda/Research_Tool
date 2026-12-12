@@ -183,8 +183,7 @@ Code: `lib/citation.ts`, `components/citation/` (provider and menu).
 - **`/` landing.** Hero with the headline and the live demo loop. Below it, a working example of
   the lens (plays once about 0.9 s after load, then waits; if the visitor chooses a chip first, it never plays). "Try the
   demo" goes to `/demo`, "Sign in with Google" to the `/sign-in` placeholder. Then "How it works"
-  (upload, ask, check), then previews built from the real components (paper card, comparison
-  table, Gap Check), then the footer.
+  (upload, ask, check), then the footer. Nothing on it claims a feature that is not built.
 - **`/demo` and `/app`.** The reading desk. Library (paper rows and the dropzone) on the left,
   Conversation in the middle. The **source drawer** is closed until a citation or a paper is
   chosen (D38): a side panel from 1024px, the whole screen below that. It holds the paper's page
