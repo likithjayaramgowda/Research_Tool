@@ -5,21 +5,31 @@ import path from "node:path";
 
 import { THEMES, VIEWPORTS } from "./pages";
 import { NO_SESSION, PORT } from "./support/env";
-import { asSession, newUserCookies, sessionFromCookies, supabaseUrl } from "./support/supabase";
-import { runDeletions, testPdf } from "./support/worker";
+import {
+  asSession,
+  newUserCookies,
+  sessionFromCookies,
+  staleUserCookies,
+  supabaseUrl,
+} from "./support/supabase";
+import { runDeletions, runWorker, testPdf } from "./support/worker";
 
 // Delete my account and Download my data (slice 4.4), through the real database, API and worker.
 
 const SHOTS = path.resolve(__dirname, "../../../docs/screenshots");
 
-async function newStudent(browser: Browser, options: Parameters<Browser["newContext"]>[0] = {}) {
+async function newStudent(
+  browser: Browser,
+  options: Parameters<Browser["newContext"]>[0] = {},
+  signIn: () => ReturnType<typeof newUserCookies> = newUserCookies,
+) {
   const context = await browser.newContext({
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 900 },
     storageState: { cookies: [], origins: [] },
     ...options,
   });
-  const cookies = await newUserCookies();
+  const cookies = await signIn();
   await context.addCookies(
     cookies.map((c) => ({ ...c, domain: "localhost", path: "/", sameSite: "Lax" as const })),
   );
@@ -47,6 +57,10 @@ async function openDeletion(page: Page) {
 }
 
 test.describe("a student's data", { tag: "@ci" }, () => {
+  // One at a time: two tests here run the deletion worker, which takes every waiting request, and
+  // two runs over the same account would count one of them as failed.
+  test.describe.configure({ mode: "default" });
+
   test("Download my data holds their topics, titles and saved questions, and nobody else's", async ({
     browser,
     request,
@@ -58,6 +72,18 @@ test.describe("a student's data", { tag: "@ci" }, () => {
       [me, "mine"],
     ] as const) {
       await upload(student.page, `${word}.pdf`);
+      const [paper] = (await (
+        await request.get(
+          `${supabaseUrl()}/rest/v1/papers?select=id&original_filename=eq.${word}.pdf`,
+          { headers: asSession(student.session) },
+        )
+      ).json()) as { id: string }[];
+      expect((await runWorker(paper.id)).result).toBe("ready");
+      const [chunk] = (await (
+        await request.get(`${supabaseUrl()}/rest/v1/chunks?select=id&paper_id=eq.${paper.id}`, {
+          headers: asSession(student.session),
+        })
+      ).json()) as { id: string }[];
       const headers = asSession(student.session);
       const [topic] = (await (
         await request.get(
@@ -67,7 +93,13 @@ test.describe("a student's data", { tag: "@ci" }, () => {
       ).json()) as { id: string }[];
       for (const row of [
         { role: "user", content: `question of ${word}` },
-        { role: "assistant", content: `answer of ${word}`, model: "m", prompt_version: "p" },
+        {
+          role: "assistant",
+          content: `answer of ${word}`,
+          answer: [{ id: "s1", text: `answer of ${word}`, citations: [chunk.id] }],
+          model: "m",
+          prompt_version: "p",
+        },
       ]) {
         const saved = await request.post(`${supabaseUrl()}/rest/v1/messages`, {
           headers,
@@ -88,13 +120,20 @@ test.describe("a student's data", { tag: "@ci" }, () => {
       topics: {
         name: string;
         papers: { file_name: string }[];
-        saved_questions: { question: string; answer: string }[];
+        saved_questions: {
+          question: string;
+          answer: string;
+          sentences: { citations: { file_name: string; page_start: number }[] }[];
+        }[];
       }[];
     };
     expect(data.topics.map((t) => t.name)).toEqual(["My papers"]);
     expect(data.topics[0].papers.map((p) => p.file_name)).toEqual(["mine.pdf"]);
     expect(data.topics[0].saved_questions).toMatchObject([
       { question: "question of mine", answer: "answer of mine" },
+    ]);
+    expect(data.topics[0].saved_questions[0].sentences[0].citations).toMatchObject([
+      { file_name: "mine.pdf", page_start: 1 },
     ]);
     expect(text).not.toContain("theirs");
     await other.context.close();
@@ -167,6 +206,40 @@ test.describe("a student's data", { tag: "@ci" }, () => {
     await me.context.close();
   });
 
+  test("a sign-in older than 15 minutes is asked to sign in again", async ({ browser }) => {
+    const me = await newStudent(browser, {}, staleUserCookies);
+    await openDeletion(me.page);
+    await expect(dialog(me.page)).toContainText("within the last 15 minutes");
+    await expect(dialog(me.page).getByRole("textbox")).toHaveCount(0);
+    // No Google here: catch the departure and look at where it was going.
+    let left: URL | null = null;
+    await me.page.route("**/auth/v1/authorize**", async (route) => {
+      left = new URL(route.request().url());
+      await route.fulfill({ body: "Google" });
+    });
+    await dialog(me.page).getByRole("button", { name: "Sign in with Google again" }).click();
+    await expect.poll(() => left?.searchParams.get("provider")).toBe("google");
+    expect(left!.searchParams.get("redirect_to")).toContain("/auth/callback?next=%2Fapp");
+    expect(left!.searchParams.get("login_hint")).toBe(me.session.user.email);
+    expect(left!.searchParams.get("scopes")).toBeNull();
+    await me.context.close();
+  });
+
+  test("the server's refusal wins even if the dialog thought the sign-in was recent", async ({
+    browser,
+  }) => {
+    const me = await newStudent(browser, {}, staleUserCookies);
+    await me.page.route("**/rest/v1/rpc/signed_in_recently", (route) =>
+      route.fulfill({ json: true }),
+    );
+    await openDeletion(me.page);
+    await dialog(me.page).getByRole("textbox").fill("delete my account");
+    await dialog(me.page).getByRole("button", { name: "Delete my account" }).click();
+    await expect(dialog(me.page)).toContainText("within the last 15 minutes");
+    await expect(menu(me.page)).toBeVisible();
+    await me.context.close();
+  });
+
   test("a demo session is offered neither", async ({ page }) => {
     await page.goto("/demo");
     await menu(page).click();
@@ -175,24 +248,46 @@ test.describe("a student's data", { tag: "@ci" }, () => {
     await expect(page.getByRole("menuitem", { name: "Download my data" })).toHaveCount(0);
   });
 
+  async function shoot(
+    browser: Browser,
+    theme: (typeof THEMES)[number],
+    viewport: (typeof VIEWPORTS)[number],
+    name: string,
+    signIn: () => ReturnType<typeof newUserCookies>,
+  ) {
+    const me = await newStudent(
+      browser,
+      {
+        viewport: { width: viewport.width, height: viewport.height },
+        colorScheme: theme,
+        reducedMotion: "reduce",
+      },
+      signIn,
+    );
+    await openDeletion(me.page);
+    const ready =
+      signIn === staleUserCookies
+        ? dialog(me.page).getByRole("button", { name: "Sign in with Google again" })
+        : dialog(me.page).getByRole("textbox");
+    await expect(ready).toBeVisible();
+    await me.page.evaluate(() => document.fonts.ready);
+    await me.page.screenshot({
+      path: path.join(SHOTS, `${name}-${theme}-${viewport.name}.png`),
+    });
+    const results = await new AxeBuilder({ page: me.page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+    await me.context.close();
+  }
+
   for (const theme of THEMES) {
     for (const viewport of VIEWPORTS) {
       test(`the delete dialog ${theme} ${viewport.name}px`, async ({ browser }) => {
-        const me = await newStudent(browser, {
-          viewport: { width: viewport.width, height: viewport.height },
-          colorScheme: theme,
-          reducedMotion: "reduce",
-        });
-        await openDeletion(me.page);
-        await me.page.evaluate(() => document.fonts.ready);
-        await me.page.screenshot({
-          path: path.join(SHOTS, `delete-account-${theme}-${viewport.name}.png`),
-        });
-        const results = await new AxeBuilder({ page: me.page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
-        expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
-        await me.context.close();
+        await shoot(browser, theme, viewport, "delete-account", newUserCookies);
+      });
+      test(`the sign-in-again dialog ${theme} ${viewport.name}px`, async ({ browser }) => {
+        await shoot(browser, theme, viewport, "delete-account-sign-in", staleUserCookies);
       });
     }
   }

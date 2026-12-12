@@ -35,6 +35,10 @@ class SupabaseError(Exception):
 MonthlyRefusal = Literal["processing_full", "student_limit_reached"]
 
 
+class SignInAgainError(Exception):
+    """The caller signed in too long ago to delete their account (slice 4.4)."""
+
+
 class ProcessingFullError(Exception):
     """A month's processing places are gone, so this upload cannot be queued (D39)."""
 
@@ -163,8 +167,10 @@ class UserSupabase:
     # ── account (slice 4.4) ─────────────────────────────────────────────────────────────────
     def request_account_deletion(self) -> None:
         """Record that this user wants their own account deleted. It names no one: the database
-        takes the account from the token."""
+        takes the account from the token, and refuses a sign-in older than 15 minutes."""
         reply = self._call("POST", "/rest/v1/rpc/request_account_deletion", {})
+        if reply.status == 403 and error_message(reply) == "sign_in_again":
+            raise SignInAgainError
         if reply.status not in (200, 204):
             raise SupabaseError(f"the deletion was not recorded: {reply.status}")
 

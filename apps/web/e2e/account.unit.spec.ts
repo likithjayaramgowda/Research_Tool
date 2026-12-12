@@ -5,20 +5,29 @@ import {
   DeletionError,
   isGone,
   requestDeletion,
+  SignInAgainError,
   waitUntilGone,
 } from "../src/lib/account/delete";
 import {
   buildExport,
+  citer,
   collectData,
+  IDS_PER_READ,
   pairMessages,
   readAll,
   type MessageRow,
 } from "../src/lib/account/export";
 
-const message = (role: "user" | "assistant", content: string, topic = "t1"): MessageRow => ({
+const message = (
+  role: "user" | "assistant",
+  content: string,
+  topic = "t1",
+  cites: string[] = [],
+): MessageRow => ({
   collection_id: topic,
   role,
   content,
+  answer: role === "assistant" ? [{ text: content, citations: cites }] : null,
   created_at: "2026-12-12T10:00:00Z",
 });
 
@@ -48,6 +57,14 @@ test.describe("asking and waiting", () => {
   test("a refusal is an error", async () => {
     const send = (async () => new Response("{}", { status: 502 })) as typeof fetch;
     await expect(requestDeletion("tok", send)).rejects.toThrow(DeletionError);
+  });
+
+  test("an old sign-in is told apart from a failure", async () => {
+    const send = (async () =>
+      new Response(JSON.stringify({ detail: { code: "sign_in_again" } }), {
+        status: 403,
+      })) as typeof fetch;
+    await expect(requestDeletion("tok", send)).rejects.toThrow(SignInAgainError);
   });
 
   test("only 'no such user' means the account is gone", () => {
@@ -84,16 +101,39 @@ test.describe("asking and waiting", () => {
 
 test.describe("the download", () => {
   test("pairs each question with the answer after it", () => {
-    const paired = pairMessages([
-      message("user", "one"),
-      message("user", "two"),
-      message("assistant", "answer two"),
-      message("assistant", "stray"),
-    ]);
+    const paired = pairMessages(
+      [
+        message("user", "one"),
+        message("user", "two"),
+        message("assistant", "answer two"),
+        message("assistant", "stray"),
+      ],
+      citer([], []),
+    );
     expect(paired.map((p) => [p.question, p.answer])).toEqual([
       ["one", null],
       ["two", "answer two"],
     ]);
+  });
+
+  test("a citation names its paper and pages, or nothing if the paper is gone", () => {
+    const paper = { id: "p1", collection_id: "t1", title: "On Sleep", created_at: "c" };
+    const cite = citer(
+      [{ ...paper, original_filename: "s.pdf" }],
+      [
+        { id: "k1", paper_id: "p1", page_start: 3, page_end: 4 },
+        { id: "demo", paper_id: "not-mine", page_start: 1, page_end: 1 },
+      ],
+    );
+    expect(cite("k1")).toEqual({
+      paper: "On Sleep",
+      file_name: "s.pdf",
+      page_start: 3,
+      page_end: 4,
+    });
+    const nothing = { paper: null, file_name: null, page_start: null, page_end: null };
+    expect(cite("gone")).toEqual(nothing);
+    expect(cite("demo")).toEqual(nothing);
   });
 
   test("files papers and questions under their own topic", () => {
@@ -102,8 +142,9 @@ test.describe("the download", () => {
         { id: "t1", name: "Sleep", created_at: "a" },
         { id: "t2", name: "Memory", created_at: "b" },
       ],
-      [{ collection_id: "t2", title: null, original_filename: "m.pdf", created_at: "c" }],
+      [{ id: "p", collection_id: "t2", title: null, original_filename: "m.pdf", created_at: "c" }],
       [message("user", "why?", "t1")],
+      [],
       new Date("2026-12-12T00:00:00Z"),
     );
     expect(data.exported_at).toBe("2026-12-12T00:00:00.000Z");
@@ -161,6 +202,26 @@ test.describe("the download", () => {
       "collections owner_id=me",
       "papers collection_id in t1",
       "messages collection_id in t1",
+    ]);
+  });
+
+  test("asks for cited passages once each, a hundred at a time", async () => {
+    const ids = Array.from({ length: IDS_PER_READ + 1 }, (_, i) => `k${i}`);
+    const filters: string[] = [];
+    const client = fakeClient(
+      {
+        collections: [{ id: "t1", name: "Sleep", created_at: "a" }],
+        papers: [],
+        messages: [message("user", "q"), message("assistant", "a", "t1", [...ids, "k0"])],
+        chunks: [],
+      },
+      filters,
+    );
+    await collectData(client, "me");
+    const asked = filters.filter((f) => f.startsWith("chunks id in "));
+    expect(asked.map((f) => f.slice("chunks id in ".length).split(",").length)).toEqual([
+      IDS_PER_READ,
+      1,
     ]);
   });
 

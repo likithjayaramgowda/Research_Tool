@@ -99,3 +99,23 @@ def test_the_words_are_the_ones_the_web_app_asks_for() -> None:
     web = account.__file__.split("/api/")[0] + "/apps/web/src/lib/account/delete.ts"
     with open(web) as source:
         assert f'"{account.CONFIRMATION}"' in source.read()
+
+
+@pytest.mark.parametrize(
+    ("reply", "status", "code"),
+    [
+        (Reply(403, {"code": "PT403", "message": "sign_in_again"}), 403, "sign_in_again"),
+        (Reply(403, {"code": "42501", "message": "no"}), 502, "supabase_unavailable"),
+    ],
+)
+def test_an_old_sign_in_is_told_apart_from_a_fault(
+    supabase: FakeSupabase,
+    pokes: list[Mapping[str, str]],
+    reply: Reply,
+    status: int,
+    code: str,
+) -> None:
+    supabase.deletion = reply
+    response = ask()
+    assert (response.status_code, response.json()["detail"]["code"]) == (status, code)
+    assert not pokes

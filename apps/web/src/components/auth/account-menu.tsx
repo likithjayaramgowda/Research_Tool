@@ -88,7 +88,11 @@ export function AccountMenu() {
       </DropdownMenu>
       <form ref={signOut} action="/auth/sign-out" method="post" hidden />
       {!viewer.isAnonymous && (
-        <DeleteAccountDialog open={deleting} onClose={() => setDeleting(false)} />
+        <DeleteAccountDialog
+          open={deleting}
+          email={viewer.email ?? null}
+          onClose={() => setDeleting(false)}
+        />
       )}
     </>
   );

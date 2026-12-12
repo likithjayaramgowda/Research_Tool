@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import { createServerClient } from "@supabase/ssr";
@@ -55,6 +56,35 @@ export async function newUserCookies(): Promise<StateCookie[]> {
     options: { captchaToken: TURNSTILE_TEST_TOKEN },
   });
   if (error || !data.session) throw new Error(`sign-up failed: ${error?.message}`);
+  return jar.filter((cookie) => cookie.value !== "");
+}
+
+/**
+ * A student whose sign-in is 16 minutes old: the local database is told so, then the token is
+ * refreshed, as it would be for a browser left open.
+ */
+export async function staleUserCookies(): Promise<StateCookie[]> {
+  const cookies = await newUserCookies();
+  const { access_token, refresh_token } = await sessionFromCookies(cookies);
+  const claims = JSON.parse(Buffer.from(access_token.split(".")[1], "base64url").toString()) as {
+    session_id: string;
+  };
+  execFileSync("docker", [
+    ..."exec supabase_db_litlens psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c".split(" "),
+    "update auth.mfa_amr_claims set created_at = now() - interval '16 minutes', " +
+      `updated_at = now() - interval '16 minutes' where session_id = '${claims.session_id}'`,
+  ]);
+  const jar: StateCookie[] = [];
+  const client = createServerClient(supabaseUrl(), anonKey(), {
+    cookies: {
+      getAll: () => cookies,
+      setAll: (set) => {
+        for (const { name, value } of set) jar.push({ name, value });
+      },
+    },
+  });
+  const { error } = await client.auth.refreshSession({ refresh_token });
+  if (error) throw new Error(`refresh failed: ${error.message}`);
   return jar.filter((cookie) => cookie.value !== "");
 }
 

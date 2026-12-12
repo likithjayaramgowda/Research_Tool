@@ -15,6 +15,7 @@ export interface TopicRow {
 }
 
 export interface PaperRow {
+  id: string;
   collection_id: string;
   title: string | null;
   original_filename: string;
@@ -25,7 +26,24 @@ export interface MessageRow {
   collection_id: string;
   role: "user" | "assistant";
   content: string;
+  /** Saved answers only: each sentence with the ids of the passages it cites. */
+  answer: { text: string; citations: string[] }[] | null;
   created_at: string;
+}
+
+export interface ChunkRow {
+  id: string;
+  paper_id: string;
+  page_start: number;
+  page_end: number;
+}
+
+/** Where a sentence came from. All null if that paper has since been deleted. */
+export interface Citation {
+  paper: string | null;
+  file_name: string | null;
+  page_start: number | null;
+  page_end: number | null;
 }
 
 export interface SavedQuestion {
@@ -33,6 +51,8 @@ export interface SavedQuestion {
   question: string;
   /** Null if the question was saved but its answer could not be. */
   answer: string | null;
+  /** The answer sentence by sentence, each with what it cites. */
+  sentences: { text: string; citations: Citation[] }[];
 }
 
 export interface DataExport {
@@ -46,25 +66,53 @@ export interface DataExport {
 }
 
 /** Questions and answers are saved as two rows, question first: put each pair together. */
-export function pairMessages(rows: MessageRow[]): SavedQuestion[] {
+export function pairMessages(
+  rows: MessageRow[],
+  cite: (chunkId: string) => Citation,
+): SavedQuestion[] {
   const saved: SavedQuestion[] = [];
   for (const row of rows) {
     const last = saved.at(-1);
     if (row.role === "user") {
-      saved.push({ asked_at: row.created_at, question: row.content, answer: null });
+      saved.push({ asked_at: row.created_at, question: row.content, answer: null, sentences: [] });
     } else if (last && last.answer === null) {
       last.answer = row.content;
+      last.sentences = (row.answer ?? []).map((sentence) => ({
+        text: sentence.text,
+        citations: sentence.citations.map(cite),
+      }));
     }
   }
   return saved;
+}
+
+/** Turns a cited passage's id into its paper's title and pages. */
+export function citer(papers: PaperRow[], chunks: ChunkRow[]): (chunkId: string) => Citation {
+  const byChunk = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  const byPaper = new Map(papers.map((paper) => [paper.id, paper]));
+  return (chunkId) => {
+    const chunk = byChunk.get(chunkId);
+    const paper = chunk && byPaper.get(chunk.paper_id);
+    if (!chunk || !paper) {
+      return { paper: null, file_name: null, page_start: null, page_end: null };
+    }
+    return {
+      paper: paper.title,
+      file_name: paper.original_filename,
+      page_start: chunk.page_start,
+      page_end: chunk.page_end,
+    };
+  };
 }
 
 export function buildExport(
   topics: TopicRow[],
   papers: PaperRow[],
   messages: MessageRow[],
+  chunks: ChunkRow[],
   now: Date,
 ): DataExport {
+  const cite = citer(papers, chunks);
   return {
     exported_at: now.toISOString(),
     topics: topics.map((topic) => ({
@@ -77,7 +125,10 @@ export function buildExport(
           file_name: paper.original_filename,
           added_at: paper.created_at,
         })),
-      saved_questions: pairMessages(messages.filter((m) => m.collection_id === topic.id)),
+      saved_questions: pairMessages(
+        messages.filter((m) => m.collection_id === topic.id),
+        cite,
+      ),
     })),
   };
 }
@@ -93,6 +144,8 @@ export async function readAll<T>(page: (from: number) => Promise<T[]>): Promise<
 }
 
 const PAGE = 1000;
+/** Passage ids asked for at once: they travel in the address, which has a limit. */
+export const IDS_PER_READ = 100;
 
 function rows<T>(reply: { data: unknown; error: unknown }): T[] {
   if (reply.error || !Array.isArray(reply.data)) throw new Error("your data could not be read");
@@ -126,12 +179,28 @@ export async function collectData(
       ),
     );
   const papers = ids.length
-    ? await inMyTopics<PaperRow>("papers", "collection_id,title,original_filename,created_at")
+    ? await inMyTopics<PaperRow>("papers", "id,collection_id,title,original_filename,created_at")
     : [];
   const messages = ids.length
-    ? await inMyTopics<MessageRow>("messages", "collection_id,role,content,created_at")
+    ? await inMyTopics<MessageRow>("messages", "collection_id,role,content,answer,created_at")
     : [];
-  return buildExport(topics, papers, messages, now);
+  const cited = [
+    ...new Set(messages.flatMap((m) => (m.answer ?? []).flatMap((sentence) => sentence.citations))),
+  ];
+  const chunks: ChunkRow[] = [];
+  // Row-level security decides which of these can be seen: only this student's and the demo's,
+  // and a citation is matched only against this student's own papers.
+  for (let from = 0; from < cited.length; from += IDS_PER_READ) {
+    chunks.push(
+      ...rows<ChunkRow>(
+        await client
+          .from("chunks")
+          .select("id,paper_id,page_start,page_end")
+          .in("id", cited.slice(from, from + IDS_PER_READ)),
+      ),
+    );
+  }
+  return buildExport(topics, papers, messages, chunks, now);
 }
 
 /** Hands the file to the browser to save. */

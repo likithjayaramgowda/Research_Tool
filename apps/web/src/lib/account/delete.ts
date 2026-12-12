@@ -15,9 +15,13 @@ export const DELETED_PATH = "/account-deleted";
  * The API's own refusal here. The dialog cannot cause it (its button waits for the words), so it
  * shares the one "that did not work" sentence.
  */
-export const isAccountCode = (code: string): boolean => code === "confirmation_needed";
+export const isAccountCode = (code: string): boolean =>
+  code === "confirmation_needed" || code === "sign_in_again";
 
 export class DeletionError extends Error {}
+
+/** The database wants a sign-in from the last 15 minutes (public.signed_in_recently). */
+export class SignInAgainError extends DeletionError {}
 
 export async function requestDeletion(
   accessToken: string,
@@ -28,8 +32,12 @@ export async function requestDeletion(
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ confirm: CONFIRMATION }),
   });
+  const answer = (await response.json().catch(() => null)) as {
+    started?: boolean;
+    detail?: { code?: unknown };
+  } | null;
+  if (answer?.detail?.code === "sign_in_again") throw new SignInAgainError();
   if (!response.ok) throw new DeletionError(`the request answered ${response.status}`);
-  const answer = (await response.json().catch(() => null)) as { started?: boolean } | null;
   return { started: answer?.started === true };
 }
 

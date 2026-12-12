@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import httpx2
+import ids
 import pytest
 from student import Student
+from supa import Settings, jwt_claims
 from test_cleanup_local import DEMO, exists, sql
 
 import pdfs
@@ -106,3 +109,49 @@ def test_one_students_account_goes_completely_and_nothing_else_does(
     assert demo_state() == before_demo
     # Nothing left to do.
     assert DeletionStore(store.http).pending().count(gone) == 0
+
+
+def auth_token(settings: Settings, grant: str, body: dict[str, object]) -> dict[str, str]:
+    response = httpx2.post(
+        f"{settings.url}/auth/v1/token?grant_type={grant}",
+        headers={"apikey": settings.anon_key},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_sign_in_older_than_15_minutes_must_be_repeated(
+    make_student: Callable[[], Student], settings: Settings
+) -> None:
+    """Real Auth: the token's sign-in time survives a refresh, and signing in again renews it."""
+    student = make_student()
+    user = student.session.user_id
+    email = sql(f"select email from auth.users where id = '{user}'")
+    password: dict[str, object] = {
+        "email": email,
+        "password": ids.PASSWORD,
+        "gotrue_meta_security": {"captcha_token": "XXXX.DUMMY.TOKEN.XXXX"},
+    }
+    signed = auth_token(settings, "password", password)
+    sql(
+        "update auth.mfa_amr_claims set created_at = now() - interval '16 minutes', "
+        "updated_at = now() - interval '16 minutes' where session_id = "
+        f"'{jwt_claims(str(signed['access_token']))['session_id']}'"
+    )
+    renewed = auth_token(settings, "refresh_token", {"refresh_token": signed["refresh_token"]})
+
+    def ask(token: str) -> tuple[int, str | None]:
+        response = student.api.post(
+            "/api/v1/account/delete",
+            json={"confirm": "delete my account"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        answer: dict[str, dict[str, str]] = response.json()
+        return response.status_code, answer.get("detail", {}).get("code")
+
+    assert ask(renewed["access_token"]) == (403, "sign_in_again")
+    assert owned(user)["request"] == 0
+    # Signing in again is enough.
+    assert ask(auth_token(settings, "password", password)["access_token"]) == (202, None)
+    assert owned(user)["request"] == 1

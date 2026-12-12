@@ -76,7 +76,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "Downloading your data",
     paragraphs: [
       // 4.4
-      "If you are signed in, the account menu has Download my data. It gives you a JSON file with your topics, the titles of your papers, and your saved questions and answers. It does not include the PDFs.",
+      "If you are signed in, the account menu has Download my data. It gives you a JSON file with your topics, the titles of your papers, and your saved questions and answers, with the paper and pages each answer cites. It does not include the PDFs.",
     ],
   },
   {
@@ -84,7 +84,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "Deleting your account",
     paragraphs: [
       // 4.4, D22
-      "If you are signed in, the account menu has Delete my account. It asks you to type the words, then removes every topic, paper, stored file, passage, saved question and answer and usage count, and finally the account itself. It usually finishes within a minute, and otherwise within about 30 minutes. It cannot be undone.",
+      "If you are signed in, the account menu has Delete my account. You need to have signed in within the last 15 minutes, or it asks you to sign in again. It then asks you to type the words, removes every topic, paper, stored file, passage, saved question and answer and usage count, and finally the account itself. It usually finishes within a minute, and otherwise within about 30 minutes. It takes longer if LitLens's monthly processing allowance is spent: the deletion then waits until the allowance renews. It cannot be undone.",
       "Totals that do not say who, such as how many papers the whole site processed in a month, are kept. Logs kept by the services named above are not removed by this; they expire on those services' own schedules.",
     ],
   },

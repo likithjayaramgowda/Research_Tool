@@ -42,7 +42,7 @@ async function Outcome({ searchParams }: { searchParams: Search }) {
       <p className="reading mt-4">
         {queued
           ? draft(
-              "LitLens has your request and has signed you out. The deletion usually finishes within 30 minutes.",
+              "LitLens has your request and has signed you out. The deletion usually finishes within 30 minutes, and takes longer if the monthly processing allowance is spent.",
             )
           : draft("You are signed out. Thank you for trying LitLens.")}
       </p>

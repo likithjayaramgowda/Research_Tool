@@ -3,7 +3,8 @@
 The API cannot delete an account: it holds no service-role key (D22). It records the request with
 the caller's own token, which can only ever name the caller, then pokes the worker, which does the
 deleting (worker/litlens_worker/deletion.py). If the poke is lost, the worker's backstop finds the
-request within thirty minutes.
+request within thirty minutes. The database also refuses a caller who has not signed in within the
+last 15 minutes.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pydantic import BaseModel
 from app import wake
 from app.errors import api_error
 from app.session import CurrentUser, SignedIn
-from app.supabase import SupabaseError
+from app.supabase import SignInAgainError, SupabaseError
 
 router = APIRouter()
 
@@ -46,5 +47,7 @@ def delete_account(request: DeletionRequest, caller: CurrentUser) -> DeletionReq
     """Ask for the caller's account and all its data to be deleted."""
     try:
         return request_deletion(caller, request)
+    except SignInAgainError as error:
+        raise api_error("sign_in_again") from error
     except SupabaseError as error:
         raise api_error("supabase_unavailable") from error

@@ -237,6 +237,13 @@ select n, name, ok, actual from (values
      and not has_function_privilege('authenticated', 'public.pending_account_deletions()', 'execute')
      and has_function_privilege('service_role', 'public.pending_account_deletions()', 'execute')
      and not has_table_privilege('authenticated', 'private.account_deletions', 'select'),
-     'request_account_deletion')
+     'request_account_deletion'),
+ (35, 'deleting an account needs a recent sign-in',
+     (select prosrc like '%signed_in_recently()%' from pg_proc
+       where oid = to_regprocedure('private.request_account_deletion()'))
+     and (select prosrc like '%15 minutes%' and not prosecdef from pg_proc
+       where oid = to_regprocedure('public.signed_in_recently()'))
+     and not has_function_privilege('anon', 'public.signed_in_recently()', 'execute'),
+     'signed_in_recently')
 ) as t(n, name, ok, actual)
 order by n;

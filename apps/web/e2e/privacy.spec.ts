@@ -25,6 +25,8 @@ test.describe("the privacy policy", { tag: "@ci" }, () => {
       "not the text of your papers",
       "Download my data",
       "Delete my account",
+      "within the last 15 minutes",
+      "monthly processing allowance",
     ]) {
       expect(text, `the policy no longer says "${phrase}"`).toContain(phrase);
     }

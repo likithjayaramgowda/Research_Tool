@@ -350,6 +350,10 @@ In this order (D32):
 
 The worker's logs show one `deletion:` line with counts for each run that had something to do.
 
+The follow-up (a sign-in within the last 15 minutes) is one more additive migration,
+`20261217090000_deletion_needs_recent_sign_in`: `supabase db push --yes`, the structure check, then
+push `main`. The worker does not change.
+
 ## Check a cron run
 - **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means
   the run went through the rewrite, passed the secret check and reached the database.

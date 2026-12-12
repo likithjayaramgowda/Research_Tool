@@ -47,6 +47,7 @@ ErrorCode = (
         "question_in_flight",
         # Delete my account (slice 4.4).
         "confirmation_needed",
+        "sign_in_again",
     ]
 )
 
@@ -100,6 +101,7 @@ ERRORS: dict[str, tuple[int, str]] = {
     ),
     "question_in_flight": (429, "Your last question is still being answered."),
     "confirmation_needed": (422, 'Type "delete my account" to confirm.'),
+    "sign_in_again": (403, "Sign in again, then delete your account within 15 minutes."),
 }
 
 

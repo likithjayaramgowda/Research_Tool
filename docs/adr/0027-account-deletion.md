@@ -22,6 +22,12 @@ wake endpoint takes nothing from the caller but the name of a job.
 4. **Download my data is built in the browser** under row-level security, so it needs no new
    endpoint and no privilege, and is not bound by the size limit of a serverless reply.
 
+5. **The sign-in must be from the last 15 minutes** (added the same day, owner's decision). It is
+   read from the token's `amr` claim, which keeps the time of the sign-in itself, so refreshing a
+   token does not count. The rule is one function, `signed_in_recently()`, which the request
+   enforces and the dialog asks first. Google is not forced to ask for a password again: a browser
+   still signed in to Google can re-authenticate with one choice of account.
+
 ## Consequences
 
 - There is no undo and no grace period.
