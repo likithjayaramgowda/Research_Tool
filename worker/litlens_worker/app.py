@@ -1,15 +1,18 @@
 """Modal: a thin wrapper around the pipeline, and nothing more (ADR 0015).
 
-Five functions run the service:
+Six functions run the service:
 
-* `wake` is a web endpoint the API pokes when an upload finishes, and once a day (with
-  `?daily=true`) to start `clean_up`. Modal's proxy auth refuses a caller without the token pair,
-  so a stranger cannot start anything.
+* `wake` is a web endpoint the API pokes when an upload finishes, once a day (with
+  `?daily=true`) to start `clean_up`, and when a student asks to delete their account (with
+  `?delete=true`). Modal's proxy auth refuses a caller without the token pair, so a stranger cannot
+  start anything.
+* `delete_accounts` finishes the account deletions students asked for (deletion.py).
 * `clean_up` deletes what has been unused too long (cleanup.py). By hand, to see what it would
   delete without deleting it: `modal run -m litlens_worker.app::clean_up --dry-run`.
 * `process_queue` does the work, at most two containers at once.
 * `backstop` runs every thirty minutes on a tiny container and starts `process_queue` only if a job
-  is waiting: a missed poke, a retry, or a job whose worker died.
+  is waiting: a missed poke, a retry, or a job whose worker died. It starts `delete_accounts` the
+  same way if a deletion is still unfinished.
 * `refresh_metadata` is run by hand (`modal run -m litlens_worker.app::refresh_metadata`) to fill
   authors and year for ready papers that lack them (backfill.py). A dry run unless `--write` is
   given. Nothing calls it on its own.
@@ -123,6 +126,13 @@ def start_if_waiting(queue: Queue, start: Callable[[], object]) -> int:
     return waiting
 
 
+def start_if_requested(pending: Callable[[], list[str]], start: Callable[[], object]) -> int:
+    waiting = len(pending())
+    if waiting:
+        start()
+    return waiting
+
+
 def _log_to_stdout() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("httpx2").setLevel(logging.WARNING)
@@ -148,11 +158,13 @@ def process_queue() -> list[str]:
 
 @app.function(image=light_image, max_containers=1, timeout=60, scaledown_window=2)
 @modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)
-def wake(daily: bool = False) -> dict[str, bool]:
-    """The only input is which of two jobs to start. Neither takes anything from the caller:
-    the queue says what to process, and the database says what is old enough to delete."""
+def wake(daily: bool = False, delete: bool = False) -> dict[str, bool]:
+    """The only input is which job to start. None takes anything else from the caller: the queue
+    says what to process, and the database says what is old enough, or was asked, to be deleted."""
     if daily:
         clean_up.spawn()
+    elif delete:
+        delete_accounts.spawn()
     else:
         process_queue.spawn()
     return {"woken": True}
@@ -185,6 +197,26 @@ def clean_up(dry_run: bool = False) -> dict[str, int]:
 @app.function(
     image=light_image,
     secrets=[secret],
+    cpu=0.125,
+    memory=256,
+    max_containers=1,
+    timeout=300,
+    scaledown_window=2,
+    retries=0,
+)
+def delete_accounts() -> dict[str, int]:
+    from litlens_worker.deletion import DeletionStore, delete_requested
+    from litlens_worker.store import client
+
+    _log_to_stdout()
+    return delete_requested(
+        DeletionStore(client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]))
+    )
+
+
+@app.function(
+    image=light_image,
+    secrets=[secret],
     schedule=modal.Period(minutes=BACKSTOP_MINUTES),
     cpu=0.125,
     memory=256,
@@ -192,12 +224,13 @@ def clean_up(dry_run: bool = False) -> dict[str, int]:
     scaledown_window=2,
 )
 def backstop() -> int:
+    from litlens_worker.deletion import DeletionStore
     from litlens_worker.store import SupabaseStore, client
 
-    queue = SupabaseStore(
-        client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    )
-    return start_if_waiting(queue, process_queue.spawn)
+    http = client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    waiting = start_if_waiting(SupabaseStore(http), process_queue.spawn)
+    start_if_requested(DeletionStore(http).pending, delete_accounts.spawn)
+    return waiting
 
 
 @app.function(

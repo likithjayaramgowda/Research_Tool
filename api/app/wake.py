@@ -73,10 +73,22 @@ def start_cleanup(environ: Mapping[str, str], send: Callable[[WakeTarget], int] 
     do is ask. What gets deleted is decided by the database and the worker, not by this call.
     """
 
-    def daily(target: WakeTarget) -> int:
-        return send(replace(target, path=f"{target.path}?daily=true"))
+    return _poke_job(environ, "daily", send)
 
-    return poke(environ, daily)
+
+def start_deletion(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> Poked:
+    """Ask the worker to finish the account deletions that were requested (slice 4.4).
+
+    It carries no user: the database holds who asked, and only they could have written it there.
+    """
+    return _poke_job(environ, "delete", send)
+
+
+def _poke_job(environ: Mapping[str, str], job: str, send: Callable[[WakeTarget], int]) -> Poked:
+    def marked(target: WakeTarget) -> int:
+        return send(replace(target, path=f"{target.path}?{job}=true"))
+
+    return poke(environ, marked)
 
 
 def poke(environ: Mapping[str, str], send: Callable[[WakeTarget], int] = post) -> Poked:

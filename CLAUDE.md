@@ -77,6 +77,7 @@ Run from the repo root unless noted.
 | See what the daily clean-up would delete on production (owner) | `uv run modal run -m litlens_worker.app::clean_up --dry-run` (without `--dry-run` it deletes; ADR 0025) |
 | Add the demo papers (owner, writes hosted) | `uv run modal run -m litlens_worker.app::demo_add --folder <PDFs>` (docs/deploy.md section 9) |
 | Draft or publish demo answers (owner) | `uv run python scripts/demo_answers.py draft` / `publish --approved 1,2` (needs `GROQ_API_KEY`) |
+| Finish requested account deletions on this machine | `uv run python -m litlens_worker.local --delete-accounts` (local Supabase only; `--watch` does it too) |
 | Deploy the worker (owner) | `uv run modal deploy -m litlens_worker.app` (docs/deploy.md section 7) |
 | Start local Supabase (Docker) | `supabase start` (applies migrations and `supabase/seed.sql`) |
 | Rebuild the local database | `supabase db reset` |

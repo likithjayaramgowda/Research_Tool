@@ -203,11 +203,11 @@ select n, name, ok, actual from (values
      (select coalesce(string_agg(p.proname, ',' order by p.proname), 'none') from pg_proc p
        where p.pronamespace = 'public'::regnamespace
          and p.proname in ('delete_stale_papers', 'orphaned_files'))),
- (30, 'the SECURITY DEFINER functions in private are exactly the seven known ones',
+ (30, 'the SECURITY DEFINER functions in private are exactly the eight known ones',
      (select array_agg(p.proname::text order by p.proname) from pg_proc p
        where p.pronamespace = 'private'::regnamespace and p.prosecdef)
      = array['can_read_collection', 'count_parse', 'enforce_site_caps', 'free_question_slot',
-             'owns_collection', 'paper_collection', 'take_question_slot'],
+             'owns_collection', 'paper_collection', 'request_account_deletion', 'take_question_slot'],
      (select array_agg(p.proname::text order by p.proname)::text from pg_proc p
        where p.pronamespace = 'private'::regnamespace and p.prosecdef)),
  (31, 'the question slot: signed-in and demo sessions only, run as the caller',
@@ -227,6 +227,14 @@ select n, name, ok, actual from (values
  (33, 'the clean-up deletes saved questions and answers too',
      (select position('delete from public.messages' in p.prosrc) > 0 from pg_proc p
        where p.oid = 'public.delete_stale_papers(boolean)'::regprocedure),
-     'delete_stale_papers')
+     'delete_stale_papers'),
+ (34, 'account deletion: a session asks only for itself, only the worker lists the requests',
+     (select pronargs = 0 from pg_proc
+       where oid = to_regprocedure('public.request_account_deletion()'))
+     and not has_function_privilege('anon', 'public.request_account_deletion()', 'execute')
+     and not has_function_privilege('authenticated', 'public.pending_account_deletions()', 'execute')
+     and has_function_privilege('service_role', 'public.pending_account_deletions()', 'execute')
+     and not has_table_privilege('authenticated', 'private.account_deletions', 'select'),
+     'request_account_deletion')
 ) as t(n, name, ok, actual)
 order by n;

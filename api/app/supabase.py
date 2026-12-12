@@ -160,6 +160,14 @@ class UserSupabase:
         if reply.status != 200:
             raise SupabaseError(f"the question slot was not freed: {reply.status}")
 
+    # ── account (slice 4.4) ─────────────────────────────────────────────────────────────────
+    def request_account_deletion(self) -> None:
+        """Record that this user wants their own account deleted. It names no one: the database
+        takes the account from the token."""
+        reply = self._call("POST", "/rest/v1/rpc/request_account_deletion", {})
+        if reply.status not in (200, 204):
+            raise SupabaseError(f"the deletion was not recorded: {reply.status}")
+
     # ── tables ──────────────────────────────────────────────────────────────────────────────
     def own_collection(self, user_id: str, topic: str | None = None) -> str | None:
         """This topic if it is the user's own; without one, their oldest (D40).

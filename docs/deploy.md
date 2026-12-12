@@ -338,6 +338,18 @@ select month, count(*) as students, max(papers) as most from private.parse_stude
  group by month order by month;
 ```
 
+## 11. Delete my account (slice 4.4, ADR 0027)
+
+In this order (D32):
+
+1. `supabase db push --yes` (migration `20261216090000_account_deletion`, additive).
+2. `supabase db query --remote --read-only -f supabase/checks/hosted_structure.sql`: every row ok.
+3. `uv run modal deploy -m litlens_worker.app` (adds `delete_accounts`; the wake endpoint learns
+   `?delete=true`).
+4. Push `main`.
+
+The worker's logs show one `deletion:` line with counts for each run that had something to do.
+
 ## Check a cron run
 - **Supabase → Logs → API Gateway**, filtered to pathname `eval_runs`: a GET with status 200 means
   the run went through the rewrite, passed the secret check and reached the database.

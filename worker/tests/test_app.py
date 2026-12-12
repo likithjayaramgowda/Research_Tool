@@ -10,6 +10,7 @@ import pytest
 
 from fakes import PAPER, FakeStore, pipeline
 from litlens_worker import app
+from litlens_worker.deletion import DeletionStore
 from litlens_worker.store import Job
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,20 +25,26 @@ def test_at_most_two_workers() -> None:
 
 def test_the_web_endpoint_requires_modals_proxy_token_and_only_chooses_a_job() -> None:
     decorator = '@modal.fastapi_endpoint(method="POST", requires_proxy_auth=True)'
-    assert f"{decorator}\ndef wake(daily: bool = False)" in SOURCE
+    assert f"{decorator}\ndef wake(daily: bool = False, delete: bool = False)" in SOURCE
     assert SOURCE.count("fastapi_endpoint(") == 1  # and there is no other way in
 
 
-@pytest.mark.parametrize(("daily", "started"), [(False, "queue"), (True, "cleanup")])
+@pytest.mark.parametrize(
+    ("daily", "delete", "started"),
+    [(False, False, "queue"), (True, False, "cleanup"), (False, True, "deletion")],
+)
 def test_wake_starts_the_job_it_was_asked_for(
-    monkeypatch: pytest.MonkeyPatch, daily: bool, started: str
+    monkeypatch: pytest.MonkeyPatch, daily: bool, delete: bool, started: str
 ) -> None:
     spawned: list[str] = []
     monkeypatch.setattr(
         app, "process_queue", SimpleNamespace(spawn=lambda: spawned.append("queue"))
     )
     monkeypatch.setattr(app, "clean_up", SimpleNamespace(spawn=lambda: spawned.append("cleanup")))
-    assert app.wake.local(daily=daily) == {"woken": True}
+    monkeypatch.setattr(
+        app, "delete_accounts", SimpleNamespace(spawn=lambda: spawned.append("deletion"))
+    )
+    assert app.wake.local(daily=daily, delete=delete) == {"woken": True}
     assert spawned == [started]
 
 
@@ -80,6 +87,31 @@ def test_the_backstop_starts_the_costly_worker_only_for_waiting_jobs(
     calls: list[int] = []
     app.start_if_waiting(FakeStore(jobs=list(jobs)), lambda: calls.append(1))
     assert len(calls) == started
+
+
+@pytest.mark.parametrize(("pending", "started"), [([], 0), (["a", "b"], 1)])
+def test_the_backstop_finishes_deletions_only_if_one_was_asked_for(
+    pending: list[str], started: int
+) -> None:
+    calls: list[int] = []
+    app.start_if_requested(lambda: pending, lambda: calls.append(1))
+    assert len(calls) == started
+
+
+def test_the_deletion_wrapper_uses_the_workers_service_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "http://db")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    seen: list[DeletionStore] = []
+
+    def run(store: DeletionStore) -> dict[str, int]:
+        seen.append(store)
+        return {"accounts": 0}
+
+    monkeypatch.setattr("litlens_worker.deletion.delete_requested", run)
+    assert app.delete_accounts.local() == {"accounts": 0}
+    assert seen[0].http.headers["apikey"] == "service-key"
 
 
 def test_the_image_installs_exactly_what_the_lock_says() -> None:

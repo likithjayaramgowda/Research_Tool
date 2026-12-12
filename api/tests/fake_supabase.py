@@ -76,6 +76,7 @@ class FakeSupabase:
     #: Every call as "METHOD path (kind)", and "CLOSE", in order: for tests of what comes last.
     log: list[str] = field(default_factory=list[str])
     closed: int = 0
+    deletion: Reply = field(default_factory=lambda: Reply(204))
 
     def send(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
         parts = urlsplit(path)
@@ -97,6 +98,8 @@ class FakeSupabase:
                 if call.body["kind"] == "question" and self.question_charge is not None:
                     return self.question_charge
                 return self.usage
+            case ("POST", "/rest/v1/rpc/request_account_deletion"):
+                return self.deletion
             case ("POST", "/rest/v1/rpc/begin_question"):
                 return self.slot
             case ("POST", "/rest/v1/rpc/end_question"):

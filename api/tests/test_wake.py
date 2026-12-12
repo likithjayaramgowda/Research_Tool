@@ -1,6 +1,7 @@
 """Poking the worker: it must never fail an upload, leak a setting, or poke the wrong place."""
 
 import logging
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import pytest
@@ -158,3 +159,19 @@ def test_a_taken_call_is_logged_so_a_200_can_be_seen(caplog: pytest.LogCaptureFi
     assert "wake answered 200" in caplog.text
     for value in SETTINGS.values():
         assert value not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("start", "job"), [(wake.start_cleanup, "daily"), (wake.start_deletion, "delete")]
+)
+def test_each_job_is_asked_for_by_name_and_nothing_else(
+    start: Callable[[Mapping[str, str], Callable[[wake.WakeTarget], int]], wake.Poked], job: str
+) -> None:
+    sent: list[str] = []
+
+    def send(target: wake.WakeTarget) -> int:
+        sent.append(target.path)
+        return 200
+
+    assert start(SETTINGS, send) == "woken"
+    assert sent == [f"/?{job}=true"]

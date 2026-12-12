@@ -45,6 +45,8 @@ ErrorCode = (
         "libraries_full",
         "student_limit_reached",
         "question_in_flight",
+        # Delete my account (slice 4.4).
+        "confirmation_needed",
     ]
 )
 
@@ -97,6 +99,7 @@ ERRORS: dict[str, tuple[int, str]] = {
         "Uploads open again next month.",
     ),
     "question_in_flight": (429, "Your last question is still being answered."),
+    "confirmation_needed": (422, 'Type "delete my account" to confirm.'),
 }
 
 

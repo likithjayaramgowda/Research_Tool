@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
 
-from app import keep_alive, questions, uploads, wake
+from app import account, keep_alive, questions, uploads, wake
 
 router = APIRouter(prefix="/api/v1")
 
@@ -49,6 +49,7 @@ def cron_keep_alive(
     return {"status": "ok", "cleanup": cleanup}
 
 
+router.include_router(account.router)
 router.include_router(uploads.router)
 router.include_router(questions.router)
 
