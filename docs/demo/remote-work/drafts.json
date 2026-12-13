@@ -1,0 +1,461 @@
+[
+  {
+    "number": 1,
+    "question": "What did Ketter and colleagues find about how long working from home stayed higher after the COVID-19 lockdowns, and why?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "Ketter and colleagues report that a substantial share of the lockdown‑induced rise in working from home remained elevated after restrictions ended, with the treated‑control gap in any WFH falling to about 9.5 percentage points in 2022‑23—roughly 48 % of the increase observed during 2020‑21—and overall medium‑run WFH levels in treated states amounting to about one‑third of the initial spike.",
+        "citations": [
+          "c3bf6f0d-14c6-4486-96e4-f71e44e736a9",
+          "9f21996e-2f2f-4fea-9692-2b639061bc10"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "They attribute this lasting effect to both supply‑ and demand‑side adjustments: employers reduced office space and created hybrid or remote positions, while employees moved away from city centers and invested in home offices and technology, making hybrid work the new equilibrium.",
+        "citations": [
+          "29e353e0-e066-4596-8571-f8297878d155"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:15+00:00",
+    "removed": 0,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "c3bf6f0d-14c6-4486-96e4-f71e44e736a9",
+        "paper_id": "00168dff-f78a-5267-be9b-912acd41f0b8",
+        "page_start": 13,
+        "page_end": 14,
+        "section": "4.1 Baseline Difference-in-Differences Analysis",
+        "text": "from home than control-state workers during the lockdown period, representing a 126 percent increase. On the extensive margin, the likelihood of working any hours from home is 19.6 pp (46%) higher in treated states than in control states. We also find that workers in treated states are 21.3 pp (68%) more likely to WFH with a formal agreement with their employer during the lockdown, 30.8 pp (164%) more likely to be mostly WFH, and 29.1 pp (227%) more likely to be fully remote. These effects confirm that the strict lockdowns have induced a massive shift toward remote work in the treated regions. Turning to the post-pandemic period 2022-23, we find that a significant portion of the WFH increase in treated states persists even after all restrictions were lifted. The DiD estimates β2 remain positive and statistically significant (at the 1% level) for all six outcomes. As expected, the magnitudes are smaller than during the lockdown years, but they are still economically large. On the extensive margin, the treated-control gap in the probability of any WFH is about 9.5 pp in the post-pandemic period - roughly 49% of the corresponding increase during 2020-21. Relatedly, 48% of the rise in WFH or hybrid arrangements during the lockdown period persists into post-COVID period. In contrast, fully remote work shows much less persistence: the treated-control difference in the fully-WFH indicator drops to roughly 3.1 pp post-pandemic, only about 11% of its lockdown-period level. This indicates that most workers who had been entirely remote eventually returned to the office at least some of the time. Other facets of WFH measures also exhibit considerable persistence, on the intensive margin."
+      },
+      {
+        "chunk_id": "9f21996e-2f2f-4fea-9692-2b639061bc10",
+        "paper_id": "00168dff-f78a-5267-be9b-912acd41f0b8",
+        "page_start": 14,
+        "page_end": 15,
+        "section": "4.1 Baseline Difference-in-Differences Analysis",
+        "text": "11% of its lockdown-period level. This indicates that most workers who had been entirely remote eventually returned to the office at least some of the time. Other facets of WFH measures also exhibit considerable persistence, on the intensive margin. The treated-state premium in the WFH share is around 10.0 pp in 2022-23, which is about 36% of the lockdown-period effect. Workers in treated states continue to log more hours from home, and continue to work mainly from home (majority of the week) in 2022-23. On average across these metrics, we estimate that the medium-run WFH levels in treated states are around one-third of the initial increases observed during the lockdown period. This persistence ratio underscores that the COVID lockdowns have led to not just a temporary spike, but a lasting shift in work behavior even after the emergency conditions waned. 22We also observe minimal change in the control states average WFH levels from 2020 to 2023 (Figure 3), which further verifies the usefulness of their 2020 level as a benchmark. Notably, the persistence is concentrated in hybrid work rather than full-time remote work. While most employees who became fully remote eventually return to the office at least parttime, a large number continue to WFH one or more days per week. This is consistent with anecdotal and survey evidence that a hybrid model becomes the preferred long-term equilibrium for many workplaces, balancing the benefits of face-to-face collaboration with the flexibility of WFH (Bloom et al., 2022)."
+      },
+      {
+        "chunk_id": "29e353e0-e066-4596-8571-f8297878d155",
+        "paper_id": "00168dff-f78a-5267-be9b-912acd41f0b8",
+        "page_start": 1,
+        "page_end": 2,
+        "section": "Abstract",
+        "text": "This paper documents a robust link between COVID-19 lockdowns and the uptake and persistence of working from home (WFH) practices. Exploiting rich longitudinal data, we use a difference-in-differences strategy to compare office workers in three heavily locked-down Australian states to similar workers in less affected states. Locked-down workers sustain 43% higher WFH levels through 2023 - 0.5 days per week - with a monotonic dose-response relationship. Persistence is driven by adjustments on both sides of the labor market: employers downsize office space and open remote/hybrid positions, while employees relocate away from city centers and invest in home offices and technology. Keywords: Work from home, WFH, Persistence, COVID-19, Lockdowns, Habit formation JEL Classification: I18, J22, M54 ∗For helpful comments, we thank Peter Kuhn and Tim Moore. This paper uses unit record data from the Household, Income and Labour Dynamics in Australia (HILDA) Survey. The unit record data from the HILDA Survey was obtained from the Australian Data Archive, which is hosted by The Australian National University. The HILDA Survey was initiated and is funded by the Australian Government Department of Social Services (DSS) and is managed by the Melbourne Institute of Applied Economic and Social Research (Melbourne Institute). The findings and views based on the data, however, are those of the authors and should not be attributed to the Australian Government, DSS, the Melbourne Institute, the Australian Data Archive or The Australian National University and none of those entities bear any responsibility for the analysis or interpretation of the unit record data from the HILDA Survey provided by the authors. †University of Queensland. ‡University of Queensland, IZA, Life Course Centre, CEPAR & Netspar. toddstuartmorris@gmail.com §University of Queensland, IZA. lizi.yu@uq.edu.au Nothing is so permanent as a temporary government program. - Milton Friedman, 1984"
+      }
+    ],
+    "papers": [
+      {
+        "id": "00168dff-f78a-5267-be9b-912acd41f0b8",
+        "title": "A new equilibrium: COVID-19 lockdowns and WFH persistence"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4202,
+      "output_tokens": 262
+    }
+  },
+  {
+    "number": 2,
+    "question": "Where do remote platform jobs concentrate across countries and within countries, according to the study of the global polarisation of remote work?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "Remote platform jobs concentrate mainly in a few high‑income countries, especially the United States, United Kingdom, and Russia, while many Global South countries participate only marginally.",
+        "citations": [
+          "f1e89f74-473e-4f33-ae9c-73b005639d25",
+          "54e734e0-d0a2-4ea4-8a9e-c8f5466fe631"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "Within countries, the jobs cluster in large cities and capital regions, with capital regions attracting more than three times as many platform jobs per capita in OECD+ countries and more than fifteen times as many in Global South countries.",
+        "citations": [
+          "85428979-5afb-41f9-98e7-a1c8e182e5b5",
+          "54e734e0-d0a2-4ea4-8a9e-c8f5466fe631"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "This urban concentration leads to higher hourly wages in metropolitan areas, with workers in OECD+ capital regions earning about 24 % more per hour than those in other regions, and workers in Global South capital regions earning about 53 % more.",
+        "citations": [
+          "85428979-5afb-41f9-98e7-a1c8e182e5b5"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-20b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:15+00:00",
+    "removed": 1,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "f1e89f74-473e-4f33-ae9c-73b005639d25",
+        "paper_id": "c8977f36-2cca-5c8d-88c0-25743e5cad82",
+        "page_start": 2,
+        "page_end": 3,
+        "section": "Introduction",
+        "text": "for workers [27-29]; a process that has been subsumed under the term 'Digital Taylorism' [30]. Overall, the individual contributions provide coherent, but fragmented perspectives on the phenomenon of remote platform work. The body of previous contributions in sum, however, does not provide a comprehensive and stringent picture with respect to the global geography of remote platform work and its' impact on the relationship between urban and rural areas. One reason for this is a lack of sufficiently granular data. Here, we examine the global geography of remote freelance work mediated by online labour platforms empirically based on a data set covering 1.8 million remote jobs from 2013 to 2020 to show that remote platform work mirrors the geographical and skill-based polarisation of labour markets at large [31]. The data comes from one platform, which is among the largest in terms of global market shares [8, 32]. In the discussion section, we consider what implications our findings may have for remote platform work more generally and other types of remote work, including regular employment performed remotely over the Internet. In mapping the platform jobs to sub-national geographies in 139 countries and an established occupation taxonomy, we reveal that the remote labour market is polarised along three dimensions: globally between countries, between urban and rural areas within countries, and, overall, between occupations and skill-sets. We relate the spatial and occupational variation to differences in the global distribution of infrastructure, economic opportunities, and human capital. The data suggest that agglomerative forces shape the global geography of remote work. These forces pull the most profitable remote jobs to metropolitan areas and locations with existing competitive advantages in information and communication technologies. At the same time, rural areas and disadvantaged regions, particularly in Global South countries, are not able to attract many remote jobs. Urban specialists can realise a premium for scarce skills [33], while less specialised remote platform workers compete for low-wage jobs."
+      },
+      {
+        "chunk_id": "54e734e0-d0a2-4ea4-8a9e-c8f5466fe631",
+        "paper_id": "c8977f36-2cca-5c8d-88c0-25743e5cad82",
+        "page_start": 8,
+        "page_end": 9,
+        "section": "Polarisation across space",
+        "text": "Considering Research Question 1 on the global distribution of remote platform work, the data shows that the online labour market connects global demand for and supply of remote knowledge work (Fig. 1). However, while it is theoretically open to users from all over the world, Figure 1A shows that demand and supply highly cluster in a limited number of places. Most demand comes from urban areas in North America, West Europe, and Australia; most remote platform workers are located in East Europe, South Asia, and the Philippines. Dense flows of capital and labour connect these regions, while many Global South countries only marginally participate in the remote labour market. The overall polarisation remains largely persistent over time (Appendix S 6: SI section S 6.5). The global differences in participation become more pronounced when considering the number of projects per capita (Fig. 1B). Online labour project count per population varies by several orders of magnitude within and between macro-regions (position of the dots on the y-axis): while almost all countries in Europe and North America hosted at least ten projects per one million population in 2020, only half of the countries in South & Central Asia, one-third in East Asia & Pacific, and 15 % in Sub-Saharan Africa did so. In absolute numbers (size of the dots), more than 50 % of all online labour projects were conducted by platform workers from just five countries (India, Pakistan, Philippines, United States, Bangladesh). Hourly wages (colour of the dots) also vary substantially: while platform workers in the United States, United Kingdom, and Russia charged more than 30 USD per hour on average, remote workers in Bangladesh and the Philippines earned just a fifth, or 6 USD an hour. There are also exceptions: for example, Kenya and South Africa host relatively active platform worker communities. Kenya's participation per population is comparable to that of the United States. Averages wagers of South Africa's platform workers are comparable to those in Europe."
+      },
+      {
+        "chunk_id": "85428979-5afb-41f9-98e7-a1c8e182e5b5",
+        "paper_id": "c8977f36-2cca-5c8d-88c0-25743e5cad82",
+        "page_start": 8,
+        "page_end": 9,
+        "section": "Polarisation across space",
+        "text": "are also exceptions: for example, Kenya and South Africa host relatively active platform worker communities. Kenya's participation per population is comparable to that of the United States. Averages wagers of South Africa's platform workers are comparable to those in Europe. Inequalities between countries online labour activity have been reported in the past [13, 63]. However, here we also reveal the sub-national concentration of remote platform work globally (For more details, see Appendix S 6: SI section S 6.3.). Participation rates vary by two to four orders of magnitude in many countries (Fig. 1C), and the distribution within and between countries is highly concentrated, both in OECD + BRIICS (OECD countries and Brazil, Russia, India, Indonesia, China, and South Africa, abbreviated as OECD+). and Global South countries (Appendix S 6: Fig. S 17). In many countries, the capital region attracts most platform jobs in absolute and per capita terms (Fig. 1C), particularly in the Global South. In the OECD+, the capital regions attract more than three times as many platform jobs per capita than other regions in the same county on average. In the Global South, capital regions obtain more than 15 times as many projects per capita as other regions in the same country. On a global scale, platform work is a metropolitan phenomenon. Additionally, hourly wages vary substantially between metropolitan and other regions. On average, platform workers in OECD+ capital regions earned 24 % more per hour than their counterparts in other regions. The wage spread was almost twice as high in Global South countries: platform workers in capital regions earned 53 % more than those in other regions. Summarising the findings related to Research Question 1, the data suggest two dimensions of geographical polarisation in the global remote labour market. First, we find pronounced inequalities between countries worldwide along a North-South dimension."
+      }
+    ],
+    "papers": [
+      {
+        "id": "c8977f36-2cca-5c8d-88c0-25743e5cad82",
+        "title": "The global polarisation of remote work"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4126,
+      "output_tokens": 174
+    }
+  },
+  {
+    "number": 3,
+    "question": "How did the shift to remote collaboration change the geography and the citation impact of scientific collaborations?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The pandemic shifted scientific collaboration from a geographically constrained pattern to a more dispersed one, with a notable increase in cross‑border and inter‑institutional partnerships after 2020.",
+        "citations": [
+          "c4603ff4-4249-4a97-8aa2-6cabf3da18e5",
+          "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f",
+          "352ffe45-125a-483b-9ea7-81572a335c41",
+          "101dfcad-5b59-42bd-9911-73841b52f148"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "This expansion of geographic reach coincided with a decline in citation impact, suggesting that remote collaboration weakened the creative mechanisms that drive high‑quality research.",
+        "citations": [
+          "c4603ff4-4249-4a97-8aa2-6cabf3da18e5",
+          "66841376-d1db-4f03-8d94-0e383dd4af3c",
+          "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f",
+          "352ffe45-125a-483b-9ea7-81572a335c41"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "The reduction in “weak ties” and the loss of spontaneous in‑person interactions were identified as key factors behind the lower citation outcomes.",
+        "citations": [
+          "66841376-d1db-4f03-8d94-0e383dd4af3c",
+          "352ffe45-125a-483b-9ea7-81572a335c41"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "Thus, while remote work broadened the spatial footprint of collaborations, it also reduced the overall scientific impact of the resulting work.",
+        "citations": [
+          "66841376-d1db-4f03-8d94-0e383dd4af3c",
+          "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-20b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:16+00:00",
+    "removed": 0,
+    "not_covered": "long‑term stability of impact after hybrid practices mature.",
+    "sources": [
+      {
+        "chunk_id": "c4603ff4-4249-4a97-8aa2-6cabf3da18e5",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 2,
+        "page_end": 2,
+        "section": "1 Introduction",
+        "text": "and 1.2 million authors), we examine shifts in collaboration geography, institutional ties, and the citation impact of scholarly work. Our analysis shows that the geographic distribution of collaborations shifted significantly, with a notable increase in cross-border partnerships after 2020. On the other hand, this expanded global footprint of collaborations seems to be accompanied by a decline in citation impact, hinting to a possible negative effect of remote collaboration on the quality of the research outcome. In sum, the COVID-19 pandemic simultaneously stimulated new lines of research, expanded crossinstitutional collaborations, and undermined some of the creative mechanisms traditionally fueled by inperson scientific exchange. As the world moves into a hybrid era of work, understanding the long-term implications of these shifts-balancing flexibility with the irreplaceable value of physical co-location-remains a critical challenge for universities, funding bodies, and research organizations [20, 21]."
+      },
+      {
+        "chunk_id": "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 1,
+        "page_end": 1,
+        "section": "Abstract",
+        "text": "The COVID-19 pandemic shifted academic collaboration from in-person to remote interactions. This study explores, for the first time, the effects on scientific collaborations and impact of such a shift, comparing research output before, during, and after the pandemic. Using large-scale bibliometric data, we track the evolution of collaboration networks and the resulting impact of research over time. Our findings are twofold: first, the geographic distribution of collaborations significantly shifted, with a notable increase in cross-border partnerships after 2020, indicating a reduction in the constraints of geographic proximity. Second, despite the expansion of collaboration networks, there was a concerning decline in citation impact, suggesting that the absence of spontaneous in-person interactions-which traditionally foster deep discussions and idea exchange-negatively affected research quality. As hybrid work models in academia gain traction, this study highlights the need for universities and research organizations to carefully consider the balance between remote and in-person engagement."
+      },
+      {
+        "chunk_id": "352ffe45-125a-483b-9ea7-81572a335c41",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 1,
+        "page_end": 2,
+        "section": "1 Introduction",
+        "text": "emergence of disruptive ideas [9, 10, 11]. The decline in \"weak ties\" during the lockdowns-connections that are crucial for transmitting novel information-has been documented across both academic and corporate environments [12, 13]. Studies further confirm that strong, co-located ties tend to dominate remote collaboration, often at the expense of serendipitous interactions and cross-disciplinary innovation [14]. Beyond individual collaborations, the pandemic also reshaped the broader spatial and institutional landscape of science. Research has long shown that the intensity of collaboration between cities decreases with geographic distance, following gravity-like laws [15]. Recent work points to an inversion of pre-pandemic trends: while new collaborations had been in decline, the pandemic years saw growth in cross-institutional and international ties [16, 7]. At the same time, the impact of these collaborations, measured in citations, after an initial burst driven mainly by COVID-19-related research, seems to show a decline in the early post-pandemic phase [17, 18, 19]. While these studies provide important insights, they have largely focused on the immediate aftermath of the pandemic. Much less is known about the longer-term effects of these structural changes on research productivity and scholarly impact. Our study addresses this gap by providing the first large-scale, longitudinal analysis of how collaboration networks and academic output evolved across three phases: before, during, and after the pandemic. Using bibliometric data from OpenAlex, along with preprints from the ArXiv repository (1.6 million preprints and 1.2 million authors), we examine shifts in collaboration geography, institutional ties, and the citation impact of scholarly work. Our analysis shows that the geographic distribution of collaborations shifted significantly, with a notable increase in cross-border partnerships after 2020."
+      },
+      {
+        "chunk_id": "101dfcad-5b59-42bd-9911-73841b52f148",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 2,
+        "page_end": 2,
+        "section": "2 Results",
+        "text": "We utilize the bibliometric dataset OpenAlex [22] and restrict our analysis to preprints published in the ArXiv repository, to ensure more reliable publication dates, as journal publication dates would introduce additional hurdles in estimating the period when the collaboration took place. See Methods for details. To investigate the impact of the COVID-19 pandemic and remote work on team collaborations, we examine the evolution of the collaboration network between authors, emphasizing their geographical proximity. The collaboration network is constructed as a graph where nodes represent authors and edges indicate coauthorship on preprints. We develop a model to explain the observed collaboration patterns and examine how these changes relate to the citation impact of the resulting work. All the measures used in these sections are formally defined in Methods. In this work, we investigate the evolution over time of the collaboration network between scholars. Focusing on the geographical proximity of collaborations, we define a collaboration between two coauthors as intra-institution if both coauthors are affiliated with the same institution, and inter-institution otherwise (see Methods for details). Since preprints may involve more than two authors, we represent each preprint as a fully connected clique: an undirected edge is created between every pair of coauthors. An edge exists between two authors if they have collaborated at least once, and its weight reflects the number of such collaborations. In Fig. 1a, we illustrate how the fraction of inter-institutional collaborations has evolved over time. A piecewise polynomial model with two breakpoints is fitted to the data by minimizing the squared error. We observe an increasing trend from 2000 to 2015, followed by a decreasing trend from 2015 to 2021, and a subsequent marked increase thereafter. Intra-institution collaborations exhibit the opposite trend. This pattern suggests that the COVID-19 pandemic encouraged scholars to collaborate more frequently with researchers from different institutions. In Fig."
+      },
+      {
+        "chunk_id": "66841376-d1db-4f03-8d94-0e383dd4af3c",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 6,
+        "page_end": 7,
+        "section": "3 Discussion",
+        "text": "Our study provides evidence that the COVID-19 pandemic reshaped the geography and impact of scientific collaboration. By analyzing papers from a large-scale bibliometric dataset before, during, and after the pandemic, we find that remote work and virtualization broadened the spatial reach of collaborations, while reducing their scientific impact. This apparent paradox-greater diversity in authorship combined with lower citation outcomes-highlights the dual role of digital tools: they can expand networks, but they cannot fully substitute for the creativity and serendipity fostered by in-person encounters. These findings extend and nuance prior work. Earlier studies suggested that remote communication can sustain productivity but often at the expense of disruptive and original contributions [9, 10, 11]. Our results confirm this pattern at scale, showing that the pandemic accelerated the erosion of \"weak ties\" [12, 13], which are essential for novel idea generation. While previous research has documented the gravity-like laws of scientific collaboration [15], we demonstrate that the pandemic effectively altered these constraints, producing an unprecedented rise in longdistance and cross-institutional partnerships [7, 16]. Yet, the expected gains in impact from greater diversity [14] did not materialize, pointing to the unique value of face-to-face interactions in sustaining high-quality science. This study is not without limitations. Our analysis is based on bibliometric indicators, which capture publication and citation patterns but not the full richness of the research process, including informal mentorship, idea incubation, or experimental collaboration. Furthermore, the post-pandemic period analyzed here is still relatively short; longer-term monitoring will be essential to determine whether the decline in impact persists or stabilizes as hybrid practices mature. Future work could complement bibliometric analysis with surveys, ethnographic studies, or experimental interventions to better capture the social mechanisms driving collaboration."
+      }
+    ],
+    "papers": [
+      {
+        "id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "title": "The Effects of Remote Working on Scientific Collaboration and Impact"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3451,
+      "output_tokens": 169
+    }
+  },
+  {
+    "number": 4,
+    "question": "How do companies in the study of remote work regulation handle where work is done, and what was the most popular arrangement?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The study found that remote work regulation is highly diverse, with companies divided between central regulation and decentralized choices by teams or individuals.",
+        "citations": [
+          "8d7b7e1e-1b29-4810-8aac-76cf884c46aa"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "While 51% of companies regulate office days, 39% allow departments or employees to decide where work is done.",
+        "citations": [
+          "8d7b7e1e-1b29-4810-8aac-76cf884c46aa"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "Most companies in the sample permit hybrid working to varying degrees, with 85% allowing this arrangement.",
+        "citations": [
+          "c21f6063-02d7-4151-8d6c-1838b44c9354"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "The single most popular arrangement was three in-office days per week.",
+        "citations": [
+          "c21f6063-02d7-4151-8d6c-1838b44c9354"
+        ]
+      },
+      {
+        "id": "s5",
+        "text": "Only four companies returned to full-time office work, while 28% changed their regulations to increase mandatory office presence.",
+        "citations": [
+          "c21f6063-02d7-4151-8d6c-1838b44c9354"
+        ]
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:17+00:00",
+    "removed": 0,
+    "not_covered": "the specific motivations for the most popular arrangement",
+    "sources": [
+      {
+        "chunk_id": "8d7b7e1e-1b29-4810-8aac-76cf884c46aa",
+        "paper_id": "4f049af2-50dd-593e-a3d0-76d1fd60aecb",
+        "page_start": 6,
+        "page_end": 6,
+        "section": "4.1. Current state of remote work regulation",
+        "text": "The analysis of the 68 corporate cases studied suggests that remote work regulation is highly diverse with companies divided between those who have central regulation of office and/or remote days (mandatory or recommended) and those who have decentralized the remote work regulation to teams, departments, projects or individuals (employee choice) (see y-axis in Fig. 4). Although central regulation represents a larger group in our sample, with 51% of companies regulating office days (min one and max all five workdays) and 9% having no office work at all, companies with decentralized regulation letting departments or groups decide (19%) and those letting employees decide (21%) are also considerably many (39% in total). An interesting and perhaps unexpected finding is that the choice of regulation and the number of office or remote days did not necessarily predict the overall management vision or attitude towards the preferred work location. For example, we found companies that expressed the desire or ambition for employees to return to the office, but their work policies had very few mandatory office days or only recommended office presence (to be discussed in Section 4.2). Similarly, we found companies that positioned themselves as remote-first but recommended or required employees to appear in the office 1-2 days per week, often to justify having an office (to be discussed in Section 4.3). Based on this finding, we have arranged the companies according to the general expectation for where the work shall be done (corporate strategy, desire, or ambition), including those oriented towards office work, remote work, and companies with no expressed preference or orientation in the middle (see x-axis in Fig. 4). When looking at the positioning of the companies in the work regulation space (Fig. 4), one important finding is that despite the heated public debate and recent increase in demanded office presence in the US five years after the pandemic (Fig."
+      },
+      {
+        "chunk_id": "c21f6063-02d7-4151-8d6c-1838b44c9354",
+        "paper_id": "4f049af2-50dd-593e-a3d0-76d1fd60aecb",
+        "page_start": 1,
+        "page_end": 1,
+        "section": null,
+        "text": "in the last five years, and, if so, how, and why. We collected data on remote work regulation from corporate HR and/or management representatives from 68 corporate entities that vary in size, location, and orientation towards remote or office work. Our findings reveal that although many companies prioritize office-centred working (50%), most companies in our sample permit hybrid working to varying degrees (85%). Remote work regulation does not reveal any particular new \"best practice\" as policies differ greatly, but the single most popular arrangement was the three in-office days per week. More than half of the companies (51%) encourage or mandate office days, and more than quarter (28%) have changed regulations, gradually increasing the mandatory office presence or implementing differentiated conditions. Although no companies have increased flexibility, only four companies are returning to full-time office work. Our key recommendation for office-oriented companies is to consider a trust-based alternative to strict office presence mandates, while for companies oriented toward remote working, we warn about the points of no (or hard) return. Finally, the current state of policies is clearly not final, as companies continue to experiment and adjust their work regulation. ---------------------------------------------"
+      }
+    ],
+    "papers": [
+      {
+        "id": "4f049af2-50dd-593e-a3d0-76d1fd60aecb",
+        "title": "Who \"Controls\" Where Work Shall be Done? State-of-Practice in Post-Pandemic Remote Work Regulation"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3048,
+      "output_tokens": 133
+    }
+  },
+  {
+    "number": 5,
+    "question": "Do the studies of remote scientific collaboration and of healthcare workers' work from home reach the same conclusion about whether remote work helps or harms?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The study on scientific collaboration finds that remote work broadened the spatial reach of partnerships but reduced citation impact.",
+        "citations": [
+          "66841376-d1db-4f03-8d94-0e383dd4af3c"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "It suggests that the absence of in-person interactions negatively affected research quality.",
+        "citations": [
+          "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "In contrast, the healthcare worker study reports that working from home is associated with higher job satisfaction and lower turnover intentions.",
+        "citations": [
+          "12a3c536-6cdc-4b8e-a473-81637348284b"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "However, the positive effects of remote work are often less pronounced for employees with disabilities compared to those without.",
+        "citations": [
+          "12a3c536-6cdc-4b8e-a473-81637348284b"
+        ]
+      },
+      {
+        "id": "s5",
+        "text": "The scientific study notes that digital tools cannot fully substitute for the creativity fostered by in-person encounters.",
+        "citations": [
+          "66841376-d1db-4f03-8d94-0e383dd4af3c"
+        ]
+      },
+      {
+        "id": "s6",
+        "text": "The healthcare study indicates that remote work can serve as an accommodation for some employees with disabilities.",
+        "citations": [
+          "b12e894c-f887-4dc7-8a8c-4a4b431bed89"
+        ]
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:18+00:00",
+    "removed": 0,
+    "not_covered": "a direct comparison or unified conclusion between the two distinct studies",
+    "sources": [
+      {
+        "chunk_id": "66841376-d1db-4f03-8d94-0e383dd4af3c",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 6,
+        "page_end": 7,
+        "section": "3 Discussion",
+        "text": "Our study provides evidence that the COVID-19 pandemic reshaped the geography and impact of scientific collaboration. By analyzing papers from a large-scale bibliometric dataset before, during, and after the pandemic, we find that remote work and virtualization broadened the spatial reach of collaborations, while reducing their scientific impact. This apparent paradox-greater diversity in authorship combined with lower citation outcomes-highlights the dual role of digital tools: they can expand networks, but they cannot fully substitute for the creativity and serendipity fostered by in-person encounters. These findings extend and nuance prior work. Earlier studies suggested that remote communication can sustain productivity but often at the expense of disruptive and original contributions [9, 10, 11]. Our results confirm this pattern at scale, showing that the pandemic accelerated the erosion of \"weak ties\" [12, 13], which are essential for novel idea generation. While previous research has documented the gravity-like laws of scientific collaboration [15], we demonstrate that the pandemic effectively altered these constraints, producing an unprecedented rise in longdistance and cross-institutional partnerships [7, 16]. Yet, the expected gains in impact from greater diversity [14] did not materialize, pointing to the unique value of face-to-face interactions in sustaining high-quality science. This study is not without limitations. Our analysis is based on bibliometric indicators, which capture publication and citation patterns but not the full richness of the research process, including informal mentorship, idea incubation, or experimental collaboration. Furthermore, the post-pandemic period analyzed here is still relatively short; longer-term monitoring will be essential to determine whether the decline in impact persists or stabilizes as hybrid practices mature. Future work could complement bibliometric analysis with surveys, ethnographic studies, or experimental interventions to better capture the social mechanisms driving collaboration."
+      },
+      {
+        "chunk_id": "35ac0bd5-d2cb-47ea-bb8d-d174cf5e189f",
+        "paper_id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "page_start": 1,
+        "page_end": 1,
+        "section": "Abstract",
+        "text": "The COVID-19 pandemic shifted academic collaboration from in-person to remote interactions. This study explores, for the first time, the effects on scientific collaborations and impact of such a shift, comparing research output before, during, and after the pandemic. Using large-scale bibliometric data, we track the evolution of collaboration networks and the resulting impact of research over time. Our findings are twofold: first, the geographic distribution of collaborations significantly shifted, with a notable increase in cross-border partnerships after 2020, indicating a reduction in the constraints of geographic proximity. Second, despite the expansion of collaboration networks, there was a concerning decline in citation impact, suggesting that the absence of spontaneous in-person interactions-which traditionally foster deep discussions and idea exchange-negatively affected research quality. As hybrid work models in academia gain traction, this study highlights the need for universities and research organizations to carefully consider the balance between remote and in-person engagement."
+      },
+      {
+        "chunk_id": "12a3c536-6cdc-4b8e-a473-81637348284b",
+        "paper_id": "dd139aee-964b-5266-9d46-540ad6bc3147",
+        "page_start": 13,
+        "page_end": 14,
+        "section": "Table 4 Here",
+        "text": "Results for the baseline effects of work from home frequency (regardless of disability status) are positive and statistically significant for one or both of the work from home variables in the case of job satisfaction and in eight of the ten measures of work experiences. For example, job satisfaction is significantly higher among those working at home up to two days a week (0.124) or three or more days a week (0.195), both significant at p<0.01, relative to those doing no work from home. Across regressions, the coefficient magnitude on work from home is consistently larger for three or more days per week compared to under three days. Working from home is also favorable for reducing turnover intentions: turnover intentions are significantly lower among those working at home three or more days a week (-0.162, p<0.01) compared to those doing no work from home. Work from home has no statistically significant association with perceptions of relationships with coworkers. While the effects of work from home are positive for the full sample, the effects are often less positive for employees with disabilities. These interaction term coefficients must be interpreted in the context of the positive baseline effect. Most of the disability interactions are negative, and many are statistically significant, indicating less favorable effects of working from home relative to people without disabilities. Note that this does not mean working from home negatively affects perceptions of job experiences for employees with disabilities-only that the effects are not as positive. For example, the organizational commitment regression shows a positive base effect of 0.176 for working from home three or more days a week, and the disability interaction shows a coefficient of -0.117, indicating that the full effect of working from home for employees with disabilities is 0.176-0.117 = 0.059. Hence the organizational commitment of employees with disabilities who work three or more days a week is 0.059 higher than that of on-site employees with disabilities."
+      },
+      {
+        "chunk_id": "b12e894c-f887-4dc7-8a8c-4a4b431bed89",
+        "paper_id": "dd139aee-964b-5266-9d46-540ad6bc3147",
+        "page_start": 37,
+        "page_end": 37,
+        "section": "Sample, Disclosed Disabilities, and Perceptions of Work Experience Scales",
+        "text": "The difference between people with and without disclosed disabilities is particularly large for the perceived positive effect on coworker relations. It may seem counter-intuitive that working from home is good for coworker relations, but this result could be driven by increased control over the work environment and the removal of barriers related to physical mobility. Employees may be better able to control volume and implement technologies like on-screen closed captions in meetings and online scheduling in ways that allow them to have more mental and emotional preparation and/or resources available for engaging with colleagues. Those factors could enhance the job satisfaction that comes with work from home for many, albeit not all, employees. Hence working from home may allow some people with disabilities to tailor their working interactions to meet their needs, especially if they have disclosed their disability to their employer. Overall, these results indicate that the index of agreement on the benefits of remote work is the highest for people who have disclosed their disability to the employer (0.720), and this index is substantially higher than it is for people without disclosed disabilities (0.623) and even for all people with disabilities regardless of disclosure (0.651). Also of note, all of the detailed indicators used to construct the indices of agreement have a higher score for respondents' current views compared to their views of work from home before the pandemic. This set of results may reflect remote work as an unintentional accommodation during the pandemic for people with unknown, undisclosed, or invisible disabilities (Cohen and Rodgers 2024). In particular, when they allowed remote work during the pandemic, employers may not even have known that they were providing accommodations for employees with a disability. This possibility is supported by evidence indicating that before the pandemic, accommodation requests from workers with mental health impairments were less likely to be seen as reasonable and granted by employers compared to requests from people with physical disabilities."
+      }
+    ],
+    "papers": [
+      {
+        "id": "3b06f0e4-0597-5f29-9e7a-77eb2936399c",
+        "title": "The Effects of Remote Working on Scientific Collaboration and Impact"
+      },
+      {
+        "id": "dd139aee-964b-5266-9d46-540ad6bc3147",
+        "title": "Work from Home and Job Satisfaction: Differences by Disability Status among Healthcare Workers"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3963,
+      "output_tokens": 146
+    }
+  },
+  {
+    "number": 6,
+    "question": "How did working from home change the types of household waste in South Korean regions?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "Regions with higher levels of remote‑working saw no significant change in total household waste per capita, but they experienced a rise in plastic and textile waste and a reduction in food waste.",
+        "citations": [
+          "8743ac50-2df4-4ebe-be0e-a386eafca86f",
+          "c02d9ce5-b76e-4639-a528-efd7fbdc9038"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:19:18+00:00",
+    "removed": 0,
+    "not_covered": "quantitative magnitude of the changes.",
+    "sources": [
+      {
+        "chunk_id": "8743ac50-2df4-4ebe-be0e-a386eafca86f",
+        "paper_id": "bd74e390-84ad-5259-a511-249c3e51df3d",
+        "page_start": 12,
+        "page_end": 12,
+        "section": "6 Conclusion",
+        "text": "This paper examines the impact of remote working on regional waste in South Korea. Even though remote working has already become one of the prevalent working arrangement, its impact on the overall social welfare is still largely unexplored. This paper fills this gap by analyzing the causal impact of remote working on waste generation at the region level. Using COVID-19 as an exogenous shock for the regional variation in the WFH measure, we employ a DiD approach to examine the environmental implications of remote working. Our findings show that the overall amount of waste per household is not significantly affected by the regional variation in the WFH measure. However, there are significant effects on specific types of waste. The districts with a higher level of WFH measure experience an increase in plastic and textile waste but a decrease in food waste. Overall, this paper sheds lights on the effect of remote working environment on regional waste generation. The results contribute to the growing body of literature on remote working and its implications for social welfare. Understanding the environmental consequences of remote working is critical as it is likely to stick as one of the prevalent mode of work style. In that sense, the results of the paper is crucial for policymakers, organizations, and individuals aiming to develop sustainable practices and understand the environmental impact of remote working."
+      },
+      {
+        "chunk_id": "c02d9ce5-b76e-4639-a528-efd7fbdc9038",
+        "paper_id": "bd74e390-84ad-5259-a511-249c3e51df3d",
+        "page_start": 7,
+        "page_end": 8,
+        "section": "4 Results",
+        "text": "Table 2 shows the estimates of the DiD coefficient in Equation 2. The outcome variables are various types of waste per household. The dependent variables include all waste, trash, food, plastic, textile, metal and can waste (in ton) per household. Table 2 shows that variations in the WFH measure did not significantly affect the amount of aggregate waste per household. This suggests that the proportion of remote working in a district may not have a statistically significant effect on the amount of aggregate waste per household. However, Table 2 shows that remote working significantly affected the amount of food, plastic and textile waste. Notably, a higher level of WFH measure in a district causes an increase in plastic and textile waste. For example, a one-unit increase in the WFH measure raises plastic and textile waste by 0.031 and 0.01 tons per households, respectively. This imply that remote working environment may contribute to increased consumption and disposal of plastic and textile products. This finding suggests that WFH arrangements may lead to changes in consumer behavior and lifestyle, potentially resulting in increased waste generation in these categories. Note. Standard errors in parentheses are clustered at the district (N = 162) level. ∗∗∗ p < 0.01; ∗∗ p < 0.05 ; ∗ p < 0.10. Interestingly, while districts with a higher level of WFH measure experienced an increase in plastic and textile waste, food waste decreased in those areas. This could be attributed to reduced food consumption outside the home, as individuals have more flexibility to prepare meals at home while working remotely (Restrepo and Zeballos, 2020). Thus, the decline in food waste may indicate a positive environmental outcome associated with WFH arrangements. Also, previous literature points out that remote working leads to heavier workload and lunch disrupt (Wu and Chen, 2020, Skynova, 2021)."
+      }
+    ],
+    "papers": [
+      {
+        "id": "bd74e390-84ad-5259-a511-249c3e51df3d",
+        "title": "The Effect of Remote Working on Regional Waste: Evidence from South Korea"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4203,
+      "output_tokens": 86
+    }
+  }
+]

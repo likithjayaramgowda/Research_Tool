@@ -1,0 +1,399 @@
+[
+  {
+    "number": 1,
+    "question": "What does the review by Kreidberg and Stevenson conclude about whether JWST has detected an atmosphere on a rocky exoplanet?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "JWST has not yet definitively detected an atmosphere on any rocky exoplanet.",
+        "citations": [
+          "272c3b26-3eba-4711-a5b5-1b9fe47700bc",
+          "ad68b3fb-36c3-4ff9-b3e2-732be116fc4c"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:16:49+00:00",
+    "removed": 0,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "272c3b26-3eba-4711-a5b5-1b9fe47700bc",
+        "paper_id": "9a9c4f34-611e-58cd-ba78-fb5fc1085479",
+        "page_start": 1,
+        "page_end": 1,
+        "section": null,
+        "text": "A first look at rocky exoplanets with JWST Laura Kreidberg a,1 and Kevin B. Stevenson b,c,1 This manuscript was compiled on July 2, 2025 Rocky exoplanet characterization has been a top priority for early James Webb Space Telescope (JWST) science operations. Several milestones have been achieved, including the most precise rocky planet transmission spectra measured to date, and the first detection of thermal emission for rocky worlds below 800 Kelvin. Despite these advances, no atmospheres have been definitively detected. Several transmission spectra show tentative evidence for molecular absorption features, but these hints are marginally significant and the spectra may be affected by stellar contamination. Features from many plausible atmospheres, including those dominated by oxygen, nitrogen, and carbon dioxide, are below the current noise level. Meanwhile, the emerging picture from thermal emission spectra is that the planets have hot daysides, consistent with either a bare rock composition or low surface pressure atmospheres (< 10 bar). Higher surface pressures and high carbon dioxide abundances are generally ruled out, assuming cloud-free atmosphere models. The absence of strong CO2 features hints at a limited initial volatile inventory or rapid atmospheric escape during the planets' early lifetimes. Taken together, these results motivate a push towards higher precision data, as well as observations of cooler planets that may be more likely to retain atmospheres. As a goal for future transmission spectroscopy, we suggest a \"five scale height challenge,\" to achieve the precision necessary to detect CO2 features in nitrogen-rich atmospheres. Detecting rocky planet atmospheres remains challenging, but with JWST's excellent performance and a continuing investment of telescope time, we are optimistic these uncharted atmospheres will be detected in coming years. rocky planets | atmospheres | JWST S ince the first discoveries of rocky planets orbiting other stars, anticipation has grown regarding the nature of their atmospheres (1, 2)."
+      },
+      {
+        "chunk_id": "ad68b3fb-36c3-4ff9-b3e2-732be116fc4c",
+        "paper_id": "9a9c4f34-611e-58cd-ba78-fb5fc1085479",
+        "page_start": 7,
+        "page_end": 7,
+        "section": "3. Discussion and Future Prospects",
+        "text": "In its first few years, JWST has achieved several observational milestones for rocky exoplanets, including the most precise transmission spectra to date and the first thermal emission detection for planets below 800 Kelvin. Nevertheless, despite these breakthroughs, JWST still has not definitively detected an atmosphere on a rocky planet. This is not a huge surprise, as the first programs focused on low-hanging fruit that is the easiest to observe, and many plausible physical scenarios have not yet been explored. The most precise JWST transit observations have now reached the sensitivity required to detect cloud-free, water-rich atmospheres (with µ = 18 g/mol). While this is a big step forward compared to previous results that could only detect extended, hydrogen-rich atmospheres (26), many possible compositions have features that are still below the noise level of the current data. This includes atmospheres dominated by N2, O2, and CO2 (µ = 28, 32, and 44 g/mol, respectively). These heavier molecules decrease the scale height of the atmosphere and shrink the amplitude of features in the spectra. At the current level of precision, some of the measured spectra do show possible evidence of absorption features, but these are on the edge of significance and some may be affected by stellar contamination (e.g. 49, 54, 61, 63, 64). Definitive detections, for a broader range of atmospheric scenarios, will require additional data. To push the sensitivity of future observations, we suggest a \"five scale height challenge\": transmission spectra should reach the precision necessary to confidently detect a feature with an amplitude of five scale heights in a nitrogen-rich atmosphere, analogous to the CO2 feature in Earth's spectrum (see Figure 2)."
+      }
+    ],
+    "papers": [
+      {
+        "id": "9a9c4f34-611e-58cd-ba78-fb5fc1085479",
+        "title": "A first look at rocky exoplanets with JWST"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4299,
+      "output_tokens": 76
+    }
+  },
+  {
+    "number": 2,
+    "question": "What did the NIRSpec PRISM observations of WASP-39b reveal about its atmosphere?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The NIRSpec PRISM data provided a high‑precision transmission spectrum from 0.5–5.5 µm, revealing strong absorption by Na, H₂O, CO₂, CO, SO₂, and clouds.",
+        "citations": [
+          "188e5cd7-12bb-49b1-badb-c9f2f61cb321"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "The spectrum shows Na at 19σ, H₂O at 33σ, CO₂ at 28σ, CO at 7σ, SO₂ at 2.7σ, and cloud opacity at 21σ.",
+        "citations": [
+          "188e5cd7-12bb-49b1-badb-c9f2f61cb321"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "No evidence was found for CH₄, H₂S, or K absorption.",
+        "citations": [
+          "188e5cd7-12bb-49b1-badb-c9f2f61cb321"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "The best‑fitting 1D radiative‑convective equilibrium model indicates a super‑solar metallicity and super‑solar C/O ratio with moderate cloud opacity.",
+        "citations": [
+          "188e5cd7-12bb-49b1-badb-c9f2f61cb321"
+        ]
+      },
+      {
+        "id": "s5",
+        "text": "The observations confirm JWST’s sensitivity to diverse atmospheric compositions and photochemical signatures such as SO₂, a tracer of atmospheric photochemistry.",
+        "citations": [
+          "193e4d38-9244-4430-b2f6-aaccfe0da9e6"
+        ]
+      },
+      {
+        "id": "s6",
+        "text": "The data agree with previous ground‑based, HST, and Spitzer measurements, demonstrating consistency across instruments and reducing systematic bias.",
+        "citations": [
+          "ab1a8771-3a76-4dc0-acff-017eb56691f9"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-20b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:16:50+00:00",
+    "removed": 0,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "188e5cd7-12bb-49b1-badb-c9f2f61cb321",
+        "paper_id": "f2c64ab3-ab5f-55b7-8de3-4f6bb3e1d4e9",
+        "page_start": 8,
+        "page_end": 8,
+        "section": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+        "text": "Figure 4: The JWST-PRISM transmission spectrum of WASP-39b with key contributions to the atmospheric spectrum. The black points with 1-σ error bars correspond to the measured FIREFLy transit depths of the spectrophotometric light curves at different wavelengths. The best-fitting model spectrum from the PICASO 3.0 grid is shown as the grey line and the coloured regions correspond to the chemical opacity contributions at specific wavelengths. The best-fitting 1D radiative-convective thermodynamic equilibrium (RCTE) model corresponds to a super-solar metallicity and super-solar carbon-to-oxygen ratio with moderate cloud opacity (see Methods). The PRISM transmission spectrum is explained by contributions from Na (19σ), H2O (33σ), CO2 (28σ), CO (7σ), SO2 (2.7σ) and clouds (21σ). The data do not provide evidence of CH4, H2S and K absorption (see Methods). Also, note that the detector was saturated to varying degrees between 0.8-1.9 µm."
+      },
+      {
+        "chunk_id": "193e4d38-9244-4430-b2f6-aaccfe0da9e6",
+        "paper_id": "f2c64ab3-ab5f-55b7-8de3-4f6bb3e1d4e9",
+        "page_start": 1,
+        "page_end": 2,
+        "section": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+        "text": "is best explained by SO2 (2.7σ), which could be a tracer of atmospheric photochemistry. These observations demonstrate JWST's sensitivity to a rich diversity of exoplanet compositions and chemical processes. We observed one transit of WASP-39b on 10 July 2022 with JWST's Near InfraRed Spectrograph (NIRSpec) 9,13 , using the PRISM mode, as part of the JWST Transiting Exoplanet Community Early Release Science Program (ERS Program 1366) (PIs: N. Batalha, J. Bean, K. Stevenson) 10,11 . These observations cover the 0.5-5.5µm wavelength range at a native resolving power of R = λ/∆λ ∼ 20-300. WASP-39b was selected for this JWST ERS Program due to previous space- and ground-based observations revealing strong alkali metal absorption and multiple prominent H2O bands 4,6,14,15,16 , suggesting strong signal-to-noise could be obtained with JWST. However, the limited wavelength range of existing transmission spectra (0.3-1.65µm, combined with two wide photometric Spitzer channels at 3.6 and 4.5µm) left several important questions unresolved. Previous estimates of WASP-39b's atmospheric metallicity-a measure of the relative abundance of all gases heavier than hydrogen or helium-vary by four orders of magnitude 6,16,17,18,19,20 . Accurate determinations of metallicity can elucidate formation pathways and provide greater insight into the planet's history 21 . The JWST NIRSpec PRISM observations we present here offer a more detailed view into WASP-39b's atmospheric composition than has previously been possible (see ref. 21 for an initial infrared analysis of this data)."
+      },
+      {
+        "chunk_id": "ab1a8771-3a76-4dc0-acff-017eb56691f9",
+        "paper_id": "f2c64ab3-ab5f-55b7-8de3-4f6bb3e1d4e9",
+        "page_start": 3,
+        "page_end": 4,
+        "section": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+        "text": "reduction to three other independent reductions that use different treatments for the saturated region of the detector, limb darkening, and various detector systematics (see Methods). All four reductions obtain consistent results. Fig. 3 shows a comparison of the four reductions. The consistency provides confidence in the accuracy of derived atmospheric parameters, demonstrating that any residual systematics are minimal and do not strongly bias results for NIRSpec PRISM observations. The transmission spectrum also agrees well with previous measurements from ground-based telescopes 15,16 as well as HST and Spitzer 6 within error (see Fig. 3), indicating that we can reliably recover a spectrum at these levels of saturation. These PRISM observations offer high-quality data from 0.5-5.5 µm, with minimal contributions from systematics, and at precisions generally near the photon limit (see Methods). While recovery of the saturated region (0.9-1.5µm) is possible, caution is warranted when interpreting this portion of the spectrum (see Methods). Future PRISM observations of similarly bright targets should therefore carefully consider if saturating the spectrum is an appropriate choice for a given planet, or if building the wavelength coverage from multiple transits with different complementary modes is preferable. The transmission spectrum of WASP-39b from the FIREFLy reduction is shown in Fig. 4. We select the FIREFLy reduction to be our baseline reduction, but comparable results are achieved with the three other reductions presented in this work (see Methods). We interpret the spectrum with grids of one-dimensional (1D) radiative-convective-thermochemical-equilibrium models (post-processed with some additional gases (see the Methods)), with a representative best-fitting model transmission spectrum shown in Fig. 4, along with opacity contributions from atoms, molecules, and grey clouds."
+      }
+    ],
+    "papers": [
+      {
+        "id": "f2c64ab3-ab5f-55b7-8de3-4f6bb3e1d4e9",
+        "title": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3621,
+      "output_tokens": 230
+    }
+  },
+  {
+    "number": 3,
+    "question": "What does the JWST transmission spectrum of LHS 475 b rule out, and which kinds of atmosphere does it still allow?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The transmission spectrum of LHS 475b is featureless, ruling out the presence of a thick, hydrogen‑rich atmosphere that would produce detectable absorption features.",
+        "citations": [
+          "71fa0c61-8cc6-406f-a695-88b7f0b2501d"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "It also rules out a primordial H₂/He envelope that would generate large infrared signatures.",
+        "citations": [
+          "71fa0c61-8cc6-406f-a695-88b7f0b2501d"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "The data do not show any evidence of stellar contamination or starspot crossings, indicating that the spectrum is not dominated by stellar activity.",
+        "citations": [
+          "99562c2e-52ba-46f5-82f9-838c54f8738d"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "Because the spectrum is flat, it remains consistent with a very tenuous or absent atmosphere, an airless body, or a cloudy atmosphere that masks molecular features.",
+        "citations": [
+          "d5c4a824-e020-4032-b320-d570fa81ed56"
+        ]
+      },
+      {
+        "id": "s5",
+        "text": "A thin, high‑mean‑molecular‑weight atmosphere (e.g., dominated by CO₂ or N₂) could still be present but would produce signals below the current detection threshold.",
+        "citations": [
+          "71fa0c61-8cc6-406f-a695-88b7f0b2501d",
+          "d5c4a824-e020-4032-b320-d570fa81ed56"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-20b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:16:51+00:00",
+    "removed": 0,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "71fa0c61-8cc6-406f-a695-88b7f0b2501d",
+        "paper_id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "page_start": 21,
+        "page_end": 21,
+        "section": "2.3 Atmospheric Modeling",
+        "text": "We use atmospheric radiative transfer models to simulate the transmission spectrum of LHS 475b for comparison with our JWST observations. In the next section, forward models of single-composition end-member atmospheres and archetypal atmospheres are used to illustrate the atmospheric compositions that are consistent with our observed data. Then, retrieval models are used to simulate a broad range of atmospheric compositions to place constraints on key atmospheric parameters given the precise, yet featureless transmission spectrum."
+      },
+      {
+        "chunk_id": "99562c2e-52ba-46f5-82f9-838c54f8738d",
+        "paper_id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "page_start": 7,
+        "page_end": 8,
+        "section": "Abstract",
+        "text": "µm. These constraints demonstrate JWST's sensitivity to absorption features smaller than 50 ppm for an Earth-sized exoplanet. We find no indication of a noise floor down to 5 ppm (See Methods Figure 8). These are critical benchmarks for forthcoming rocky exoplanet observations with JWST. Furthermore, our non-detection of starspot crossings during transit and the lack of stellar contamination in the transmission spectrum are promising signs in this initial reconnaissance of LHS 475b. These findings indicate that additional transit observations of LHS 475b with JWST are likely to tighten the constraints on a possible atmosphere. A third transit of LHS 475b is scheduled as part of this program (GO 1981) in 2023. An alternative path to break the degeneracy between a cloudy planet and an airless body is to obtain thermal emission measurements of LHS 475b during secondary eclipse because an airless body is expected to be several hundred Kelvin hotter than a cloudy world and will therefore produce large and detectable eclipse depths at JWST's MIRI wavelengths [4, 40]. Our findings only skim the surface of what is possible with JWST."
+      },
+      {
+        "chunk_id": "d5c4a824-e020-4032-b320-d570fa81ed56",
+        "paper_id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "page_start": 23,
+        "page_end": 23,
+        "section": "2.3.2 Retrieval Modeling",
+        "text": "We use two different atmospheric retrieval codes-smarter and POSEIDON-to explore the range of atmospheric properties that are consistent with, or ruled out, by LHS 475b's transmission spectrum."
+      }
+    ],
+    "papers": [
+      {
+        "id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "title": "A JWST transmission spectrum of a nearby Earth-sized exoplanet"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3343,
+      "output_tokens": 205
+    }
+  },
+  {
+    "number": 4,
+    "question": "Do the GJ 486 b and LHS 475 b studies agree on whether the planet has an atmosphere, or on what the transmission spectrum rules out?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "The LHS 475b study rules out primordial hydrogen-dominated and cloudless pure methane atmospheres.",
+        "citations": [
+          "cc3e906b-ee2d-426e-963f-95e27f027d2b"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "Its featureless spectrum remains consistent with a high-altitude cloud deck, a tenuous atmosphere, or no appreciable atmosphere.",
+        "citations": [
+          "cc3e906b-ee2d-426e-963f-95e27f027d2b"
+        ]
+      },
+      {
+        "id": "s3",
+        "text": "The GJ 486b study finds that a water-rich atmosphere or unocculted starspots can equivalently explain its transmission spectrum.",
+        "citations": [
+          "f7455883-f2d1-455b-a60c-fccd017cf0c5"
+        ]
+      },
+      {
+        "id": "s4",
+        "text": "While GJ 486b retrievals rule out a hydrogen-dominated atmosphere, they cannot differentiate between a planetary atmosphere and stellar contamination.",
+        "citations": [
+          "f7455883-f2d1-455b-a60c-fccd017cf0c5"
+        ]
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:16:51+00:00",
+    "removed": 1,
+    "not_covered": "explicit agreement or disagreement between the two studies",
+    "sources": [
+      {
+        "chunk_id": "cc3e906b-ee2d-426e-963f-95e27f027d2b",
+        "paper_id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "page_start": 2,
+        "page_end": 3,
+        "section": "Abstract",
+        "text": "The critical first step in the search for life on exoplanets over the next decade [1, 2] is to determine whether rocky planets transiting small M-dwarf stars possess atmospheres [3, 4] and, if so, what processes sculpt them over time [5-7]. Because of its broad wavelength coverage and improved resolution compared to previous methods, spectroscopy with JWST offers a new capability to detect and characterize the atmospheres of Earth-sized, M-dwarf planets [8, 9]. Here we use JWST to independently validate the discovery of LHS 475b [10], a warm (586 K), 0.99 Earth-radius exoplanet, interior to the habitable zone, and report a precise 2.9 - 5.3 µm transmission spectrum. With two transit observations, we rule out primordial hydrogen-dominated and cloudless pure methane atmospheres. Thus far, the featureless transmission spectrum remains consistent with a planet that has a high-altitude cloud deck (similar to Venus), a tenuous atmosphere (similar to Mars), or no appreciable atmosphere at all (akin to Mercury). There are no signs of stellar contamination due to spots or faculae [11]. Our observations demonstrate that JWST has the requisite sensitivity to constrain the secondary atmospheres of terrestrial exoplanets with absorption features < 50 ppm, and that our current atmospheric constraints speak to the nature of the planet itself, rather than instrumental limits. Keywords: JWST, Terrestrial Exoplanet Atmospheres, Transmission Spectroscopy The search for atmospheres on rocky exoplanets has only just begun."
+      },
+      {
+        "chunk_id": "f7455883-f2d1-455b-a60c-fccd017cf0c5",
+        "paper_id": "d6a33dd2-66ae-5909-855d-9b29b10f3aea",
+        "page_start": 9,
+        "page_end": 9,
+        "section": "4.3.2. Unocculted Starspot Scenario",
+        "text": "Figure 4. POSEIDON retrieval results for GJ 486b's transmission spectrum. Left: retrieved transmission spectra for two models compared to the JWST NIRSpec G395H data from the Eureka! reduction (black points with error bars). Two scenarios can equivalently explain GJ 486b's transmission spectrum (χ2ν = 1.0): unocculted starspots with no planetary atmosphere (orange contours) or a water-rich atmosphere with no starspots (blue contours). The median retrieved spectrum (solid lines) and 1σ and 2σ confidence intervals (dark and light contours) for each scenario are overlaid. Top right: posterior histograms for the unocculted starspot model, defined by the fractional coverage area of cold stellar heterogeneities/spots (fhet), the temperature of the heterogeneities/spots (Thet), and the stellar photospheric temperature (Tphot). Bottom right: posterior histogram for the water-rich atmosphere scenario, highlighting hydrogen and water's retrieved mixing ratios alongside the atmospheric surface pressure. Water is necessary to explain GJ 486b's spectrum, but the retrievals cannot differentiate between a water-rich planetary atmosphere or water contained in cool starspots that contaminate the transmission spectrum. The complete figure set (3 images, one for each reduction) is available in the online journal."
+      }
+    ],
+    "papers": [
+      {
+        "id": "8365e1f0-0cbe-5bb9-a592-547a0b5c2dd3",
+        "title": "A JWST transmission spectrum of a nearby Earth-sized exoplanet"
+      },
+      {
+        "id": "d6a33dd2-66ae-5909-855d-9b29b10f3aea",
+        "title": "High Tide or Riptide on the Cosmic Shoreline? A Water-Rich Atmosphere or Stellar Contamination for the Warm Super-Earth GJ~486b from JWST Observations"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4116,
+      "output_tokens": 148
+    }
+  },
+  {
+    "number": 5,
+    "question": "Why do Seager and colleagues say JWST moves us away from a single biosignature gas that would settle the question?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "They note that JWST will likely never allow a definitive claim of a single biosignature gas because interpretation is hampered by false‑positive possibilities in unknown planetary environments.",
+        "citations": [
+          "150e6959-aa82-4b49-9abc-f8fe26868257"
+        ]
+      },
+      {
+        "id": "s2",
+        "text": "They also stress that many candidate gases fail to meet all robustness criteria, so no single gas can unambiguously indicate life.",
+        "citations": [
+          "1fd446e2-cd0c-4566-86d9-26495b27f40e",
+          "150e6959-aa82-4b49-9abc-f8fe26868257"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:16:54+00:00",
+    "removed": 0,
+    "not_covered": null,
+    "sources": [
+      {
+        "chunk_id": "150e6959-aa82-4b49-9abc-f8fe26868257",
+        "paper_id": "d3bfead0-5633-534c-8895-9a85e8f95815",
+        "page_start": 15,
+        "page_end": 16,
+        "section": "5. Reflecting on the Future of Biosignature Detection",
+        "text": "We conclude with the sobering realization that with JWST we may never be able to definitively claim the discovery of a biosignature gas in an exoplanet atmosphere. This realization is largely motivated by the challenge of the interpretation of false positives amidst the unknown planetary environments. But it is also exacerbated by the limited number of targets (Section 2), the likelihood that the spectral feature signals will be weak for small planet atmospheres (Section 2), and the limitations of the inference methods required to wrestle sparse data of a spatially and vertically unresolved planet into useful constraints on underlying planet atmosphere gas abundances (Section 3). To confidently achieve the goal of identifying exoplanet biosignature gas candidates we should: Solve the effect of contamination by stellar magnetic activity; Discover long-period sub Neptune targets that are colder than our current crop and use atmosphere observations to infer if any may harbor a temperate water ocean; Refine our atmospheric retrieval methods; Build our list of plausible biosignature gases readily accessible by JWST, including the gases required for context. avoided by life on Earth but widely used in human-made products. While technosignatures might overlap with biosignature gases if alien life uses fluorine, fluorinebased technosignatures have few, if any, false positives (Table S2). Ultimately, we seek fundamentally new technological approaches for exoplanet observations. Real breakthroughs will come from audacious projects like the Solar Gravitational Lens telescope, positioned 500 AU from Earth to exploit the Sun as a gravitational lens (55), or from the Starshot initiative, which envisions sending thousands of space chips with solar sails to pass by a planet and capture brief, yet potentially revealing, snapshots to send back to Earth."
+      },
+      {
+        "chunk_id": "1fd446e2-cd0c-4566-86d9-26495b27f40e",
+        "paper_id": "d3bfead0-5633-534c-8895-9a85e8f95815",
+        "page_start": 13,
+        "page_end": 14,
+        "section": "Many gases beyond O2 and CH4 have been studied as potential biosignature gases (see",
+        "text": "(46) and references therein). We present a summary in Table 1, followed by a nearly complete list of candidate biosignature gases studied to date in the SI. A glance at Table 1 will show that there are no biosignature gases that fulfill all the criteria for robust statements about the presence of life. We omit non-gas biosignatures (e.g., hazes, the red edge, algal bloom color changes, bioluminescence) as well as anti-biosignatures and false negatives, since robust assessment of these is infeasible in the JWST era (Section 3)."
+      }
+    ],
+    "papers": [
+      {
+        "id": "d3bfead0-5633-534c-8895-9a85e8f95815",
+        "title": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era"
+      }
+    ],
+    "usage": {
+      "input_tokens": 3939,
+      "output_tokens": 169
+    }
+  },
+  {
+    "number": 6,
+    "question": "According to Hammond and colleagues, how can thermal phase curves help tell a rocky planet with an atmosphere from a bare rock?",
+    "status": "answered",
+    "answer": [
+      {
+        "id": "s1",
+        "text": "Thermal phase curves can reveal night‑side emission that a bare rock would not produce, because an atmosphere transports heat from the day‑side to the night‑side.",
+        "citations": [
+          "e852ee36-6694-4ff9-a4a2-af9dafbb33e3",
+          "031738a3-47d8-45b6-9376-197438aab29c"
+        ]
+      }
+    ],
+    "model": "openai/gpt-oss-120b",
+    "prompt_version": "answer@4",
+    "created_at": "2026-12-13T17:18:03+00:00",
+    "removed": 1,
+    "not_covered": "specific quantitative thresholds for detection.",
+    "sources": [
+      {
+        "chunk_id": "e852ee36-6694-4ff9-a4a2-af9dafbb33e3",
+        "paper_id": "066d8ed4-9178-50f1-8dd6-2ed77e6b14ee",
+        "page_start": 2,
+        "page_end": 3,
+        "section": "1. INTRODUCTION",
+        "text": "et al. (2019) showed an alternative approach, measuring an entire phase curve of thermal emission in the 4.5 µm bandpass of the Spitzer Space Telescope over the orbit of the rocky planet LHS 3844 b. This measurement found a day-side emission consistent with a Bond albedo less than 0.2, but also a nightside emission consistent with zero. This was evidence supporting the lack of a substantial atmosphere, which would have transported heat to the night-side and likely produced a non-zero emission there (although degeneracies with an atmospheric radiating level and planetary albedo still apply). This type of method was previously demonstrated by Seager & Deming (2009), which laid out the possibility of detecting an atmosphere by finding deviations from the thermal phase curve expected for a bare-rock planet. Demory et al. (2016) measured a similar thermal phase curve with the same instrument for the \"lava planet\" 55 Cancri e, and detected non-zero night-side emission that was suggested to be consistent with an atmosphere transporting heat to the night-side, although a conservative reanalysis suggested that zero night-side emission could not be ruled out (Mercier et al. 2022). Zhang et al. (2024) measured a phase curve of the rocky planet GJ 367b with the MIRI LRS instrument on JWST. Both the day-side and night-side emission from this planet were consistent with the emission expected from a barerock with zero albedo, with no heat redistributed to the night-side. These observations show the opportunity for phase curves to break the degeneracy inherent in the day-side emission. In this study, we simulate secondary eclipse observations and phase curve observations for a suite of barerock and atmospheric models, to explore their degeneracies and to suggest optimal observing strategies for unambiguous detections of atmospheres."
+      },
+      {
+        "chunk_id": "031738a3-47d8-45b6-9376-197438aab29c",
+        "paper_id": "066d8ed4-9178-50f1-8dd6-2ed77e6b14ee",
+        "page_start": 6,
+        "page_end": 6,
+        "section": "2.4. Simulating MIRI Emission Observations",
+        "text": "We simulate phase curves by modelling the day-side and night-side emission due to two separate 1D atmospheric models, with 25% of the day-side heating redistributed to the night-side. We define the heat redistribution in this way (rather than the f parameter defined in Hansen 2008), in order to refer directly to the heating applied to each of the 1D models. We set the resulting emission from the day-side and night-side columns as the maximum and minimum of a sinusoidal phase curve with its peak at zero phase (secondary eclipse). We do not add a phase offset to this simulated phase curve, despite the prevalence of such offsets for gaseous tidally locked exoplanets (Parmentier & Crossfield 2017). An offset due to atmospheric dynamics would provide very strong evidence for the presence of an atmosphere, but many 3D simulations of rocky exoplanet atmospheres of this type do not predict significant phase curve offsets (Kane et al. 2021; Hammond & Lewis 2021; Turbet et al. 2022). We therefore note that a phase curve offset is another possible source of evidence for an atmosphere, but we do not rely on it for our conclusions."
+      }
+    ],
+    "papers": [
+      {
+        "id": "066d8ed4-9178-50f1-8dd6-2ed77e6b14ee",
+        "title": "Reliable Detections of Atmospheres on Rocky Exoplanets with Photometric JWST Phase Curves"
+      }
+    ],
+    "usage": {
+      "input_tokens": 4284,
+      "output_tokens": 126
+    }
+  }
+]
