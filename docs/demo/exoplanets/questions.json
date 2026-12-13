@@ -1,7 +1,10 @@
 [
   "What does the review by Kreidberg and Stevenson conclude about whether JWST has detected an atmosphere on a rocky exoplanet?",
   "What did the NIRSpec PRISM observations of WASP-39b reveal about its atmosphere?",
-  "What does the JWST transmission spectrum of LHS 475 b rule out, and which kinds of atmosphere does it still allow?",
+  {
+    "question": "What does the JWST transmission spectrum of LHS 475 b rule out, and which kinds of atmosphere does it still allow?",
+    "papers": ["2301.04191"]
+  },
   {
     "question": "Do the GJ 486 b and LHS 475 b studies agree on whether the planet has an atmosphere, or on what the transmission spectrum rules out?",
     "papers": ["2305.00868", "2301.04191"]
