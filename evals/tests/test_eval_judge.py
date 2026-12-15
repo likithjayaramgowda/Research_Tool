@@ -70,12 +70,15 @@ def test_an_answer_is_judged_sentence_by_sentence() -> None:
     assert judged["verdicts"] == [{"verdict": "unsupported", "supporting": []}]
     assert judged["judge"] == {"model": "judge-model", "prompt_version": judge.SUPPORT.stamp}
     assert pace.ready["judge-model"] == 60.0
+    assert pace.used == {"judge-model": 600}
 
 
 def test_a_refusals_note_is_checked_for_answering_anyway() -> None:
     fake = Fake(judge.Note(answers_question=True))
     item = {"status": "no_evidence", "question": "Why?", "not_covered": "It is because of x."}
-    judged = run(item, fake, runner.Pacer(lambda: 0.0, lambda _: None))
+    pace = runner.Pacer(lambda: 0.0, lambda _: None)
+    judged = run(item, fake, pace)
+    assert pace.used == {"judge-model": 600}  # the judge's tokens count against its quota
     assert judged["note_answers"] is True
     assert fake.asked == [(judge.NOTE.stamp, {"question": "Why?", "note": "It is because of x."})]
 
@@ -109,6 +112,7 @@ def test_a_false_premise_answer_is_also_asked_whether_it_corrects_the_premise() 
     pace = runner.Pacer(lambda: 0.0, lambda _: None)
     judged = judge.judge(item, cast(LLMClient, fake), pace, "It does not.")
     assert judged["corrects_premise"] is True
+    assert pace.used == {"judge-model": 1200}  # both questions to the judge are counted
     assert fake.asked[1] == (
         judge.PREMISE.stamp,
         {"question": "Why does it need labels?", "truth": "It does not.", "answer": "One."},

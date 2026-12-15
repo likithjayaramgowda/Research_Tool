@@ -364,6 +364,17 @@ def test_the_cap_is_per_model_over_a_rolling_day_and_spans_sittings(
     assert cli.run("baseline", ["A13"], None, 14_000) == 0
 
 
+def test_the_cap_is_set_by_the_busiest_model_not_by_their_sum(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_models(monkeypatch)
+    ledger = runner.Ledger(tmp_path / "ledger.jsonl")
+    ledger.add(runner.BIG, 6_000)
+    ledger.add(runner.SMALL, 6_000)
+    # Each model is at 6,000 of its own allowance, though together they are at 12,000.
+    assert cli.run("baseline", ["A01"], None, 12_000) == 0
+
+
 def test_a_run_records_its_own_spending(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     fake_models(monkeypatch)
     seen: list[runner.Pacer] = []
