@@ -41,7 +41,7 @@ It counts as **better answers** only if both hold:
 2. no fewer of the 10 unanswerable questions are handled correctly.
 
 **Status, 2026-12-11:** not run yet. 120b's daily quota was used up; no other model was
-substituted.
+substituted. **Run on 2026-12-14/15: see the result below.**
 
 ### The report half so far (baseline)
 
@@ -53,6 +53,24 @@ substituted.
 | abstention (strict) | ≥ 0.90 | 0.90 (0.80) |
 | recall@10, all words | ≥ 0.85 | 0.50 |
 | recall@10, any word (search only) | ≥ 0.85 | 0.58 |
+
+### Result of the any-word run (2026-12-14 night, report half, [any-word.json](any-word.json))
+
+| report half (20 answerable, 10 unanswerable) | baseline | any-word |
+|---|---|---|
+| answerable questions with every sentence fully supported | 12 | **14** |
+| answerable questions answered | 16 | 16 |
+| faithfulness | 0.72 | 0.885 |
+| unanswerable handled correctly (refused, or false premise corrected with supported sentences) | 9 of 10 (0.9) | 9 of 10 (0.9) |
+| unanswerable refused outright (strict) | 8 of 10 | 7 of 10 |
+
+**Verdict (owner, 2026-12-15): better answers, so any-word search ships.** 14 is more than 12, and
+the headline for unanswerable questions is tied. The one question that moved is U04 (Dense X on
+German Wikipedia): it was refused, and is now answered with one sentence saying the study did not
+test German Wikipedia, which the judge rated "partly" supported. The owner counts that as handled.
+Read with care: one run, 20 answerable questions, a judge that is known to be generous. A32 and A40
+went from "partly supported" answers to refusals, and A05 fell from supported to "partly". The
+change is live as migration `20261218090000_hybrid_search_any_word` (ADR 0020).
 
 ## Threshold 0.84
 

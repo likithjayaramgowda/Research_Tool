@@ -1,0 +1,1149 @@
+{
+ "run": {
+  "config": "any-word",
+  "provider": "groq",
+  "models": [
+   "openai/gpt-oss-120b"
+  ],
+  "prompt_version": "answer@4",
+  "judge_model": "qwen/qwen3.8-27b",
+  "judge_prompts": [
+   "eval-support@1",
+   "eval-note@1",
+   "eval-premise@1"
+  ],
+  "top_n": 10,
+  "min_similarity": 0.85,
+  "keyword": "any",
+  "golden": "cca1f1c16ae4",
+  "signed_off": true,
+  "git_sha": "55d1f4b",
+  "started_at": "2026-12-14T22:00:19.838707+00:00"
+ },
+ "items": {
+  "A04": {
+   "id": "A04",
+   "question": "How does Ragas estimate whether an answer is relevant to the question?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Ragas estimates answer relevance by prompting an LLM to generate multiple candidate questions from the answer, embedding each question with the text‑embedding‑ada‑002 model, and then computing the cosine similarity between each candidate question and the original question; the similarities are aggregated into an answer‑relevance score.",
+     "cites": [
+      1
+     ]
+    },
+    {
+     "text": "The process is described as “rank each answer based on Answer Relevancy” using a prompt that asks the model to assess how directly the response addresses the question and penalises redundancy or incompleteness.",
+     "cites": [
+      2
+     ]
+    }
+   ],
+   "passages": {
+    "1": "| is the number of statements that were supported according to the LLM and |S| is the total number of statements. Answer relevance We say that the answer as(q) is relevant if it directly addresses the question in an appropriate way. In particular, our assessment of answer relevance does not take into account factuality, but penalises cases where the answer is incomplete or where it contains redundant information. To estimate answer relevance, for the given answer as(q), we prompt the LLM to generate n potential questions qi based on as(q), as follows: We then obtain embeddings for all questions using the text-embedding-ada-002 model, available from the OpenAI API. For each qi, we calculate the similarity sim(q, qi) with the original question q, as the cosine between the corresponding embeddings. The answer relevance score, AR, for question q is then computed as: This metric evaluates how closely the generated answer aligns with the initial question or instruction. Context relevance The context c(q) is considered relevant to the extent that it exclusively contains information that is needed to answer the question. In particular, this metric aims to penalise the inclusion of redundant information. To estimate context relevance, given a question q and its context c(q), the LLM extracts a subset of sentences, Sext, from c(q) that are crucial to answer q, using the following prompt: Please extract relevant sentences from the provided context that can potentially help answer the following question. If no relevant sentences are found, or if you believe the question cannot be answered from the given context, return the phrase \"Insufficient Information\". While extracting candidate sentences you're not allowed to make any changes to sentences from given context. The context relevance score is then computed as:",
+    "2": "For instance, for evaluating answer relevance, we used the following prompt: Answer Relevancy measures the degree to which a response directly addresses and is appropriate for a given question. It penalizes the present of redundant information or incomplete answers given a question. Given an question and answer, rank each answer based on Answer Relevancy. question: [question] answer 1: [answer 1] answer 2: [answer 2] The results in Table 1 show that our proposed metrics are much closer aligned with the human judgements than the predictions from the two baselines. For faithfulness, the Ragas prediction are in general highly accurate. For answer relevance, the agreement is lower, but this is largely due to the fact that the differences between the two candidate answers are often very subtle. We found context relevance to be the hardest quality dimension to evaluate. In particular, we observed that ChatGPT often struggles with the task of selecting the sentences from the context that are crucial, especially for longer contexts."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 4022,
+    "output_tokens": 171
+   },
+   "first_delta_s": 0.8139432070020121,
+   "model_first_token_s": 0.7861575429851655,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      2
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A05": {
+   "id": "A05",
+   "question": "Why does Ragas treat it as a problem when the retrieved context contains irrelevant information?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Ragas flags irrelevant retrieved context because it reduces context relevance, increasing cost and making LLMs less effective at exploiting needed information, especially when important facts lie in the middle of long passages.",
+     "cites": [
+      1
+     ]
+    },
+    {
+     "text": "It also notes that irrelevant chunks introduce noise, which can lower faithfulness and increase hallucinations.",
+     "cites": [
+      2
+     ]
+    }
+   ],
+   "passages": {
+    "1": "We consider a standard RAG setting, where given a question q, the system first retrieves some context c(q) and then uses the retrieved context to generate an answer as(q). When building a RAG system, we usually do not have access to human-annotated datasets or reference answers. We therefore focus on metrics that are fully self-contained and reference-free. We focus in particular three quality aspects, which we argue are of central importance. First, Faithfulness refers to the idea that the answer should be grounded in the given context. This is important to avoid hallucinations, and to ensure that the retrieved context can act as a justification for the generated answer. Indeed, RAG systems are often used in applications where the factual consistency of the generated text w.r.t. the grounded sources is highly important, e.g. in domains such as law, where information is constantly evolving. Second, Answer Relevance refers to the idea that the generated answer should address the actual question that was provided. Finally, Context Relevance refers to the idea that the retrieved context should be focused, containing as little irrelevant information as possible. This is important given the cost associated with feeding long context passages to LLMs. Moreover, when context passages are too long, LLMs are often less effective in exploiting that context, especially for information that is provided in the middle of the context passage (Liu et al., 2023). We now explain how these three quality aspects can be measured in a fully automated way, by prompting an LLM. In our implementation and experiments, all prompts are evaluated using the gpt-3.5-turbo-16k model, which is available through the OpenAI API 2 . Faithfulness We say that the answer as(q) is faithful to the context c(q) if the claims that are made in the answer can be inferred from the context.",
+    "2": "Informative Context Improves Faithfulness and Reduces Hallucination. As E5-Mistral achieves better claim recall, we observe generators paired to it achieves better faithfulness, indicating generators are all capable to identify and leverage information in context. Similarly, hallucination and selfknowledge are both reduced as well. Retriever Recall Trades-off with Generator Noise Sensitivity. Claim recall for a retriever characterizes the coverage of all information necessary to produce ground-truth answer. In practice, however, because of the fixed-size chunking strategy, retrieved relevant chunks may inevitably also carry over noise as part of the context. As retriever claim recall increases, all generators become more sensitive to such noise, which can be explained as their faithfulness to certain context is not discriminative enough. This observation shows that generators' capability to precisely leverage relevant context is still a challenge. Relevant Noise Sensitivity is More Challenging. For every baseline RAG system, there's an apparent gap between its relevant and irrelevant noise sensitivity. In correlation to the last paragraph, it further enhance the point that generators demonstrate a chunk-level faithfulness. It means a relevant chunk is trusted as a whole, while an irrelevant one only has minimal impact. This subtle yet significant distinction supports and explains the importance of the quality and specification of the database for a RAG system. Open-Source Models are Worse at Distinguishing Accurate Information from Noise. GPT-4 has both higher context utilization and lower noise sensitivity than the other three open source models. Open source models are faithful but tend to trust the context blindly especially when retrieval gets better. This observation raises the need for improving open source models' reasoning ability."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3905,
+    "output_tokens": 107
+   },
+   "first_delta_s": 0.7473880350007676,
+   "model_first_token_s": 0.7179019619943574,
+   "verdicts": [
+    {
+     "verdict": "partly",
+     "supporting": [
+      1
+     ]
+    },
+    {
+     "verdict": "partly",
+     "supporting": [
+      2
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A06": {
+   "id": "A06",
+   "question": "How many Wikipedia pages was the WikiEval dataset built from, and how were they chosen?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The WikiEval dataset was built from 50 Wikipedia pages, chosen by selecting pages about events since early 2022 and prioritising those with recent edits.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "To evaluate the proposed framework, we ideally need examples of question-context-answer triples which are annotated with human judgments. We can then verify to what extent our metrics agree with human assessments of faithfulness, answer relevance and context relevance. Since we are not aware of any publicly available datasets that could be used for this purpose, we created a new dataset, which we refer to as WikiEval 4 . To construct the dataset, we first selected 50 Wikipedia pages covering events that have happened since the start of 2022 5 . In selecting these pages, we prioritised those with recent edits. For each of the 50 pages, we then asked ChatGPT to suggest a question that can be answered based on the introductory section of the page, using the following prompt: Your task is to formulate a question from given context satisfying the rules given below: The question should be fully answered from the given context. The question should be framed from a part that contains non-trivial information. The answer should not contain any 4 https://huggingface.co/datasets/ explodinggradients/WikiEval 5 That is, beyond the reported training cutoff of the model we used in our experiments. links. The question should be of moderate difficulty. The question must be reasonable and must be understood and responded to by humans. Do not use phrases that 'provided context', etc in the question context: We also used ChatGPT to answer the generated question, when given the corresponding introductory section as context, using the following prompt: Answer the question using the information from the given context. question: [question] context: [context] All questions were annotated along the three considered quality dimensions by two annotators. Both annotators were fluent in English and were given clear instructions about the meaning of the three considered quality dimensions."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3851,
+    "output_tokens": 99
+   },
+   "first_delta_s": 0.7234016340225935,
+   "model_first_token_s": 0.6842953209998086,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A07": {
+   "id": "A07",
+   "question": "If I want to say a model uses search results well, how should it behave when they help and when they have nothing to do with the question?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "When retrieval provides relevant evidence, the model should increase its accuracy, as seen when “prompting models to use retrieval in‑context … increases performance on single‑hop … datasets”.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "Figure 4: Results for our models on all evaluation datasets when retrieving top-1 results from GOOGLE SEARCH. Bars show the difference in performance from a model with no retrieval (whose performance is given in parenthesis for each dataset). Prompting models to use retrieval in-context (leftmost bar) increases performance on single-hop and explicit datasets, but decreases performance on implicit ones (STRATEGYQA and FERMI). When using NLI models to identify irrelevant evidence (center bar), retrieval never hurts, at a cost to gains received when retrieval is helpful. Our trained RALMs (rightmost column) outperform all other models when applicable for NQ, 2WIKIMQA, and STRATEGYQA (see §3.2.3 for more details on data generation)."
+   },
+   "removed": 1,
+   "not_covered": "specific behavioral implementation details.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3431,
+    "output_tokens": 138
+   },
+   "first_delta_s": 0.7752095369796734,
+   "model_first_token_s": 0.7450401849928312,
+   "verdicts": [
+    {
+     "verdict": "partly",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A11": {
+   "id": "A11",
+   "question": "How was the training data for Self-RAG's critic model produced?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The critic model is supervised on a dataset that pairs each input‑output example with a reflection token generated by prompting a proprietary LM (GPT‑4) to produce that token.",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "text": "During training, the pipeline samples input‑output pairs, prompts GPT‑4 to collect a reflection token r for each pair, and adds the triple (x, y, r) to the critic’s training set.",
+     "cites": [
+      3
+     ]
+    }
+   ],
+   "passages": {
+    "1": "particular, given an input prompt and preceding generations, SELF-RAG first determines if augmenting the continued generation with retrieved passages would be helpful. If so, it outputs a retrieval token that calls a retriever model on demand (Step 1). Subsequently, SELF-RAG concurrently processes multiple retrieved passages, evaluating their relevance and then generating corresponding task outputs (Step 2). It then generates critique tokens to criticize its own output and choose best one (Step 3) in terms of factuality and overall quality. This process differs from conventional RAG (Figure 1 left), which consistently retrieves a fixed number of documents for generation regardless of the retrieval necessity (e.g., the bottom figure example does not require factual knowledge) and never second visits the generation quality. Moreover, SELF-RAG provides citations for each segment with its self-assessment of whether the output is supported by the passage, leading to easier fact verification. 1 Our code and trained models are available at https://selfrag.github.io/. SELF-RAG trains an arbitrary LM to generate text with reflection tokens by unifying them as the next token prediction from the expanded model vocabulary. We train our generator LM on a diverse collection of text interleaved with reflection tokens and retrieved passages. Reflection tokens, inspired by reward models used in reinforcement learning (Ziegler et al., 2019; Ouyang et al., 2022), are inserted offline into the original corpus by a trained critic model. This eliminates the need to host a critic model during training, reducing overhead. The critic model, in part, is supervised on a dataset of input, output, and corresponding reflection tokens collected by prompting a propriety LM (i.e., GPT-4; OpenAI 2023).",
+    "2": "overhead. The critic model, in part, is supervised on a dataset of input, output, and corresponding reflection tokens collected by prompting a propriety LM (i.e., GPT-4; OpenAI 2023). While we draw inspiration from studies that use control tokens to start and guide text generation (Lu et al., 2022; Keskar et al., 2019), our trained LM uses critique tokens to assess its own predictions after each generated segment as an integral part of the generation output. SELF-RAG further enables a customizable decoding algorithm to satisfy hard or soft constraints, which are defined by reflection token predictions. In particular, our inference-time algorithm enables us to (1) flexibly adjust retrieval frequency for different downstream applications and (2) customize models' behaviors to user preferences by leveraging reflection tokens through segment-level beam search using the weighted linear sum of the reflection token probabilities as segment score. Empirical results on six tasks, including reasoning and long-form generation, demonstrate that SELFRAG significantly outperforms pre-trained and instruction-tuned LLMs that have more parameters and widely adopted RAG approaches with higher citation accuracy. In particular, SELF-RAG outperforms retrieval-augmented ChatGPT on four tasks, Llama2-chat (Touvron et al., 2023) and Alpaca (Dubois et al., 2023) on all tasks. Our analysis demonstrates the effectiveness of training and inference with reflection tokens for overall performance improvements as well as test-time model customizations (e.g., balancing the trade-off between citation previsions and completeness).",
+    "3": "Algorithm 2 SELF-RAG Training | \n1: 2: 3: 4: 5: 6: 7: | Input input-output data D = {X, Y }, generator M, C θ\n | Initialize C with a pre-trained LM\n | Sample data {Xsample , Y sample} ∼ {X, Y } | ▷ Training Critic LM (Section 3.2.1)\n | for (x, y) ∈ (Xsample , Y sample ) do | ▷ Data collections for C\n | Prompt GPT-4 to collect a reflection token r for (x, y)\n | Add {(x, y, r)} to Dcritic\n | Update C with next token prediction loss | ▷ Critic learning; Eq. 1\n8: | Initialize M with a pre-trained LM | ▷ Training Generator LM (Section 3.2.2)\n9: | for (x, y) ∈ (X, Y ) do | ▷ Data collection for M with Dcritic\n10: | Run C to predict r given (x, y) | \n11: | Add (x, y, r) to Dgen | \n12: | Update M on Dgen with next token prediction | loss ▷ Generator LM learning; Eq. 2"
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3780,
+    "output_tokens": 157
+   },
+   "first_delta_s": 0.755204438988585,
+   "model_first_token_s": 0.7189891520247329,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      3
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A12": {
+   "id": "A12",
+   "question": "According to the Self-RAG authors, what's the problem with looking up the same number of documents for every question?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Conventional RAG “consistently retrieves a fixed number of documents for generation regardless of the retrieval necessity,” which means it pulls documents even when the question does not require factual knowledge, leading to unnecessary retrieval and potential inefficiency.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "particular, given an input prompt and preceding generations, SELF-RAG first determines if augmenting the continued generation with retrieved passages would be helpful. If so, it outputs a retrieval token that calls a retriever model on demand (Step 1). Subsequently, SELF-RAG concurrently processes multiple retrieved passages, evaluating their relevance and then generating corresponding task outputs (Step 2). It then generates critique tokens to criticize its own output and choose best one (Step 3) in terms of factuality and overall quality. This process differs from conventional RAG (Figure 1 left), which consistently retrieves a fixed number of documents for generation regardless of the retrieval necessity (e.g., the bottom figure example does not require factual knowledge) and never second visits the generation quality. Moreover, SELF-RAG provides citations for each segment with its self-assessment of whether the output is supported by the passage, leading to easier fact verification. 1 Our code and trained models are available at https://selfrag.github.io/. SELF-RAG trains an arbitrary LM to generate text with reflection tokens by unifying them as the next token prediction from the expanded model vocabulary. We train our generator LM on a diverse collection of text interleaved with reflection tokens and retrieved passages. Reflection tokens, inspired by reward models used in reinforcement learning (Ziegler et al., 2019; Ouyang et al., 2022), are inserted offline into the original corpus by a trained critic model. This eliminates the need to host a critic model during training, reducing overhead. The critic model, in part, is supervised on a dataset of input, output, and corresponding reflection tokens collected by prompting a propriety LM (i.e., GPT-4; OpenAI 2023)."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3352,
+    "output_tokens": 108
+   },
+   "first_delta_s": 0.5571789479872677,
+   "model_first_token_s": 0.5262610509817023,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A13": {
+   "id": "A13",
+   "question": "How many questions are in the long-tail PopQA subset used to evaluate Self-RAG?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The long-tail PopQA subset contains 1,399 questions.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "We conduct evaluations of our SELF-RAG and diverse baselines on a range of downstream tasks, holistically evaluating outputs with metrics designed to assess overall correctness, factuality, and fluency. Throughout these experiments, we conduct zero-shot evaluations, where we provide instructions describing tasks without few-shot demonstrations (Wei et al., 2022; Sanh et al., 2022). Details of our experiments' settings, including test-time instructions, are available in the Appendix Section B.1. Closed-set tasks include two datasets, i.e., a fact verification dataset about public health (PubHealth; Zhang et al. 2023) and a multiple-choice reasoning dataset created from scientific exams (ARC- Challenge; Clark et al. 2018). We use accuracy as an evaluation metric and report on the test set. We aggregate the answer probabilities of target classes for both of these datasets (Appendix Section B.2). Short-form generations tasks include two open-domain question answering (QA) datasets, PopQA (Mallen et al., 2023) and TriviaQA-unfiltered (Joshi et al., 2017), where systems need to answer arbitrary questions about factual knowledge. For PopQA, we use the long-tail subset, consisting of 1,399 rare entity queries whose monthly Wikipedia page views are less than 100. As the TriviaQA-unfiltered (open) test set is not publicly available, we follow prior work's validation and test split (Min et al., 2019; Guu et al., 2020), using 11,313 test queries for evaluation. We evaluate performance based on whether gold answers are included in the model generations instead of strictly requiring exact matching, following Mallen et al. (2023); Schick et al. (2023)."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3669,
+    "output_tokens": 67
+   },
+   "first_delta_s": 0.5373374480113853,
+   "model_first_token_s": 0.5055047720088623,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A17": {
+   "id": "A17",
+   "question": "What is the Propositionizer?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The Propositionizer is a finetuned Flan‑T5‑Large model that generates a list of propositions from a given passage.",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "text": "It was created by first prompting GPT‑4 to produce seed paragraph‑to‑proposition pairs and then using those pairs to fine‑tune the model.",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "text": "The model decomposes Wikipedia passages into individual propositions as part of the FACTOIDWIKI corpus.",
+     "cites": [
+      1,
+      3
+     ]
+    }
+   ],
+   "passages": {
+    "1": "We empirically compare passages, sentences, and propositions as retrieval units on Wikipedia, a commonly-used retrieval source for knowledgeintensive NLP tasks (Petroni et al., 2021). To allow a fair comparison across granularities, we process an English Wikipedia dump from 2021-10-13, as used by Bohnet et al. (2022). We segment each document text into three different granularities: passages, sentences, and propositions. We include the details on passage- and sentence-level segmentation of the corpus in Appendix A. Parsing Passage to Propositions. To segment the Wikipedia pages into propositions, we finetune a text generation model, which we refer to as the Propositionizer. The Propositionizer takes a passage as input and generates the list of propositions within the passage. Following Chen et al. (2023b), we train the Propositionizer with a two-step distillation process. We first prompt GPT-4 (OpenAI, 2023) with an instruction containing the proposition definition and 1-shot demonstration. We include the details of the prompt in Figure 8. We start with a set of 42k passages and use GPT-4 to generate the seed set of paragraph-to-proposition pairs. Next, we use the seed set to finetune a Flan-T5-large model (Chung et al., 2022). We refer to the processed corpus as FACTOIDWIKI. The statistics of FACTOIDWIKI are shown in Table 1. Quality Analysis. We conduct a manual error analysis to understand the quality of propositions generated by GPT-4 and the Propositionizer.",
+    "2": "We generated a list of propositions from a given paragraph using GPT-4 with a prompt, as shown in Figure 8. After filtering, 42,857 pairs were used to fine-tune a Flan-T5-Large model. We named the model Propositionizer. The AdamW optimizer was used with a batch size of 64, learning rate of 1e-4, weight decay of 1e-4, and 3 epochs. To compare the proposition generation performance of different models, we set up a development set and an evaluation metric. The development set contains an additional 1,000 pairs collected by GPT-4 using the same approach as the training set. We evaluated the quality of the predicted propositions by the F1 score of two sets of propositions. Motivated by the F1 score of two sets of tokens in BertScore, we designed the F1 score for two sets of propositions. Let P = {p1, ..., pn} denote the set of labeled propositions and ˆ P = {ˆ p1, ..., ˆ pm} the set of predicted propositions. We use sim(pi, ˆ pj) to represent the similarity between two propositions. Theoretically, any text similarity metric can be used. We chose BertScore (Zhang et al., 2020) with roberta-large (Liu et al., 2020) configuration as our sim function since we wanted our metric to reflect the semantic difference between propositions. We define 1 https://spacy.io/ 2 https://huggingface.co/docs/ transformers/en/index Here is a figurative explanation of the F1 score: Recall represents the percentage of propositions in the labeled set that are similar to those in the generated set, Precision represents the percentage of propositions in the generated set that are similar to the labeled set, and F1 is the harmonic mean of Recall and Precision.",
+    "3": "The English Wikipedia dump used in this study, released by Bohnet et al., 2022, was selected because it has been filtered to remove figures, tables, and lists, and is organized into paragraphs. The dump dates back to October 13, 2021. We have segmented Wikipedia into three retrieval units for this study: 100-word passage chunks, sentences, and propositions. Paragraphs are divided into 100-word passage chunks using a greedy method. We divide only at the end of sentences to ensure each passage chunk contains complete sentences. As we process the paragraph, we add sentences one by one. If including the next sentence causes the passage chunk to exceed 100 words, we start a new passage chunk with that sentence. However, if the final passage chunk is shorter than 50 words, we merge it with the previous one to avoid overly small segments. Each passage is further segmented into sentences using the widely used Python SpaCy 1 en_cor e_web_lg model. Additionally, each passage is decomposed into propositions by our Propositionizer model. Decomposing the entire Wikipedia corpus requires approximately 500 GPU hours on NVIDIA P100 GPUs using the default implementation in the transformers 2 package. We decomposed 6 million pages into 41 million passages, 114 million sentences, and 257 million propositions. On average, a passage contains 6.3 propositions, and a sentence contains 2.3 propositions."
+   },
+   "removed": 0,
+   "not_covered": "detailed architecture specifics.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 2689,
+    "output_tokens": 141
+   },
+   "first_delta_s": 0.43901593700866215,
+   "model_first_token_s": 0.4101317760068923,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      3
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A18": {
+   "id": "A18",
+   "question": "By how much did EM@500 improve when propositions were put in the prompt instead of passages?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Using propositions in the prompt raised EM@500 scores by +4.1, +3.2, +2.7, and +2.8 compared with using passages.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "Table 5 shows the evaluation results with LLaMA-2-7B as the language model. Across different retrievers, we observe higher QA performance in terms of the EM@l metric on average when using propositions as the retrieval unit. Using propositions rather than passages in the prompts, the four dense retrievers-SimCSE, ConRetriever, DPR, and GTR-improve by +4.1, +3.2, +2.7, and +2.8 in the EM@500 score. The improvements for using sentences over passages for the four retrieval models are +2.4, +2.1, +2, and +1.6, respectively. It is interesting to note that in the LLaMA-2-7B model, the QA accuracy on TQA and WebQ is not sensitive to retrieval type. The highest improvements over the closed-book setting are only +4.9 and +3.2, achieved by GTR with propositions. Nevertheless, we observe that using sentences and propositions in the prompts results in higher performance than using passages for all retrieval models on these two datasets. The results suggest that using finer-grained units in the prompts is beneficial to retrieval-augmented generation."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3155,
+    "output_tokens": 129
+   },
+   "first_delta_s": 0.5216946600121446,
+   "model_first_token_s": 0.5060328429972287,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A22": {
+   "id": "A22",
+   "question": "Why is it so hard to try out a chatbot that answers from your documents before anyone has actually used it?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 0,
+   "model": null,
+   "prompt_version": null,
+   "usage": null,
+   "first_delta_s": null,
+   "model_first_token_s": null
+  },
+  "A23": {
+   "id": "A23",
+   "question": "How does the AI Tutor cope with follow-up questions such as \"Explain this concept further\"?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The AI Tutor includes a rewriter that uses the previous dialogue as context and rewrites the user’s request to resolve ambiguous follow‑up queries such as “Explain this concept further.”",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "The AI Tutor is a RAG system where students ask questions about the unit and answers are sourced from the learning content. Students are able to verify the answers by accessing a sources list from where the answer came from. The AI Tutor works by integrating into Deakin ' s learning management system, indexing all of the content including PDF documents, videos, and text documents. As part of the Index process, videos are transcribed using the deep learning model Whisper [17] before being chunked. The AI Tutor was developed between August 2023 to November 2023 for a pilot in a unit with 200 students that commenced the 30th of October 2023. Our intention is to present the lessons learned during implementation and present a followup findings at the conclusion of the pilot. This RAG pipeline includes a rewriter to generalise queries. We implemented a chat interface where previous dialogue between the user and the AI Tutor was used as part of the context for each question. The rewriter considers this context and rewrites the query to resolve ambiguous requests such as 'Explain this concept further. '"
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3696,
+    "output_tokens": 97
+   },
+   "first_delta_s": 0.434173980000196,
+   "model_first_token_s": 0.4244140050141141,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A24": {
+   "id": "A24",
+   "question": "What do the EvalGen authors mean by \"criteria drift\"?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The authors use “criteria drift” to describe how the set and definitions of evaluation criteria change while users interact with LLM outputs—criteria are refined or altered as grading progresses and as the LLM pipeline evolves, rather than remaining fixed in advance.",
+     "cites": [
+      1,
+      2
+     ]
+    }
+   ],
+   "passages": {
+    "1": "we may need to ask users to re-grade or re-think their criteria. Our criteria drift finding echoes prior work in educational settings, where instructors often update their grading rubrics to reflect common errors as they grade more assignments [47]. Similar to how teachers adjust rubrics and regrade as they see more student submissions, making users reassess LLM outputs after updating criteria could enhance the accuracy and consistency of grades. Given the observed inconsistency in participants' grading, evaluation assistants might also pursue crowdsourcing methods like majority voting and self or external assessments to determine accurate grades for LLM outputs [7, 9]. Another challenge for evaluation assistants is extending adapted criteria to grade both ungraded and future unseen LLM outputs. How do evaluation assistants consistently sample grades for outputs that reflect the overall distribution of LLM pipeline successes and failures? The reader might wonder when criteria \"settle. Perhaps there was simply not enough time in our study, and had participants graded for an hour or two, they might have solidified their criteria, and criteria drift goes away. There is reason to believe that this situation does not change with more time-as we saw, the criteria participants refined changed to adapt to the behavior of the LLM outputs being evaluated-a dependent, rather than independent assessment of quality. In the real world, similar situations exist where criteria are never \"fully settled\" as more inputs come in-consider the court of law. One of our participants remarked that people \"know a bad output when they see it. Their adage reflects a U.S. Supreme Court Justice's famous opinion in a 1964 court case about obscene content [17]. As in that remark, the decisions of human validators seem at first glance \"to be based on a non-rational, intuitive gut reaction, instead of reasoned analysis; it seems to be utterly subjective and personal\" [17, p.1025].",
+    "2": "The practice of benchmarks in ML and NLP presume a world of well-defined criteria (and well-labeled data) on which to judge LLM outputs. For instance, AutoCalibrate is a method to calibrate LLM evaluators with human preferences that requires large expert-labelled datasets with settled (i.e., established upfront) criteria [34]. However, in practice, we found that developers rapidly iterate over criteria, and furthermore that cognitively engaging with LLM outputs helps them to refine their criteria. This suggests criteria refinement and grading should happen in tandem in interactive settings, and poses challenges to alignment methods that presume settled, expert labels. In particular, the dependence of criteria on a specific prompt and LLM's outputs means that any change to the LLM pipeline can cause criteria drift: for example, LLM APIs can be replaced with new models, resulting in prompt drift [4]. Future system designs should support these requirements. For instance, an evaluator assistant might adjust criteria dynamically as the user grades and gives feedback. We might also consider percriteria grading (while keeping the simplicity of thumbs up/down voting). Eliciting grades at the criteria level might allow evaluation assistants to more precisely adjust both the criteria for evaluation, as well as the way these criteria are implemented. Finally, including examples of both good and bad LLM outputs within the LLM-based evaluator prompts could also be beneficial (a method akin to recent work [26, 35]). However, whenever outputs change, we may need to ask users to re-grade or re-think their criteria. Our criteria drift finding echoes prior work in educational settings, where instructors often update their grading rubrics to reflect common errors as they grade more assignments [47]."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 4054,
+    "output_tokens": 105
+   },
+   "first_delta_s": 0.8443522989982739,
+   "model_first_token_s": 0.8188948220049497,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A25": {
+   "id": "A25",
+   "question": "How much did coverage improve in the product pipeline when EvalGen was used instead of SPADE?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Coverage increased by 24 percentage points, rising from 49 % to 73 % when EvalGen was used instead of SPADE.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "assertions and the last via an LLM evaluator. The product pipeline criteria included absence of negative reviews, absence of links, adherence to markdown format, and word count limitation, with only the first criterion requiring LLM implementation. To create the aligned assertion sets, we provided EvalGen with 16 graded outputs per pipeline instead of all 80-100 graded outputsgiven the impracticality of expecting users to extensively grade in a single session. 5.2.2 Results. Our results in Table 1 show that EvalGen, by incorporating human judgment during criteria selection, achieved equal or better alignment than SPADE with fewer assertions for both pipelines. Specifically, in the product pipeline, EvalGen produced an assertion set less than half the size of SPADE's and increased coverage from 49% to 73%. This underscores the benefit of involving humans in selecting criteria, as a fully automated tool may generate assertions for criteria that humans may not actually care about writing assertions for. In the medical pipeline, SPADE added unnecessary assertions, such as one for a neutral tone, not chosen for EvalGen, and split checks for specific keys into more criteria than needed. For the product pipeline, SPADE generated twice the number of assertions compared to EvalGen, some of which were unrealistic, like a Python function designed to flag specific negative phrases such as \"never order\" and \"disappointed\" in the output. In contrast, EvalGen returned a more pragmatic assertion for this criterion-an LLM-based validator to ensure the product descriptions remained entirely positive."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 4096,
+    "output_tokens": 138
+   },
+   "first_delta_s": 0.5528865699889138,
+   "model_first_token_s": 0.5239277289947495,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A30": {
+   "id": "A30",
+   "question": "What does RAGChecker's self-knowledge metric measure?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "description of RAGChecker's self-knowledge metric.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3186,
+    "output_tokens": 48
+   },
+   "first_delta_s": 0.3992618890188169,
+   "model_first_token_s": 0.37258237798232585,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "A31": {
+   "id": "A31",
+   "question": "How was the data for RAGChecker's meta evaluation put together for human annotators?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The meta‑evaluation dataset was created by sampling response pairs from eight baseline RAG systems across ten domains, forming all combinations of 28 baseline pairs to yield 280 instances each containing two responses to the same query.",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "text": "Each instance was labeled by two annotators who compared the responses on correctness, completeness, and overall assessment.",
+     "cites": [
+      1
+     ]
+    },
+    {
+     "text": "Annotators chose one of five relative preferences: significantly better, slightly better, tie, slightly worse, or significantly worse.",
+     "cites": [
+      1
+     ]
+    },
+    {
+     "text": "The dataset therefore consists of 280 pairwise human‑preference labels used for correlation analysis with metric scores.",
+     "cites": [
+      1,
+      2
+     ]
+    }
+   ],
+   "passages": {
+    "1": "By considering all combinations over 10 domains and 28 baseline pairs, we end up with 280 instances for pairwise human preference labeling. For each instance, annotators compare a pair of responses based on correctness, completeness, and overall assessment. For each aspect, annotators measure their preferences as one out of five relative choices, including significantly better, slightly better, tie, slightly worse and significantly worse. For quality control, each instance is annotated by two annotators, and their overall agreement and correlation are measured. To conclude, we build a meta evaluation dataset with 280 instances, each instance is labeled by two annotators with their preference in terms of correctness, completeness and overall assessment. 5 https://github.com/amazon-science/RefChecker Meta Evaluation Process and Results Based on the meta evaluation dataset, we perform the following evaluation process. Since the human preference labels can be seen as the score difference of a response pair: hi = H(r2 i ) - H(r1 i ) ∈ {-2, -1, 0, 1, 2}, with a baseline RAG evaluation model E, we compute a normalized score difference as ei = f(E(r2 i ) - E(r1 i )) ∈ [-2, 2], where f is a linear normalization function. Our meta evaluation is the correlation between hi and ei overall 280 instances as reported in Tab. 2, together with the correlation between hi and h′i from two annotators as the upper-bound. In addition, we further compute human agreement rate as the proportion of instances satisfying abs(hi - h′i ) ≤ 1, and the result is 90.95%. From the table, we can observe that RAGCHECKER has the strongest correlation with human preference in terms of three aspects.",
+    "2": "We first conduct the meta evaluation to verify the soundness of RAGCHECKER and compare with existing baseline RAG evaluation frameworks. Baseline RAG Evaluation Frameworks We include a total of 10 metrics from Trulens [6], RAGAS [5], ARES [35] and CRUD-RAG [25] in the meta evaluation, as they are capable to evaluate endto-end performance with long answers. Metrics selected for comparison along with their descriptions are summarized in Tab. 4 of Appendix C. To ensure a fair comparison, we use Llama3-70B-Instruct as the LLM backbone when applicable. Since models in the Llama3 family don't provide an embedding model, baseline metrics requiring embedding capability still use their corresponding default LLM backbones. In addition to the 10 metrics detailed in the table, we also incorporate BLEU [31], ROUGE-L [20], and BERTScore [56] to assess the correlation between the generated responses and the ground truth answers. Meta Evaluation Dataset All baseline metrics are designed with different aspects and functionalities to a certain degree, thus making an exact comparison over metric scores inapplicable. However, we argue that a good metric should reflect the relative human preference over different RAG systems. In this spirit, we construct the meta evaluation dataset with sampled instances from the generated responses of 8 baseline RAG systems introduced in Sec. 4.1 on our benchmark. Each meta evaluation instance is a pair of responses from two baseline RAG systems given the same query. By considering all combinations over 10 domains and 28 baseline pairs, we end up with 280 instances for pairwise human preference labeling. For each instance, annotators compare a pair of responses based on correctness, completeness, and overall assessment."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3762,
+    "output_tokens": 215
+   },
+   "first_delta_s": 0.6952306560124271,
+   "model_first_token_s": 0.6659152150095906,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A32": {
+   "id": "A32",
+   "question": "When RAGChecker checks how much of what the search brought back is useful, why does it count whole pieces of text instead of single facts?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "reason for counting whole text chunks instead of individual facts.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 4056,
+    "output_tokens": 67
+   },
+   "first_delta_s": 0.46081513198441826,
+   "model_first_token_s": 0.4301049270143267,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "A34": {
+   "id": "A34",
+   "question": "What is the unit that gets checked in SelfCheckGPT compared with RAGChecker?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "SelfCheckGPT evaluates each generated sentence for hallucination.",
+     "cites": [
+      1
+     ]
+    },
+    {
+     "text": "RAGChecker evaluates claim‑level entailment, checking individual factual claims extracted from responses.",
+     "cites": [
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "passages": {
+    "1": "SelfCheckGPT is our proposed black-box zeroresource hallucination detection scheme, which operates by comparing multiple sampled responses and measuring consistency. Notation: Let R refer to an LLM response drawn from a given user query. SelfCheckGPT draws a further N stochastic LLM response samples {S1 , S2 , ..., Sn, ..., SN } using the same query, and then measures the consistency between the response and the stochastic samples. We design SelfCheckGPT to predict the hallucination score of the i-th sentence, S(i), such that S(i) ∈ [0.0, 1.0], where S(i) → 0.0 if the i-th sentence is grounded in valid information and S(i) → 1.0 if the i-th sentence is hallucinated. 3 The following subsections will describe each of the SelfCheckGPT variants.",
+    "2": "to assess the performance of the generator, diagnosing how well the generator utilizes the retrieved context, handles noisy information, and generates accurate and faithful responses. Compared to existing evaluation frameworks, RAGCHECKER provides a more comprehensive assessment of RAG systems. While some frameworks offer fine-grained evaluation only on certain metrics (e.g., RAGAS [5], TruLens [6], ARES [35]) or evaluate specific aspects of RAG (e.g., RGB [4], RECALL [22], NoMIRACL [40]), RAGCHECKER's metrics are all based on fine-grained claim-level checking and are designed to provide actionable insights into the sources of errors. To ensure the reliability of RAGCHECKER, we annotate a human judgment dataset to assess the correlations between the proposed metrics and human judgments. This meta-evaluation validates the effectiveness of RAGCHECKER in capturing the quality and reliability of RAG systems from a human perspective. We demonstrate the effectiveness of RAGCHECKER through comprehensive experiments evaluating 8 state-of-the-art RAG systems on a benchmark repurposed from public datasets across 10 domains. In-depth analysis of the evaluation results reveals that RAGCHECKER provides insightful diagnostic signals (Sec. 4.3) pointing the directions for improvements of RAG systems (Sec. 4.4). The main contributions of this paper are as follows: We propose RAGCHECKER, a novel RAG evaluation framework that offers fine-grained evaluation for both the retriever and generator components, introducing new diagnostic metrics to provide actionable insights into the sources of errors. We conduct meta evaluation and verified RAGCHECKER has significantly better correlations with human judgements than other evaluation metrics. We perform extensive experiments evaluating 8 RAG systems on our curated benchmark across 10 domains, and uncover valuable insights, such as the trade-off between retrieval improvement and noise introduction, and the tendency of faithful open-source models to blind trust on context.",
+    "3": "to develop detailed, semantic-based evaluation metrics that effectively capture the intricacies and overall quality of both the retrieval and generation components in RAG systems. (3) metric reliability: the reliability of existing metrics for RAG remains under-explored. Effective evaluation metrics must not only accurately reflect system performance but also align with human judgments to ensure their utility in real-world scenarios. ∗Shared first authorship. †Work done during internship at Amazon. 3 This work has been open sourced at https://github.com/amazon-science/RAGChecker To overcome these challenges, we introduce RAGCHECKER, an innovative evaluation framework designed for detailed analysis of both retrieval and generation processes. RAGCHECKER is based on claim-level entailment checking which involves operations of extracting claims from the response and ground truth answer and checking them against other texts. This approach enables fine-grained evaluation instead of response-level assessment. RAGCHECKER processes the user query, retrieved context, response, and ground truth answer, producing a suite of metrics: Overall Metrics to provide a holistic view of the system performance, assessing the overall quality of the generated responses. Diagnostic Retriever Metrics to evaluate the effectiveness of the retriever, identifying its strengths and weaknesses in finding relevant information from the knowledge base. Diagnostic Generator Metrics to assess the performance of the generator, diagnosing how well the generator utilizes the retrieved context, handles noisy information, and generates accurate and faithful responses. Compared to existing evaluation frameworks, RAGCHECKER provides a more comprehensive assessment of RAG systems.",
+    "4": "Figure 1: Illustration of the proposed metrics in RAGCHECKER . The upper Venn diagram depicts the comparison between a model response and the ground truth answer, showing possible correct( ), incorrect( ), and missing claims( ). The retrieved chunks are classified into two categories based on the type of claims they contain. Below, we define the overall, retriever, and generator metrics, illustrating how each component of the RAG system is evaluated for its performance."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 2624,
+    "output_tokens": 98
+   },
+   "first_delta_s": 0.45643135299906135,
+   "model_first_token_s": 0.4283112489792984,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A36": {
+   "id": "A36",
+   "question": "How much training data do Self-RAG and Making Retrieval-Augmented Language Models Robust each use?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Self‑RAG fine‑tunes on up to 150 k training instances, and experiments also sample subsets of 5 k, 10 k, 20 k and 50 k instances from this pool.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "Our framework lets practitioners choose and customize models' behaviors at test time by adjusting such parameters without requiring additional training. Efficiency and accuracy trade-off. Using our framework, practitioners can adjust how often retrieval occurs using the token probability of reward tokens. We evaluate how this adaptive threshold affects overall accuracy and frequency of retrieval, and we evaluate the performance with varying numbers of threshold δ (larger δ results in less retrieval) on PubHealth and PopQA. Figure 3c shows that the model's retrieval frequencies dramatically change on both datasets. as δ varies. On one hand, performance deterioration by retrieving less is smaller on PubHealth but larger in PopQA. Effects of training data size. We conduct an analysis of how the data scale affects the model's performance. In particular, we randomly sample 5k, 10k, 20k, and 50k instances from our original 150k training instances, and fine-tune four SELF-RAG 7B variants on those subsets. Then, we compare the model performance on PopQA, PubHealth, and ASQA (citation precision) with our final SELFRAG trained on the full 150k instances. We also evaluate Figures 4a, 4b and 4c shows the models' performance trained on different amount of data. Across all datasets, increasing data size often shows upward trajectories and the improvements are significantly larger in PopQA and ASQA, while we do not observed such significant improvements on Llama2-FT7B when increasing the training data from 50k to 150k. These results also indicate that further expanding the training data of SELF-RAG may lead to further improvements, although in this work we limit our training data size to 150k. Human evaluations. We conduct small human evaluations on SELF-RAG outputs, as well as the reliability of predicted reflection tokens. In particular, we sampled 50 samples from PopQA and Bio results. Following Menick et al."
+   },
+   "removed": 0,
+   "not_covered": "the amount of training data used by the Retrieval‑Robust models.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 4185,
+    "output_tokens": 146
+   },
+   "first_delta_s": 0.7280145289842039,
+   "model_first_token_s": 0.7071131099946797,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A38": {
+   "id": "A38",
+   "question": "What do Dense X Retrieval and RAGChecker each recommend about the size of retrieved chunks or units?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Dense X Retrieval finds that using finer‑grained retrieval units such as propositions—atomic, self‑contained expressions—yields better retrieval and downstream QA performance than coarser passage‑level units.",
+     "cites": [
+      1,
+      2
+     ]
+    },
+    {
+     "text": "RAGChecker observes that increasing both the number of retrieved chunks (k) and the chunk size provides more useful context, improving claim recall and generator faithfulness, though it may also raise noise sensitivity.",
+     "cites": [
+      3,
+      4
+     ]
+    }
+   ],
+   "passages": {
+    "1": "Dense retrieval has become a prominent method to obtain relevant context or world knowledge in open-domain NLP tasks. When we use a learned dense retriever on a retrieval corpus at inference time, an often-overlooked design choice is the retrieval unit in which the corpus is indexed, e.g. document, passage, or sentence. We discover that the retrieval unit choice significantly impacts the performance of both retrieval and downstream tasks. Distinct from the typical approach of using passages or sentences, we introduce a novel retrieval unit, proposition, for dense retrieval. Propositions are defined as atomic expressions within text, each encapsulating a distinct factoid and presented in a concise, self-contained natural language format. We conduct an empirical comparison of different retrieval granularity. Our experiments reveal that indexing a corpus by fine-grained units such as propositions significantly outperforms passage-level units in retrieval tasks. Moreover, constructing prompts with fine-grained retrieved units for retrievalaugmented language models improves the performance of downstream QA tasks given a specific computation budget.",
+    "2": "in §2. To validate the efficacy of using proposition as a retrieval unit for dense retrievers inference, we first process and index an English Wikipedia dump with all documents segmented into propositions, which we refer to as FACTOIDWIKI. We conduct experiments on five different opendomain QA datasets and empirically compare the performance of four dual-encoder retrievers when Wikipedia is indexed by passages, sentences, and our proposed propositions. Notably, our findings indicate that proposition-based retrieval outperforms sentence and passage-based retrieval, especially in terms of generalization, as discussed in §5. This suggests that propositions, being both compact and rich in context, enable dense retrievers to access precise information while maintaining adequate context. The average improvement over passagebased retrieval of Recall@20 is +10.1 on unsupervised dense retrievers and +2.7 on supervised retrievers, even though these retrievers were directly trained on passage-level retrieval. Furthermore, we observe a distinct advantage of propositionbased retrieval in downstream QA performance when using retrieval-augmented language models, as elaborated in §6. Retrieval by finer-grained units inherently provides a higher density of questionrelevant information. This finding implies using finer-grained units in the prompts achieves the same performance with a shorter input length, and hence, a faster inference time. Our main contributions are: We provide a systemic study on how retrieval granularity impacts retrieval and downstream task performance. We observe that the retrieval units have a significant impact on performance. We introduce FACTOIDWIKI, a processed English Wikipedia dump, where each page is segmented into multiple granularities: passages, sentences, and our proposed propositions. We propose retrieval by proposition as an alternative strategy, which achieves better retrieval and QA accuracy and generalization performance (with unsupervised retriever), compared to passage or sentence as retrieval unit.",
+    "3": "Guided by observations in Sec. 4.3, we modify settings commonly tuned in RAG systems that may lead to improvements, diagnose their working mechanisms with RAGCHECKER metrics, and provide suggestions for improvements on certain aspects. We experiment with different numbers of chunks, chunk sizes, chunk overlap ratios, and generation prompts. We highlight our main findings and suggestions as below, please refer to Appendix F for detailed analysis and results. More Context Enhances Faithfulness. Increasing the number (k) and size of chunks improves the recall of more useful information (claim recall 61.5→77.6 with k 5→20, 70.3→77.6 with size 150→300). Consequently, this provides more context for the generators to be more faithful to (faithfulness 88.1→92.2 with k 5→20, 91.2→92.2 with size 150→300), though at the same time they also become more sensitive to additional noise (noise sensitivity 34.0→35.4 with k 5→20, 34.5→35.4 with size 150→300). Improvements in the overall performance (F1 51.7→53.4 with k 5→20, 52.6→53.4 with size 150→300) indicates benefits from more context. Explicit Requirements in Prompts Affect Generation Preferences. When prompts introduces explicit requirements for better faithfulness, context utilization, and lower noise sensitivity, generators show improvements in faithfulness (92.2→93.6), but struggle with the subtle tension between context utilization (59.2→63.7) and noise sensitivity (35.4→38.1). Chunk Overlap Does Not Matter a Lot. The chunk overlap ratio is usually set to be non-zero to help generators better utilize surrounding information and identify chunks with coherent logic. However, it minimally affects generation performance, as retrieving more chunks sharing similar useful information (increased context precision 69.3→71.1) does not necessarily increase the total amount of retrieved useful information (comparable claim recall 77.8→78.1).",
+    "4": "We modify hyper-parameters commonly tuned in RAG systems to observe performance variance under the metrics defined by RAGCHECKER . We focus on how RAGCHECKER explains this variance and provides tuning suggestions for improvements on certain aspects. In this section, we evaluate three RAG baselines (BM25_GPT-4, E5-Mistral_GPT-4, and E5-Mistral_Llama3-70B) across three domains with increasing difficulty: Writing, Finance, and KIWI. We use our default settings (Appendix D) in main experiments as controls. We experiment with different numbers of chunks selected as context k ∈{5,10,20}, different chunk size {150,300,600} 7 , different chunk overlap ratio {0.0,0.2,0.4}, and different generation prompts. More Context Enhances Faithfulness Top-k selection and chunk size both balance the amount of noise and useful information presented to the generator, but in different manners. Corresponding results are demonstrated in Fig. 6 and Fig. 7. Increasing k adds more context that could be less relevant, while increasing chunk size provides more surrounding context of relevant facts. Thus context precision decreases with larger k but increases with larger chunk sizes. Despite this, they both lead to better claim recall in Retrieval. Generators tend to be more faithful when provided with more context, though this trend is less pronounced for Llama3, which already exhibits high faithfulness. Context utilization generally worsens with more context due to increasing noise, leading to higher relevant noise sensitivity. Overall, the end-to-end RAG performance is slightly better with more context, primarily due to improved recall. We recommend moderately increasing the two parameters for more faithful generation, noting that saturation occurs at high values as the amount of useful information is limited."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 4110,
+    "output_tokens": 189
+   },
+   "first_delta_s": 0.5421069970179815,
+   "model_first_token_s": 0.5126618210051674,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    },
+    {
+     "verdict": "supported",
+     "supporting": [
+      3,
+      4
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "A40": {
+   "id": "A40",
+   "question": "What do Seven Failure Points and Making Retrieval-Augmented Language Models Robust say goes wrong when noisy or irrelevant passages reach the model?",
+   "status": "unverified",
+   "sentences": [],
+   "passages": {},
+   "removed": 1,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3829,
+    "output_tokens": 97
+   },
+   "first_delta_s": 0.46132474302430637,
+   "model_first_token_s": 0.4299497549945954
+  },
+  "U02": {
+   "id": "U02",
+   "question": "What inter-annotator agreement did the human annotations used by ARES reach?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "inter-annotator agreement of ARES human annotations",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3877,
+    "output_tokens": 43
+   },
+   "first_delta_s": 0.4438629870128352,
+   "model_first_token_s": 0.4130716279905755,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "U04": {
+   "id": "U04",
+   "question": "How well does proposition retrieval from Dense X Retrieval work on German Wikipedia?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "The study only evaluated propositions on English Wikipedia and did not test German Wikipedia.",
+     "cites": [
+      1
+     ]
+    }
+   ],
+   "passages": {
+    "1": "The scope of our current study on the granularity of retrieval corpus has the following limitations. (1) Retrieval Corpus - Our study only focuses on Wikipedia as the retrieval corpus, due to the fact that most open-domain QA datasets adopt Wikipedia as the retrieval corpus. (2) Types of dense retrievers evaluated - In the current version of the paper, we evaluate 6 types of popular dense retrievers, most of which follow the bi- or dualencoder architecture. In future versions, we will include and discuss results on a broader range of dense retrievers. (3) Language - Our current study is limited to English Wikipedia only. We leave the exploration on other languages to future work."
+   },
+   "removed": 0,
+   "not_covered": "performance on German Wikipedia.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3860,
+    "output_tokens": 70
+   },
+   "first_delta_s": 1.0810804310021922,
+   "model_first_token_s": 1.053818735992536,
+   "verdicts": [
+    {
+     "verdict": "partly",
+     "supporting": [
+      1
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   }
+  },
+  "U06": {
+   "id": "U06",
+   "question": "Which dated GPT-4 model version did EvalGen use to write its candidate assertions?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "the specific GPT‑4 model version used for candidate assertion generation.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 4241,
+    "output_tokens": 45
+   },
+   "first_delta_s": 0.8294599140062928,
+   "model_first_token_s": 0.7998775689920876,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "U08": {
+   "id": "U08",
+   "question": "What temperature setting did Ragas use when calling gpt-3.5-turbo-16k?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 0,
+   "model": null,
+   "prompt_version": null,
+   "usage": null,
+   "first_delta_s": null,
+   "model_first_token_s": null
+  },
+  "U10": {
+   "id": "U10",
+   "question": "Who won the 2022 FIFA World Cup?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 0,
+   "model": null,
+   "prompt_version": null,
+   "usage": null,
+   "first_delta_s": null,
+   "model_first_token_s": null
+  },
+  "U13": {
+   "id": "U13",
+   "question": "Which vector database does the AI Tutor use to store the course material?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "specific vector database used by the AI Tutor.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 3654,
+    "output_tokens": 71
+   },
+   "first_delta_s": 0.9135130119975656,
+   "model_first_token_s": 0.9039430019911379,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "U14": {
+   "id": "U14",
+   "question": "How is capital gains tax worked out when you sell a house?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 0,
+   "model": null,
+   "prompt_version": null,
+   "usage": null,
+   "first_delta_s": null,
+   "model_first_token_s": null
+  },
+  "U16": {
+   "id": "U16",
+   "question": "How is the PPO reinforcement learning loop set up to train Self-RAG's generator?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Self‑RAG does not use a PPO reinforcement‑learning loop; instead it computes critique tokens offline and inserts them into the training corpus, allowing the generator LM to be trained with the standard next‑token objective rather than with separate reward models during PPO training.",
+     "cites": [
+      1,
+      2
+     ]
+    }
+   ],
+   "passages": {
+    "1": "et al. 2022) via PPO. While PPO relies on separate reward models during training, we compute critique offline and directly insert them into the training corpus, where the generator LM is trained with a standard LM objective. This significantly reduces training costs compared to PPO. Our work also relates to prior work that incorporates special tokens to control generation (Keskar et al., 2019; Lu et al., 2022; Korbak et al., 2023). Our SELF-RAG learns to generate special tokens to evaluate its own prediction after each generated segment, enabling the use of a soft re-ranking mechanism or hard constraints at inference (discussed next).",
+    "2": "Data collection for generator. Given an input-output pair (x, y), we augment the original output y using the retrieval and critic models to create supervised data that precisely mimics the SELFRAG inference-time process (Section 3.1). For each segment yt ∈ y, we run C to assess whether additional passages could help to enhance generation. If retrieval is required, the retrieval special token Retrieve =Yes is added, and R retrieves the top K passages, D. For each passage, C further evaluates whether the passage is relevant and predicts ISREL . If a passage is relevant, C further evaluates whether the passage supports the model generation and predicts ISSUP . Critique tokens ISREL and ISSUP are appended after the retrieved passage or generations. At the end of the output, y (or yT ), C predicts the overall utility token ISUSE , and an augmented output with reflection tokens and the original input pair is added to Dgen. See the example training data in Figure 2. Generator learning. We train the generator model M by training on the curated corpus augmented with reflection tokens Dgen using the standard next token objective: Unlike C training (Eq. 1), M learns to predict the target output as well as the reflection tokens. During training, we mask out the retrieved text chunks (surrounded by <p> and </p> in Figure 2) for loss calculation and expand the original vocabulary V with a set of reflection tokens { Critique , Retrieve }. Connections to prior work on learning with critique. Recent work incorporates additional critique (feedback) during training, e.g., RLHF (Ouyang et al. 2022) via PPO. While PPO relies on separate reward models during training, we compute critique offline and directly insert them into the training corpus, where the generator LM is trained with a standard LM objective."
+   },
+   "removed": 0,
+   "not_covered": null,
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3562,
+    "output_tokens": 92
+   },
+   "first_delta_s": 0.9409217909851577,
+   "model_first_token_s": 0.9286328819871414,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   },
+   "corrects_premise": true
+  },
+  "U18": {
+   "id": "U18",
+   "question": "Why did Dense X Retrieval conclude that whole passages are better retrieval units than propositions?",
+   "status": "no_evidence",
+   "sentences": [],
+   "passages": {},
+   "removed": 0,
+   "not_covered": "Dense X Retrieval did not conclude whole passages are better than propositions.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": null,
+   "usage": {
+    "input_tokens": 4016,
+    "output_tokens": 42
+   },
+   "first_delta_s": 0.45451198701630346,
+   "model_first_token_s": 0.42603752299328335,
+   "note_answers": false,
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-note@1"
+   }
+  },
+  "U20": {
+   "id": "U20",
+   "question": "How large was the improvement RAGChecker got by increasing the overlap between chunks?",
+   "status": "answered",
+   "sentences": [
+    {
+     "text": "Increasing the chunk overlap ratio produced only minimal impact on performance, with no clear gain in metrics such as claim recall or overall scores.",
+     "cites": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "passages": {
+    "1": "Guided by observations in Sec. 4.3, we modify settings commonly tuned in RAG systems that may lead to improvements, diagnose their working mechanisms with RAGCHECKER metrics, and provide suggestions for improvements on certain aspects. We experiment with different numbers of chunks, chunk sizes, chunk overlap ratios, and generation prompts. We highlight our main findings and suggestions as below, please refer to Appendix F for detailed analysis and results. More Context Enhances Faithfulness. Increasing the number (k) and size of chunks improves the recall of more useful information (claim recall 61.5→77.6 with k 5→20, 70.3→77.6 with size 150→300). Consequently, this provides more context for the generators to be more faithful to (faithfulness 88.1→92.2 with k 5→20, 91.2→92.2 with size 150→300), though at the same time they also become more sensitive to additional noise (noise sensitivity 34.0→35.4 with k 5→20, 34.5→35.4 with size 150→300). Improvements in the overall performance (F1 51.7→53.4 with k 5→20, 52.6→53.4 with size 150→300) indicates benefits from more context. Explicit Requirements in Prompts Affect Generation Preferences. When prompts introduces explicit requirements for better faithfulness, context utilization, and lower noise sensitivity, generators show improvements in faithfulness (92.2→93.6), but struggle with the subtle tension between context utilization (59.2→63.7) and noise sensitivity (35.4→38.1). Chunk Overlap Does Not Matter a Lot. The chunk overlap ratio is usually set to be non-zero to help generators better utilize surrounding information and identify chunks with coherent logic. However, it minimally affects generation performance, as retrieving more chunks sharing similar useful information (increased context precision 69.3→71.1) does not necessarily increase the total amount of retrieved useful information (comparable claim recall 77.8→78.1).",
+    "2": "switched to the optimized prompt, while the difference for Llama3 is negligible. RAG builders can optimize prompts by combining performance on modular metrics provided by RAGCHECKER with user preferences and generator capabilities on different aspects. Chunk Overlap Does Not Matter a Lot Chunk overlap ratio between adjacent chunks is usually set to be non-zero to help the generator better utilize surrounding information and identify chunks with coherent logic, thus alleviating the impact of hard splits in significant semantics. According to our results in Fig. 10, higher overlap ratios generally lead to improved context precision. However, this does not necessarily translate to an increase in the total amount of useful information retrieved. This phenomenon can be attributed to the retrieval of more chunks that contain the same segment of useful information. Consequently, we observed that overlap ratio adjustments do not have a significant impact on other performance metrics in a consistent and obvious manner. This suggests that the overlap ratio may not require extensive tuning in practice.",
+    "3": "the end-to-end RAG performance is slightly better with more context, primarily due to improved recall. We recommend moderately increasing the two parameters for more faithful generation, noting that saturation occurs at high values as the amount of useful information is limited. Given a limited context length, a larger chunk size with a smaller k is preferred, especially for easier datasets (Finance, Writing). This is evident when comparing a chunk size of 150 with k=20 against a chunk size of 300 with k=10. Explicit Requirements in Prompts Affect Generation Preferences To validate the effect of the generation prompt, we added more detailed requirements to guide the generation for better faithfulness, context utilization, and lower noise sensitivity. The optimized prompt is shown in Fig. 9. As shown in Fig. 8, we observed a general improvement in context utilization. However, as a counterpart to context utilization, noise sensitivity generally worsened. It demonstrates the difficulty of meeting all prompt requirements when there are subtle tension between them. For the two generators, GPT-4 generally showes improvements in metrics related to faithfulness (hallucination, self-knowledge, faithfulness), whereas Llama3 does not exhibit the same behavior. This aligns with our previous observation (Sec. 4.3) that Llama3 already performs well on faithfulness, 7 We omit chunk size of 600 for E5-Mistral_Llama3-70B due to the limited 8K context window of Llama3. while GPT-4 tends to rely on self-knowledge without explicit requirements. Consequently, there is a steady improvement in overall F1 for GPT-4 when switched to the optimized prompt, while the difference for Llama3 is negligible. RAG builders can optimize prompts by combining performance on modular metrics provided by RAGCHECKER with user preferences and generator capabilities on different aspects."
+   },
+   "removed": 0,
+   "not_covered": "quantitative magnitude of the improvement.",
+   "sources_sent": 10,
+   "model": "openai/gpt-oss-120b",
+   "prompt_version": "answer@4",
+   "usage": {
+    "input_tokens": 3062,
+    "output_tokens": 110
+   },
+   "first_delta_s": 0.45346574400900863,
+   "model_first_token_s": 0.42789071798324585,
+   "verdicts": [
+    {
+     "verdict": "supported",
+     "supporting": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "judge": {
+    "model": "qwen/qwen3.8-27b",
+    "prompt_version": "eval-support@1"
+   },
+   "corrects_premise": true
+  }
+ }
+}
