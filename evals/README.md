@@ -50,7 +50,15 @@ questions or settings changed in between.
 
 **Runs happen at night and are capped.** The live site shares the Groq quota, so `run` refuses
 outside 11 pm to 7 am (`--daytime` overrides) and stops before any model passes 100,000 tokens in
-one run (`--max-tokens` changes it). Run it again another night to finish.
+any 24 hours (`--max-tokens` changes it). Every token a run spends, answers and judge alike, is
+written to one file per machine (`~/.local/state/litlens/eval-token-ledger.jsonl`, or
+`$LITLENS_EVAL_LEDGER`), so the cap counts every run and every sitting of the last 24 hours, in any
+checkout. If it stops, run again later. It does not count the Groq use of the live site or of
+`scripts/demo_answers.py`.
+
+`load` builds both keyword searches locally (`hybrid_search_allwords` and `hybrid_search_anyword`)
+from whichever one the live `hybrid_search` is, so the `baseline` and `any-word` configurations keep
+meaning what they say now that production searches any word.
 
 **Published numbers come from the report half** (`--half report`), which nothing is tuned on.
 Try settings on the other half (`--half tune`). The split is recorded at the top of

@@ -5,6 +5,7 @@
 # pyright: reportUnknownMemberType=false, reportPrivateUsage=false
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -111,11 +112,11 @@ def test_a_model_out_of_quota_stops_instead_of_falling_back() -> None:
 @pytest.mark.parametrize(
     ("keyword", "called"),
     [
-        ("all", "/rest/v1/rpc/hybrid_search"),
+        ("all", f"/rest/v1/rpc/{runner.ALL_WORDS_FUNCTION}"),
         ("any", f"/rest/v1/rpc/{runner.ANY_WORD_FUNCTION}"),
     ],
 )
-def test_the_database_swaps_the_search_function_only_for_any_word(
+def test_the_database_always_calls_one_of_the_two_comparison_searches(
     keyword: str, called: str
 ) -> None:
     paths: list[str] = []
@@ -271,3 +272,69 @@ def test_other_refusals_stop_the_question(
     with pytest.raises(error):
         run_answer(time, noting)
     assert len(requests) == len(turns)
+
+
+class TestLedger:
+    """Evals count every token against the quota across any 24 hours, not per sitting."""
+
+    def ledger(self, tmp_path: Path, now: list[float]) -> runner.Ledger:
+        return runner.Ledger(tmp_path / "state" / "ledger.jsonl", clock=lambda: now[0])
+
+    def test_it_adds_what_each_model_spent_in_the_last_24_hours(self, tmp_path: Path) -> None:
+        now = [1_000_000.0]
+        ledger = self.ledger(tmp_path, now)
+        ledger.add("big", 40_000)
+        now[0] += 3600
+        ledger.add("big", 30_000)
+        ledger.add("small", 5_000)
+        assert ledger.used() == {"big": 70_000, "small": 5_000}
+
+    def test_tokens_leave_the_window_after_24_hours(self, tmp_path: Path) -> None:
+        now = [1_000_000.0]
+        ledger = self.ledger(tmp_path, now)
+        ledger.add("big", 90_000)
+        now[0] += runner.WINDOW_SECONDS - 1
+        assert ledger.used() == {"big": 90_000}
+        now[0] += 2
+        assert ledger.used() == {}
+
+    def test_a_new_sitting_sees_the_last_one(self, tmp_path: Path) -> None:
+        now = [1_000_000.0]
+        self.ledger(tmp_path, now).add("big", 60_000)
+        now[0] += 4 * 3600
+        assert self.ledger(tmp_path, now).used() == {"big": 60_000}
+
+    def test_nothing_spent_yet_and_unreadable_lines(self, tmp_path: Path) -> None:
+        now = [1_000_000.0]
+        ledger = self.ledger(tmp_path, now)
+        assert ledger.used() == {}
+        ledger.add("big", 10)
+        with ledger.path.open("a") as out:
+            out.write('not json\n{"at": 1}\n{"at": "x", "model": "m", "tokens": 1}\n')
+        assert ledger.used() == {"big": 10}
+
+    def test_the_pacer_writes_every_spend_down(self, tmp_path: Path) -> None:
+        now = [1_000_000.0]
+        ledger = self.ledger(tmp_path, now)
+        time = Time()
+        pace = runner.Pacer(time.clock, time.sleep, a_minute=6000, ledger=ledger)
+        pace.spent("big", 1_500)
+        pace.spent("big", 500)
+        assert pace.used == {"big": 2_000}
+        assert ledger.used() == {"big": 2_000}
+
+    def test_the_ledger_is_one_file_for_the_machine(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.delenv("LITLENS_EVAL_LEDGER", raising=False)
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+        assert runner.default_ledger_path() == tmp_path / "litlens" / "eval-token-ledger.jsonl"
+        monkeypatch.setenv("LITLENS_EVAL_LEDGER", str(tmp_path / "x.jsonl"))
+        assert runner.default_ledger_path() == tmp_path / "x.jsonl"
+        monkeypatch.delenv("LITLENS_EVAL_LEDGER")
+        monkeypatch.delenv("XDG_STATE_HOME")
+        assert runner.default_ledger_path().parts[-3:] == (
+            "state",
+            "litlens",
+            "eval-token-ledger.jsonl",
+        )

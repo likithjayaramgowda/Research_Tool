@@ -111,6 +111,20 @@ def test_any_word_sql_changes_only_the_keyword_query_and_the_name() -> None:
         corpus.any_word_sql("CREATE FUNCTION public.hybrid_search(q text)")
 
 
+def test_the_variants_can_be_built_from_either_kind_of_live_function() -> None:
+    create = "CREATE OR REPLACE FUNCTION public."
+    for live in (corpus.ALL_WORDS, corpus.ANY_WORD):
+        definition = f"{create}hybrid_search(q text) x {live} y"
+        assert corpus.any_word_sql(definition) == (
+            f"{create}{corpus.ANY_WORD_FUNCTION}(q text) x {corpus.ANY_WORD} y"
+        )
+        assert corpus.all_words_sql(definition) == (
+            f"{create}{corpus.ALL_WORDS_FUNCTION}(q text) x {corpus.ALL_WORDS} y"
+        )
+    with pytest.raises(ValueError, match="no longer"):
+        corpus.all_words_sql("CREATE FUNCTION public.hybrid_search(q text)")
+
+
 def test_load_replaces_the_demo_papers_then_adds_the_second_search(tmp_path: Path) -> None:
     ran: list[str] = []
 
@@ -122,8 +136,9 @@ def test_load_replaces_the_demo_papers_then_adds_the_second_search(tmp_path: Pat
     replaced, _, added = ran
     assert replaced.startswith("begin;") and replaced.endswith("commit;")
     assert f"delete from public.papers where collection_id = '{corpus.DEMO}'" in replaced
-    assert corpus.ANY_WORD in added
-    assert f"public.{corpus.ANY_WORD_FUNCTION} to service_role" in added
+    assert corpus.ANY_WORD in added and corpus.ALL_WORDS in added
+    assert f"public.{corpus.ALL_WORDS_FUNCTION} to service_role" in added
+    assert f"public.{corpus.ANY_WORD_FUNCTION}, " in added
 
 
 def status(url: str) -> SimpleNamespace:

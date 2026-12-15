@@ -29,12 +29,15 @@ VECTORS = CACHE / "vectors.json"
 DEMO = "00000000-0000-0000-0000-0000000000de"
 DB_CONTAINER = "supabase_db_litlens"
 
-#: The one line of Likith's hybrid_search that differs between the two keyword variants.
+#: The one line of Likith's hybrid_search that differs between the two keyword variants. The live
+#: function has used ANY_WORD since the migration of 2026-12-18 (before it, ALL_WORDS), so `load`
+#: builds both comparison functions from whichever it finds.
 ALL_WORDS = "websearch_to_tsquery('english', query_text)"
 #: Any word may match: the same stemmed words, joined with OR instead of AND.
 # (Written as cast() because it sits in a FROM clause, where "::tsquery" is a syntax error.)
 ANY_WORD = "cast(replace(plainto_tsquery('english', query_text)::text, '&', '|') as tsquery)"
 ANY_WORD_FUNCTION = "hybrid_search_anyword"
+ALL_WORDS_FUNCTION = "hybrid_search_allwords"
 
 Row = dict[str, Any]
 
@@ -119,17 +122,29 @@ def insert_sql(table: str, rows: Sequence[Row]) -> str:
     )
 
 
-def any_word_sql(definition: str) -> str:
-    """The search function again, under another name, with the keyword half matching any word."""
-    if ALL_WORDS not in definition:
+def keyword_variant_sql(definition: str, keyword: str, function: str) -> str:
+    """The search function again, under another name, with the keyword half of the kind asked for.
+
+    `keyword` is "any" or "all". The definition may be either kind already.
+    """
+    wanted, other = (ANY_WORD, ALL_WORDS) if keyword == "any" else (ALL_WORDS, ANY_WORD)
+    if wanted not in definition and other not in definition:
         raise ValueError("hybrid_search no longer builds its keyword query the way this expects")
-    return definition.replace(ALL_WORDS, ANY_WORD).replace(
-        "public.hybrid_search(", f"public.{ANY_WORD_FUNCTION}("
-    )
+    return definition.replace(other, wanted).replace("public.hybrid_search(", f"public.{function}(")
+
+
+def any_word_sql(definition: str) -> str:
+    """The search function again, with the keyword half matching any word."""
+    return keyword_variant_sql(definition, "any", ANY_WORD_FUNCTION)
+
+
+def all_words_sql(definition: str) -> str:
+    """The search function again, with the keyword half needing every word (the baseline's)."""
+    return keyword_variant_sql(definition, "all", ALL_WORDS_FUNCTION)
 
 
 def load(path: Path = CORPUS, run: Callable[[str], str] = psql) -> None:
-    """Replace the local demo collection with the exported one, and add the any-word search."""
+    """Replace the local demo collection with the exported one, and add both keyword searches."""
     papers, chunks = read(path)
     # The demo guard refuses to delete a cited paper, so the local answers go first.
     run(
@@ -144,9 +159,9 @@ def load(path: Path = CORPUS, run: Callable[[str], str] = psql) -> None:
         "where p.pronamespace = 'public'::regnamespace and p.proname = 'hybrid_search';"
     )
     run(
-        any_word_sql(definition)
-        + f";\ngrant execute on function public.hybrid_search, public.{ANY_WORD_FUNCTION} "
-        "to service_role;\nnotify pgrst, 'reload schema';"
+        f"{any_word_sql(definition)};\n{all_words_sql(definition)};\n"
+        f"grant execute on function public.hybrid_search, public.{ANY_WORD_FUNCTION}, "
+        f"public.{ALL_WORDS_FUNCTION} to service_role;\nnotify pgrst, 'reload schema';"
     )
 
 

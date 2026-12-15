@@ -12,9 +12,12 @@ Two things the production path does not need are added here:
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, cast
 
 from fastapi import HTTPException
@@ -22,7 +25,7 @@ from fastapi import HTTPException
 from app import questions
 from app.session import Caller
 from app.supabase import Reply, Send, UserSupabase
-from corpus import ANY_WORD_FUNCTION, holds
+from corpus import ALL_WORDS_FUNCTION, ANY_WORD_FUNCTION, holds
 from golden import Item
 from litlens_core.answer import AnswerSettings
 from litlens_core.llm import GROQ_MODELS, LLMClient, Provider, Request
@@ -32,13 +35,57 @@ Row = dict[str, Any]
 BIG, SMALL, QWEN = GROQ_MODELS
 #: Tokens a minute each model is paced to. Groq allows 8,000 (qwen: 7,000 of input).
 TOKENS_A_MINUTE = 6_500
-#: Most tokens one run may use on any one model: half of its day, because the live site has the
-#: same quota (owner's rule, 2026-12-11).
+#: Most tokens evals may use on any one model in any 24 hours, across every run and every sitting:
+#: half of its day, because the live site has the same quota (owner's rule, 2026-12-11; counted
+#: over a rolling 24 hours since 2026-12-15, not per run).
 MAX_TOKENS_A_RUN = 100_000
+WINDOW_SECONDS = 24 * 60 * 60
 #: Room a question needs. A run stops before starting one that could take it over its cap.
 TOKENS_A_QUESTION = 6_000
 #: Tries for a question refused because every model was busy for the minute.
 BUSY_TRIES = 3
+
+
+def default_ledger_path() -> Path:
+    """One file for this machine, so every checkout and worktree counts against the same quota."""
+    if override := os.environ.get("LITLENS_EVAL_LEDGER"):
+        return Path(override)
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state) / "litlens" / "eval-token-ledger.jsonl"
+
+
+@dataclass
+class Ledger:
+    """Every token evals have spent, by model and time, kept between runs.
+
+    One JSON line each: {"at": seconds, "model": ..., "tokens": ...}. The cap is read from the last
+    24 hours of it, whatever run or sitting spent them.
+    """
+
+    path: Path
+    clock: Callable[[], float] = time.time
+
+    def add(self, model: str, tokens: int) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps({"at": self.clock(), "model": model, "tokens": tokens})
+        with self.path.open("a") as out:
+            out.write(line + "\n")
+
+    def used(self) -> dict[str, int]:
+        """Tokens spent per model in the last 24 hours. Unreadable lines are ignored."""
+        since = self.clock() - WINDOW_SECONDS
+        total: dict[str, int] = {}
+        if not self.path.exists():
+            return total
+        for line in self.path.read_text().splitlines():
+            try:
+                row = json.loads(line)
+                at, model, tokens = float(row["at"]), str(row["model"]), int(row["tokens"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if at > since:
+                total[model] = total.get(model, 0) + tokens
+        return total
 
 
 @dataclass(frozen=True)
@@ -82,6 +129,8 @@ class Pacer:
     ready: dict[str, float] = field(default_factory=dict[str, float])
     #: Tokens each model has used in this run.
     used: dict[str, int] = field(default_factory=dict[str, int])
+    #: Where every token is also written down, for the cap (None: not kept).
+    ledger: Ledger | None = None
 
     def wait(self, model: str) -> None:
         delay = self.ready.get(model, 0.0) - self.clock()
@@ -90,6 +139,8 @@ class Pacer:
 
     def spent(self, model: str, tokens: int) -> None:
         self.used[model] = self.used.get(model, 0) + tokens
+        if self.ledger is not None:
+            self.ledger.add(model, tokens)
         start = max(self.clock(), self.ready.get(model, 0.0))
         self.ready[model] = start + tokens / self.a_minute * 60
 
@@ -124,8 +175,10 @@ class EvalDb(UserSupabase):
         json_body: object = None,
         headers: Mapping[str, str] | None = None,
     ) -> Reply:
-        if self._keyword == "any" and path == "/rest/v1/rpc/hybrid_search":
-            path = f"/rest/v1/rpc/{ANY_WORD_FUNCTION}"
+        if path == "/rest/v1/rpc/hybrid_search":
+            # Always one of the two comparison functions, whatever the live one now does.
+            function = ANY_WORD_FUNCTION if self._keyword == "any" else ALL_WORDS_FUNCTION
+            path = f"/rest/v1/rpc/{function}"
         return super()._call(method, path, json_body, headers)
 
     def record_usage(self, kind: str, amount: int = 1) -> Reply:

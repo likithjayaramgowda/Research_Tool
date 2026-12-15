@@ -36,6 +36,8 @@ def elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(corpus, "paper_ids", lambda _: ids)
     monkeypatch.setattr(corpus, "read_vectors", lambda: {})
     monkeypatch.setattr(cli, "database", lambda keyword: keyword)
+    # Never the real ledger of this machine's quota.
+    monkeypatch.setenv("LITLENS_EVAL_LEDGER", str(tmp_path / "ledger.jsonl"))
 
 
 REAL_RESULTS_FOLDER = cli.results_folder
@@ -334,12 +336,44 @@ def test_a_daytime_run_is_refused_unless_asked_for(monkeypatch: pytest.MonkeyPat
 
 def test_a_run_stops_before_its_token_cap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     fake_models(monkeypatch)
-    spent = cli.runner.Pacer
-
-    def used_most_of_it() -> runner.Pacer:
-        return spent(used={runner.BIG: 5_000})
-
-    monkeypatch.setattr(runner, "Pacer", used_most_of_it)
+    # Tokens an earlier sitting spent, an hour ago: the cap counts them, not only this run's.
+    ledger = runner.Ledger(tmp_path / "ledger.jsonl")
+    ledger.add(runner.BIG, 5_000)
     assert cli.run("baseline", ["A01"], None, 10_000) == 3
     assert not (tmp_path / "baseline.json").exists()
     assert cli.run("baseline", ["A01"], None, 11_000) == 0
+
+
+def test_the_cap_is_per_model_over_a_rolling_day_and_spans_sittings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_models(monkeypatch)
+    ledger = runner.Ledger(tmp_path / "ledger.jsonl")
+    # Spent 25 hours ago: outside the day, so it does not count.
+    old = runner.Ledger(tmp_path / "ledger.jsonl", clock=lambda: ledger.clock() - 25 * 3600)
+    old.add(runner.BIG, 99_000)
+    assert cli.run("baseline", ["A01"], None, 10_000) == 0
+    # Spent in two earlier sittings, 30 minutes apart, each under the cap: together over it.
+    ledger.add(runner.BIG, 4_000)
+    ledger.add(runner.BIG, 4_000)
+    assert cli.run("baseline", ["A13"], None, 10_000) == 3
+    assert "stopped at the cap of 10000 tokens per model in any 24 hours (8000 used)" in (
+        capsys.readouterr().out
+    )
+    # Room for one more question (6,000) above what the day already holds lets it go on.
+    assert cli.run("baseline", ["A13"], None, 14_000) == 0
+
+
+def test_a_run_records_its_own_spending(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake_models(monkeypatch)
+    seen: list[runner.Pacer] = []
+    original = runner.Pacer
+
+    def watching(*args: Any, **kwargs: Any) -> runner.Pacer:
+        seen.append(original(*args, **kwargs))
+        return seen[-1]
+
+    monkeypatch.setattr(runner, "Pacer", watching)
+    assert cli.run("baseline", ["A01"], None, 100_000) == 0
+    assert seen[0].ledger is not None
+    assert seen[0].ledger.path == tmp_path / "ledger.jsonl"

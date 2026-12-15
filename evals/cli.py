@@ -206,13 +206,18 @@ def run(
     client, noting = runner.client_for(GroqProvider(key), config.model)
     judging = LLMClient(GroqProvider(key), [judge.JUDGE_MODEL], max_wait_s=90)
     svc = services(known, client, config.settings())
-    pacer = runner.Pacer()
+    ledger = runner.Ledger(runner.default_ledger_path())
+    pacer = runner.Pacer(ledger=ledger)
     for item in items:
         record = kept["items"].get(item.id)
         unfinished = record is None or "judge" not in record
-        most = max(pacer.used.values(), default=0)
+        # Everything evals spent in the last 24 hours, by any run: not only this sitting's.
+        most = max(ledger.used().values(), default=0)
         if unfinished and most + runner.TOKENS_A_QUESTION > max_tokens:
-            print(f"stopped at the cap of {max_tokens} tokens a run; run again another night")
+            print(
+                f"stopped at the cap of {max_tokens} tokens per model in any 24 hours "
+                f"({most} used); run again later"
+            )
             return 3
         try:
             if record is None:
