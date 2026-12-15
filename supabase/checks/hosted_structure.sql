@@ -244,6 +244,12 @@ select n, name, ok, actual from (values
      and (select prosrc like '%15 minutes%' and not prosecdef from pg_proc
        where oid = to_regprocedure('public.signed_in_recently()'))
      and not has_function_privilege('anon', 'public.signed_in_recently()', 'execute'),
-     'signed_in_recently')
+     'signed_in_recently'),
+ (36, 'the keyword half of hybrid_search matches any word, not every word',
+     (select prosrc like '%plainto_tsquery%' and prosrc not like '%websearch_to_tsquery%'
+         and not prosecdef
+        from pg_proc where oid = to_regprocedure(
+          'public.hybrid_search(text,extensions.vector,uuid,integer,integer,integer,uuid[],integer)')),
+     'hybrid_search')
 ) as t(n, name, ok, actual)
 order by n;

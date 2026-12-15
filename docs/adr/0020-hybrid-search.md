@@ -112,3 +112,18 @@ Measured locally (30 papers, about 2,300 chunks among 26,000): about **180 ms pe
   killed (each exclusion dropped, `security definer`, summed scores, missing `coalesce` on either
   side, a join that is not a full outer join).
 * A calibration run needs real papers and the local worker (`scripts/real_run.py`).
+
+## Change, 2026-12-15: the keyword half matches any word
+
+Decided by Likith Jayaram Gowda after the any-word run on the held-out half (see
+`evals/results/README.md`). With `websearch_to_tsquery` every stemmed word of a question had to be
+in a passage for the keyword list to find it, which natural questions rarely satisfy. The keyword
+query is now the same stemmed words joined with OR
+(`cast(replace(plainto_tsquery('english', query_text)::text, '&', '|') as tsquery)`), still ranked
+by `ts_rank_cd`, so passages with more matching words come first. Held-out half: answers with every
+sentence fully supported 12 → 14 of 20, faithfulness 0.72 → 0.885, unanswerable handled correctly
+9 of 10 both times. Recall of the gold passage at 10 over all 40 answerable questions: 0.52 → 0.65.
+Migration `20261218090000_hybrid_search_any_word` (hosted before the code, D32); one line of the
+function changes and its arguments and grants do not. Quotes, `or` and a leading minus in a question
+are no longer operators. Tests: `supabase/tests/database/hybrid_search_any_word.test.sql`;
+hosted check 36.

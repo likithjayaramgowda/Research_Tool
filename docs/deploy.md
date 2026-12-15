@@ -350,6 +350,9 @@ In this order (D32):
 
 The worker's logs show one `deletion:` line with counts for each run that had something to do.
 
+The any-word search (`20261218090000_hybrid_search_any_word`, ADR 0020) is the same routine:
+`supabase db push --yes`, the structure check (36 rows ok), then push `main`. Nothing else deploys.
+
 The follow-up (a sign-in within the last 15 minutes) is one more additive migration,
 `20261217090000_deletion_needs_recent_sign_in`: `supabase db push --yes`, the structure check, then
 push `main`. The worker does not change.
