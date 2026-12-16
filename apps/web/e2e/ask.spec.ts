@@ -75,7 +75,9 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
         .getByRole("dialog")
         .or(page.getByRole("complementary", { name: /Source/ }));
       await expect(source.first()).toContainText("retrieval augmented");
-      await expect(source.first()).toContainText("page 1");
+      // The page shown is the page the cited sentence is on. Which page is cited first is not
+      // fixed: the test PDF's pages match the question's words equally, and tied ranks have no order.
+      await expect(source.first()).toContainText(/page (\d+): Sentence \d+ on page \1\b/);
       await page.keyboard.press("Escape");
       await tidy();
     });
