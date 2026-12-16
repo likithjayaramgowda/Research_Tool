@@ -96,62 +96,42 @@ reduction to three other independent reductions that use different treatments fo
 
 ## 3. What does the JWST transmission spectrum of LHS 475 b rule out, and which kinds of atmosphere does it still allow?
 
-Status: answered. Model: openai/gpt-oss-20b. Prompt: answer@4. Generated: 2026-12-13T17:16:51+00:00. Sentences removed by the checks: 0.
+Status: answered. Model: openai/gpt-oss-120b. Prompt: answer@4. Generated: 2026-12-15T22:00:16+00:00. Sentences removed by the checks: 0.
 
 ### Sentence 3.1
 
-> The transmission spectrum of LHS 475b is featureless, ruling out the presence of a thick, hydrogen‑rich atmosphere that would produce detectable absorption features.
+> The JWST transmission spectrum rules out primordial hydrogen‑dominated atmospheres and cloud‑free pure methane atmospheres.
 
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, 2.3 Atmospheric Modeling, p. 21
+**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, Abstract, pp. 2-3
 
 ```text
-We use atmospheric radiative transfer models to simulate the transmission spectrum of LHS 475b for comparison with our JWST observations. In the next section, forward models of single-composition end-member atmospheres and archetypal atmospheres are used to illustrate the atmospheric compositions that are consistent with our observed data. Then, retrieval models are used to simulate a broad range of atmospheric compositions to place constraints on key atmospheric parameters given the precise, yet featureless transmission spectrum.
+The critical first step in the search for life on exoplanets over the next decade [1, 2] is to determine whether rocky planets transiting small M-dwarf stars possess atmospheres [3, 4] and, if so, what processes sculpt them over time [5-7]. Because of its broad wavelength coverage and improved resolution compared to previous methods, spectroscopy with JWST offers a new capability to detect and characterize the atmospheres of Earth-sized, M-dwarf planets [8, 9]. Here we use JWST to independently validate the discovery of LHS 475b [10], a warm (586 K), 0.99 Earth-radius exoplanet, interior to the habitable zone, and report a precise 2.9 - 5.3 µm transmission spectrum. With two transit observations, we rule out primordial hydrogen-dominated and cloudless pure methane atmospheres. Thus far, the featureless transmission spectrum remains consistent with a planet that has a high-altitude cloud deck (similar to Venus), a tenuous atmosphere (similar to Mars), or no appreciable atmosphere at all (akin to Mercury). There are no signs of stellar contamination due to spots or faculae [11]. Our observations demonstrate that JWST has the requisite sensitivity to constrain the secondary atmospheres of terrestrial exoplanets with absorption features < 50 ppm, and that our current atmospheric constraints speak to the nature of the planet itself, rather than instrumental limits. Keywords: JWST, Terrestrial Exoplanet Atmospheres, Transmission Spectroscopy The search for atmospheres on rocky exoplanets has only just begun.
 ```
 
 ### Sentence 3.2
 
-> It also rules out a primordial H₂/He envelope that would generate large infrared signatures.
+> Retrievals also place strong upper limits on H₂ (< 12 %–27 % depending on prior) and exclude CH₄‑dominated atmospheres with surface pressures ≳ 10 mbar.
 
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, 2.3 Atmospheric Modeling, p. 21
+**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, Retrievals with POSEIDON, pp. 27-28
 
 ```text
-We use atmospheric radiative transfer models to simulate the transmission spectrum of LHS 475b for comparison with our JWST observations. In the next section, forward models of single-composition end-member atmospheres and archetypal atmospheres are used to illustrate the atmospheric compositions that are consistent with our observed data. Then, retrieval models are used to simulate a broad range of atmospheric compositions to place constraints on key atmospheric parameters given the precise, yet featureless transmission spectrum.
+for the CLR approach are permutation invariant, so switching which gas corresponds to i = 0 does not alter the results. We find that the derived constraints on LHS 475b's atmosphere are sensitive to the choice of mixing ratio prior. Figure 13 compares the retrieved abundances from POSEIDON for the CLR and log-uniform mixing ratio priors. Both approaches rule out H2 dominated atmospheres: log (H2) < 27% for CLR priors vs. log (H2) < 12% for log-uniform priors (both 2σ upper limits). However, the log-uniform retrieval also infers upper limits on the abundances of H2O, CH4, CO2, and CO - ranging from < 9% to < 44% - which arise from the built in prior bias towards N2 being the background gas. The CLR prior, in contrast, recognizes that these heavier gases all provide reasonable explanations for LHS 475b's flat transmission spectrum due to their high mean molecular weight - consistent with the smarter retrieval which also ruled out low mean molecular weights. However, even with the CLR prior, certain atmospheric scenarios are still disfavored. By examining Figure 14, which shows the full POSEIDON posterior for the CLR prior, one can see that CH4 dominated atmospheres with surface pressures ≳ 10 mbar are ruled out to 3σ confidence. In other words, our retrieval accounting for the a priori unknown background gas confirms the result from our forward modelling analysis that thick, pure CH4 atmospheres with Psurf ≥ 1 bar are strongly ruled by our LHS 475b transmission spectrum.
+```
+
+**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, Abstract, pp. 2-3
+
+```text
+The critical first step in the search for life on exoplanets over the next decade [1, 2] is to determine whether rocky planets transiting small M-dwarf stars possess atmospheres [3, 4] and, if so, what processes sculpt them over time [5-7]. Because of its broad wavelength coverage and improved resolution compared to previous methods, spectroscopy with JWST offers a new capability to detect and characterize the atmospheres of Earth-sized, M-dwarf planets [8, 9]. Here we use JWST to independently validate the discovery of LHS 475b [10], a warm (586 K), 0.99 Earth-radius exoplanet, interior to the habitable zone, and report a precise 2.9 - 5.3 µm transmission spectrum. With two transit observations, we rule out primordial hydrogen-dominated and cloudless pure methane atmospheres. Thus far, the featureless transmission spectrum remains consistent with a planet that has a high-altitude cloud deck (similar to Venus), a tenuous atmosphere (similar to Mars), or no appreciable atmosphere at all (akin to Mercury). There are no signs of stellar contamination due to spots or faculae [11]. Our observations demonstrate that JWST has the requisite sensitivity to constrain the secondary atmospheres of terrestrial exoplanets with absorption features < 50 ppm, and that our current atmospheric constraints speak to the nature of the planet itself, rather than instrumental limits. Keywords: JWST, Terrestrial Exoplanet Atmospheres, Transmission Spectroscopy The search for atmospheres on rocky exoplanets has only just begun.
 ```
 
 ### Sentence 3.3
 
-> The data do not show any evidence of stellar contamination or starspot crossings, indicating that the spectrum is not dominated by stellar activity.
+> The data remain consistent with a high‑altitude cloud deck similar to Venus, a tenuous Mars‑like atmosphere, or an essentially airless Mercury‑like world.
 
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, Abstract, pp. 7-8
-
-```text
-µm. These constraints demonstrate JWST's sensitivity to absorption features smaller than 50 ppm for an Earth-sized exoplanet. We find no indication of a noise floor down to 5 ppm (See Methods Figure 8). These are critical benchmarks for forthcoming rocky exoplanet observations with JWST. Furthermore, our non-detection of starspot crossings during transit and the lack of stellar contamination in the transmission spectrum are promising signs in this initial reconnaissance of LHS 475b. These findings indicate that additional transit observations of LHS 475b with JWST are likely to tighten the constraints on a possible atmosphere. A third transit of LHS 475b is scheduled as part of this program (GO 1981) in 2023. An alternative path to break the degeneracy between a cloudy planet and an airless body is to obtain thermal emission measurements of LHS 475b during secondary eclipse because an airless body is expected to be several hundred Kelvin hotter than a cloudy world and will therefore produce large and detectable eclipse depths at JWST's MIRI wavelengths [4, 40]. Our findings only skim the surface of what is possible with JWST.
-```
-
-### Sentence 3.4
-
-> Because the spectrum is flat, it remains consistent with a very tenuous or absent atmosphere, an airless body, or a cloudy atmosphere that masks molecular features.
-
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, 2.3.2 Retrieval Modeling, p. 23
+**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, Abstract, pp. 2-3
 
 ```text
-We use two different atmospheric retrieval codes-smarter and POSEIDON-to explore the range of atmospheric properties that are consistent with, or ruled out, by LHS 475b's transmission spectrum.
-```
-
-### Sentence 3.5
-
-> A thin, high‑mean‑molecular‑weight atmosphere (e.g., dominated by CO₂ or N₂) could still be present but would produce signals below the current detection threshold.
-
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, 2.3 Atmospheric Modeling, p. 21
-
-```text
-We use atmospheric radiative transfer models to simulate the transmission spectrum of LHS 475b for comparison with our JWST observations. In the next section, forward models of single-composition end-member atmospheres and archetypal atmospheres are used to illustrate the atmospheric compositions that are consistent with our observed data. Then, retrieval models are used to simulate a broad range of atmospheric compositions to place constraints on key atmospheric parameters given the precise, yet featureless transmission spectrum.
-```
-
-**A JWST transmission spectrum of a nearby Earth-sized exoplanet**, 2.3.2 Retrieval Modeling, p. 23
-
-```text
-We use two different atmospheric retrieval codes-smarter and POSEIDON-to explore the range of atmospheric properties that are consistent with, or ruled out, by LHS 475b's transmission spectrum.
+The critical first step in the search for life on exoplanets over the next decade [1, 2] is to determine whether rocky planets transiting small M-dwarf stars possess atmospheres [3, 4] and, if so, what processes sculpt them over time [5-7]. Because of its broad wavelength coverage and improved resolution compared to previous methods, spectroscopy with JWST offers a new capability to detect and characterize the atmospheres of Earth-sized, M-dwarf planets [8, 9]. Here we use JWST to independently validate the discovery of LHS 475b [10], a warm (586 K), 0.99 Earth-radius exoplanet, interior to the habitable zone, and report a precise 2.9 - 5.3 µm transmission spectrum. With two transit observations, we rule out primordial hydrogen-dominated and cloudless pure methane atmospheres. Thus far, the featureless transmission spectrum remains consistent with a planet that has a high-altitude cloud deck (similar to Venus), a tenuous atmosphere (similar to Mars), or no appreciable atmosphere at all (akin to Mercury). There are no signs of stellar contamination due to spots or faculae [11]. Our observations demonstrate that JWST has the requisite sensitivity to constrain the secondary atmospheres of terrestrial exoplanets with absorption features < 50 ppm, and that our current atmospheric constraints speak to the nature of the planet itself, rather than instrumental limits. Keywords: JWST, Terrestrial Exoplanet Atmospheres, Transmission Spectroscopy The search for atmospheres on rocky exoplanets has only just begun.
 ```
 
 ---
@@ -205,27 +185,37 @@ Figure 4. POSEIDON retrieval results for GJ 486b's transmission spectrum. Left: 
 
 ## 5. Why do Seager and colleagues say JWST moves us away from a single biosignature gas that would settle the question?
 
-Status: answered. Model: openai/gpt-oss-120b. Prompt: answer@4. Generated: 2026-12-13T17:16:54+00:00. Sentences removed by the checks: 0.
+Status: answered. Model: openai/gpt-oss-20b. Prompt: answer@4. Generated: 2026-12-15T22:00:17+00:00. Sentences removed by the checks: 0.
 
 ### Sentence 5.1
 
-> They note that JWST will likely never allow a definitive claim of a single biosignature gas because interpretation is hampered by false‑positive possibilities in unknown planetary environments.
+> JWST’s early spectra reveal that the same atmospheric signatures can be explained by different planetary archetypes, so no single gas can act as a definitive “silver bullet”.
 
-**Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, 5. Reflecting on the Future of Biosignature Detection, pp. 15-16
+**Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, 3. From Spectroscopy Measurements to Planetary Characterization, pp. 8-9
 
 ```text
-We conclude with the sobering realization that with JWST we may never be able to definitively claim the discovery of a biosignature gas in an exoplanet atmosphere. This realization is largely motivated by the challenge of the interpretation of false positives amidst the unknown planetary environments. But it is also exacerbated by the limited number of targets (Section 2), the likelihood that the spectral feature signals will be weak for small planet atmospheres (Section 2), and the limitations of the inference methods required to wrestle sparse data of a spatially and vertically unresolved planet into useful constraints on underlying planet atmosphere gas abundances (Section 3). To confidently achieve the goal of identifying exoplanet biosignature gas candidates we should: Solve the effect of contamination by stellar magnetic activity; Discover long-period sub Neptune targets that are colder than our current crop and use atmosphere observations to infer if any may harbor a temperate water ocean; Refine our atmospheric retrieval methods; Build our list of plausible biosignature gases readily accessible by JWST, including the gases required for context. avoided by life on Earth but widely used in human-made products. While technosignatures might overlap with biosignature gases if alien life uses fluorine, fluorinebased technosignatures have few, if any, false positives (Table S2). Ultimately, we seek fundamentally new technological approaches for exoplanet observations. Real breakthroughs will come from audacious projects like the Solar Gravitational Lens telescope, positioned 500 AU from Earth to exploit the Sun as a gravitational lens (55), or from the Starshot initiative, which envisions sending thousands of space chips with solar sails to pass by a planet and capture brief, yet potentially revealing, snapshots to send back to Earth.
+4). One interpretation is a water-dominated planet with a hot surface water ocean (29), another a massive, mixed atmosphere of H2, H2O, and CH4, overlaying a rocky massive interior (30). The TOI-270d observations are also a cautionary tale for the JWST future of biosignature gas detection: the identification of both CH4 and H2O still led to conflicting interpretations of planet archetype. Methane has been championed as a promising biosignature gas for JWST rocky planets-but CH4's biosignature status can only be inferred from the presence of other gases, such as the simultaneous presence of CO2 in an atmosphere but little CO (31). Presently, low SNR data yield differences in quantified gas abundances of a factor ten to 100 or higher, so obtaining the necessary abundance constraints, key for establishing the CH4 as a biosignature gas, may not be possible. We do, however, echo the argument in favor of CH4 as a biosignature gas contender on rocky planets without H2-dominated envelopes, due to its ease of detectability at JWST wavelengths (32) and its difficulty being produced in high quantities by known abiotic sources (for an oxidized mantle). Further relevant to biosignature gases are that biosignature gases almost certainly produce weak signals, as they would originate from thin atmospheres, and likely have low abundances. In cases of low-SNR data with weak or statistically insignificant features, retrieval techniques are often employed to claim detections. A 'detection' is sometimes quantified by performing a model comparison between a reference model including the specific parameter being investigated (e.g., a given biosignature gas) and a model excluding the parameter of interest - as a pair of nested models.
+```
+
+**Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, Abstract, pp. 1-2
+
+```text
+The search for signs of life in the Universe has entered a new phase with the advent of the James Webb Space Telescope (JWST). Detecting biosignature gases via exoplanet atmosphere transmission spectroscopy is in principle within JWST's reach. We reflect on JWST's early results in the context of the potential search for biological activity on exoplanets. The results confront us with a complex reality. Established inverse methods to interpret observed spectra-already known to be highly averaged representations of intricate 3D atmospheric processes-can lead to disparate interpretations even with JWST's quality of data. Characterizing rocky or sub-Neptune-size exoplanets with JWST is an intricate task, and moves us away from the notion of finding a definitive "silver bullet" biosignature gas. Indeed, JWST results necessitate us to allow 'parallel interpretations' that will perhaps not be resolved until the next generation of observatories. Nonetheless, with a handful of habitable-zone planet atmospheres accessible given the anticipated noise floor, JWST may continue to contribute to this journey by designating a planet as biosignature gas candidate. To do this we will need to sufficiently refine our inverse methods and physical models for confidently quantifying specific gas abundances and constraining the atmosphere context. Looking ahead, future telescopes and innovative observational strategies will be essential for the reliable detection of biosignature gases. Main Text 1. Introduction The quest to understand life beyond Earth is one as old as humanity itself. Since the earliest days of modern astronomy, the presence of oxygen (O2) in Earth's atmosphere was recognized as due to, and hence to be a signature of, life (1). Oxygen appeared in Earth's atmosphere at least 2.7 billion years ago (2) when primitive cyanobacteria evolved
 ```
 
 ### Sentence 5.2
 
-> They also stress that many candidate gases fail to meet all robustness criteria, so no single gas can unambiguously indicate life.
+> The data quality and noise floor allow only weak, often ambiguous features, leading to parallel interpretations that cannot be resolved until next‑generation observatories.
 
-**Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, Many gases beyond O2 and CH4 have been studied as potential biosignature gases (see, pp. 13-14
+**Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, Abstract, pp. 1-2
 
 ```text
-(46) and references therein). We present a summary in Table 1, followed by a nearly complete list of candidate biosignature gases studied to date in the SI. A glance at Table 1 will show that there are no biosignature gases that fulfill all the criteria for robust statements about the presence of life. We omit non-gas biosignatures (e.g., hazes, the red edge, algal bloom color changes, bioluminescence) as well as anti-biosignatures and false negatives, since robust assessment of these is infeasible in the JWST era (Section 3).
+The search for signs of life in the Universe has entered a new phase with the advent of the James Webb Space Telescope (JWST). Detecting biosignature gases via exoplanet atmosphere transmission spectroscopy is in principle within JWST's reach. We reflect on JWST's early results in the context of the potential search for biological activity on exoplanets. The results confront us with a complex reality. Established inverse methods to interpret observed spectra-already known to be highly averaged representations of intricate 3D atmospheric processes-can lead to disparate interpretations even with JWST's quality of data. Characterizing rocky or sub-Neptune-size exoplanets with JWST is an intricate task, and moves us away from the notion of finding a definitive "silver bullet" biosignature gas. Indeed, JWST results necessitate us to allow 'parallel interpretations' that will perhaps not be resolved until the next generation of observatories. Nonetheless, with a handful of habitable-zone planet atmospheres accessible given the anticipated noise floor, JWST may continue to contribute to this journey by designating a planet as biosignature gas candidate. To do this we will need to sufficiently refine our inverse methods and physical models for confidently quantifying specific gas abundances and constraining the atmosphere context. Looking ahead, future telescopes and innovative observational strategies will be essential for the reliable detection of biosignature gases. Main Text 1. Introduction The quest to understand life beyond Earth is one as old as humanity itself. Since the earliest days of modern astronomy, the presence of oxygen (O2) in Earth's atmosphere was recognized as due to, and hence to be a signature of, life (1). Oxygen appeared in Earth's atmosphere at least 2.7 billion years ago (2) when primitive cyanobacteria evolved
 ```
+
+### Sentence 5.3
+
+> Consequently, the community must refine inverse methods and physical models to quantify gas abundances and atmospheric context before a biosignature can be claimed.
 
 **Prospects for Detecting Signs of Life on Exoplanets in the JWST Era**, 5. Reflecting on the Future of Biosignature Detection, pp. 15-16
 
