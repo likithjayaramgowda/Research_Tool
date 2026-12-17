@@ -6,36 +6,13 @@ Passages are quoted from CC BY 4.0 papers listed in `apps/web/src/lib/demo/paper
 
 ---
 
-## 1. What did Ketter and colleagues find about how long working from home stayed higher after the COVID-19 lockdowns, and why?
+## 1. According to Ketter and colleagues, why did working from home stay higher after the COVID-19 lockdowns, and how did employers and employees adjust?
 
-Status: answered. Model: openai/gpt-oss-120b. Prompt: answer@4. Generated: 2026-12-15T22:00:30+00:00. Sentences removed by the checks: 0.
-Model's note (not published): the specific mechanisms behind employer and employee adjustments.
+Status: answered. Model: openai/gpt-oss-120b. Prompt: answer@4. Generated: 2026-12-17T22:07:09+00:00. Sentences removed by the checks: 0.
 
 ### Sentence 1.1
 
-> Lockdown‑induced work‑from‑home levels remained elevated after restrictions ended, with about half of the initial increase in any WFH persisting (≈49 % of the lockdown‑period effect) while fully remote work showed much less durability (≈11 % persisted).
-
-**A new equilibrium: COVID-19 lockdowns and WFH persistence**, 1 Introduction, p. 4
-
-```text
-On the extensive margin, workers in treated regions are 46% (19.6 pp) more likely to engage in any WFH during the lockdown period, and 22% (9.5 pp) more likely post-COVID. On the intensive margin, the share of hours WFH increases by 28.0 pp during the lockdown - a 120% increase compared with control regions' level - and 10.0 pp (43%) of this effect remains in the post-COVID period. To quantify the persistence of lockdown-induced WFH practices, we use the ratio of the medium-run effect (2022-23) to the immediate impact (2020-21). This approach provides a simple yet intuitive metric to examine how much of the initial lockdown-induced shift in WFH practices has endured. Among our outcomes, the indicator for fully remote work is the least persistent, with 11% of the lockdown-duration effect remaining post-COVID. In contrast, the indicator for performing any WFH is the most persistent, with 49% of the initial lockdown effect enduring post-COVID. This suggests that the expansion of WFH has largely occurred through encouraging new adopters to perform at least some work from home, rather than through sustained fully remote arrangements. This pattern is consistent with evidence that hybrid working arrangements are likely to persist in the long run, because they balance the benefits of working in the office and the benefits of WFH (Bloom et al., 2022; Choudhury et al., 2024). Our finding that lockdown duration facilitated the persistence of WFH behaviors is further supported by a positive and monotonic dose-response relationship. Across all six outcomes, the magnitudes of the WFH effect increase progressively from ACT to NSW to Victoria - in line with their increasing lockdown durations of 46, 90 and 206 additional days compared to control regions.
-```
-
-**A new equilibrium: COVID-19 lockdowns and WFH persistence**, 4.1 Baseline Difference-in-Differences Analysis, pp. 13-14
-
-```text
-from home than control-state workers during the lockdown period, representing a 126 percent increase. On the extensive margin, the likelihood of working any hours from home is 19.6 pp (46%) higher in treated states than in control states. We also find that workers in treated states are 21.3 pp (68%) more likely to WFH with a formal agreement with their employer during the lockdown, 30.8 pp (164%) more likely to be mostly WFH, and 29.1 pp (227%) more likely to be fully remote. These effects confirm that the strict lockdowns have induced a massive shift toward remote work in the treated regions. Turning to the post-pandemic period 2022-23, we find that a significant portion of the WFH increase in treated states persists even after all restrictions were lifted. The DiD estimates β2 remain positive and statistically significant (at the 1% level) for all six outcomes. As expected, the magnitudes are smaller than during the lockdown years, but they are still economically large. On the extensive margin, the treated-control gap in the probability of any WFH is about 9.5 pp in the post-pandemic period - roughly 49% of the corresponding increase during 2020-21. Relatedly, 48% of the rise in WFH or hybrid arrangements during the lockdown period persists into post-COVID period. In contrast, fully remote work shows much less persistence: the treated-control difference in the fully-WFH indicator drops to roughly 3.1 pp post-pandemic, only about 11% of its lockdown-period level. This indicates that most workers who had been entirely remote eventually returned to the office at least some of the time. Other facets of WFH measures also exhibit considerable persistence, on the intensive margin.
-```
-
-### Sentence 1.2
-
-> This persistence is attributed to the expansion of hybrid arrangements that balance office and home benefits, and to longer lockdown durations which reinforced habit formation and a monotonic dose‑response relationship across regions.
-
-**A new equilibrium: COVID-19 lockdowns and WFH persistence**, 1 Introduction, p. 4
-
-```text
-On the extensive margin, workers in treated regions are 46% (19.6 pp) more likely to engage in any WFH during the lockdown period, and 22% (9.5 pp) more likely post-COVID. On the intensive margin, the share of hours WFH increases by 28.0 pp during the lockdown - a 120% increase compared with control regions' level - and 10.0 pp (43%) of this effect remains in the post-COVID period. To quantify the persistence of lockdown-induced WFH practices, we use the ratio of the medium-run effect (2022-23) to the immediate impact (2020-21). This approach provides a simple yet intuitive metric to examine how much of the initial lockdown-induced shift in WFH practices has endured. Among our outcomes, the indicator for fully remote work is the least persistent, with 11% of the lockdown-duration effect remaining post-COVID. In contrast, the indicator for performing any WFH is the most persistent, with 49% of the initial lockdown effect enduring post-COVID. This suggests that the expansion of WFH has largely occurred through encouraging new adopters to perform at least some work from home, rather than through sustained fully remote arrangements. This pattern is consistent with evidence that hybrid working arrangements are likely to persist in the long run, because they balance the benefits of working in the office and the benefits of WFH (Bloom et al., 2022; Choudhury et al., 2024). Our finding that lockdown duration facilitated the persistence of WFH behaviors is further supported by a positive and monotonic dose-response relationship. Across all six outcomes, the magnitudes of the WFH effect increase progressively from ACT to NSW to Victoria - in line with their increasing lockdown durations of 46, 90 and 206 additional days compared to control regions.
-```
+> Locked‑down workers kept higher WFH levels because both sides of the labor market adapted: employers reduced office space and created remote or hybrid roles, while employees moved away from city centres and invested in home offices and technology.
 
 **A new equilibrium: COVID-19 lockdowns and WFH persistence**, Abstract, pp. 1-2
 

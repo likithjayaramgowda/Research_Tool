@@ -9,7 +9,7 @@ including the details. Passages are quoted from CC BY 4.0 papers listed in
 `apps/web/src/lib/demo/papers.json`.
 
 
-35 sentences in 11 answers.
+36 sentences in 12 answers (35 approved on 2026-12-16, Remote work 1 on 2026-12-17).
 ---
 
 # Topic: exoplanets
@@ -143,6 +143,18 @@ including the details. Passages are quoted from CC BY 4.0 papers listed in
 ---
 
 # Topic: remote-work
+
+## 1. According to Ketter and colleagues, why did working from home stay higher after the COVID-19 lockdowns, and how did employers and employees adjust?
+
+**Approved by Likith Jayaram Gowda on 2026-12-17**, checked against the full abstract passage; published the same day.
+
+- [ ] **Sentence 1.1:** Locked‑down workers kept higher WFH levels because both sides of the labor market adapted: employers reduced office space and created remote or hybrid roles, while employees moved away from city centres and invested in home offices and technology.
+
+  **A new equilibrium: COVID-19 lockdowns and WFH persistence**, Abstract, pp. 1-2
+
+  ```text
+  This paper documents a robust link between COVID-19 lockdowns and the uptake and persistence of working from home (WFH) practices. Exploiting rich longitudinal data, we use a difference-in-differences strategy to compare office workers in three heavily locked-down Australian states to similar workers in less affected states. Locked-down workers sustain 43% higher WFH levels through 2023 - 0.5 days per week - with a monotonic dose-response relationship. Persistence is driven by adjustments on both sides of the labor market: employers downsize office space and open remote/hybrid positions, while employees relocate away from city centers and invest in home offices and technology. Keywords: Work from home, WFH, Persistence, COVID-19, Lockdowns, Habit formation JEL Classification: I18, J22, M54 ∗For helpful comments, we thank Peter Kuhn and Tim Moore. This paper uses unit record data from the Household, Income and Labour Dynamics in Australia (HILDA) Survey. The unit record data from the HILDA Survey was obtained from the Australian Data Archive, which is hosted by The Australian National University. The HILDA Survey was initiated and is funded by the Australian Government Department of Social Services (DSS) and is managed by the Melbourne Institute of Applied Economic and Social Research (Melbourne Institute). The findings and views based on the data, however, are those of the authors and should not be attributed to the Australian Government, DSS, the Melbourne Institute, the Australian Data Archive or The Australian National University and none of those entities bear any responsibility for the analysis or interpretation of the unit record data from the HILDA Survey provided by the authors. †University of Queensland. ‡University of Queensland, IZA, Life Course Centre, CEPAR & Netspar. toddstuartmorris@gmail.com §University of Queensland, IZA. lizi.yu@uq.edu.au Nothing is so permanent as a temporary government program. - Milton Friedman, 1984
+  ```
 
 ## 2. Where do remote platform jobs concentrate across countries and within countries, according to the study of the global polarisation of remote work?
 
