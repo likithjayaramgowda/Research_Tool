@@ -42,6 +42,7 @@ Secret values are typed into the Vercel and Supabase dashboards, never into a te
    supabase db push --remote --dry-run        # Target: Research_Tool; lists the migrations not yet applied (14 on a new project)
    supabase db push --remote --yes            # NEVER add --include-seed: seed.sql has test users
    ```
+   db push / migration up: confirm --remote in the command before running.
 3. Check in the SQL editor that the seed did not run and the demo collection did:
    ```sql
    select count(*) from public.collections where is_demo;      -- 1
