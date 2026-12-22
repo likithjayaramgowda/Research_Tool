@@ -7,6 +7,7 @@ import { DEMO_PAPERS, PREPARED, RAG_TOPIC, SUGGESTED, mockDemoLibrary } from "./
 import { PORT } from "./support/env";
 import { THEMES, VIEWPORTS } from "./pages";
 import { asSession, newUserCookies, sessionFromCookies, supabaseUrl } from "./support/supabase";
+import { NEUTRAL_EXAMPLE, TOPIC_EXAMPLES } from "../src/lib/demo/examples";
 import { runWorker, testPdf } from "./support/worker";
 
 // Topics (D40): a student's own, through the real database and API; the demo's, with its reads
@@ -61,6 +62,22 @@ async function newTopic(page: Page, name: string) {
 }
 
 test.describe("a student's topics", { tag: "@ci" }, () => {
+  test("every one of a student's topics shows the neutral example", async ({ browser }) => {
+    const { context, page } = await newStudent(browser);
+    const example = page.locator("#question");
+    await expect(example).toHaveAttribute("placeholder", NEUTRAL_EXAMPLE);
+    await newTopic(page, "Sleep");
+    await expect(example).toHaveAttribute("placeholder", NEUTRAL_EXAMPLE);
+    await inLibrary(page).selectOption({ label: "My papers" });
+    await expect(chosen(page)).toHaveText("My papers");
+    await expect(example).toHaveAttribute("placeholder", NEUTRAL_EXAMPLE);
+    // None of the demo topics' examples is ever offered here.
+    for (const demoExample of Object.values(TOPIC_EXAMPLES)) {
+      await expect(example).not.toHaveAttribute("placeholder", demoExample);
+    }
+    await context.close();
+  });
+
   test("starts with My papers; made, switched, renamed and deleted", async ({
     browser,
     request,
@@ -240,20 +257,20 @@ test.describe("a student's topics", { tag: "@ci" }, () => {
 const SECOND = { id: "00000000-0000-0000-0000-00000000e2e0", name: "Remote work", slug: "remote" };
 
 /** The demo with two topics, each with its own papers and questions. */
-async function twoTopics(page: Page) {
+async function twoTopics(page: Page, other: typeof SECOND = SECOND) {
   await mockDemoLibrary(page);
   await page.route("**/rest/v1/collections?*", (route) =>
-    route.fulfill({ json: [RAG_TOPIC, SECOND] }),
+    route.fulfill({ json: [RAG_TOPIC, other] }),
   );
-  const second = (url: string) => url.includes(SECOND.id);
+  const isOther = (url: string) => url.includes(other.id);
   await page.route("**/rest/v1/papers?*", (route) =>
     route.fulfill({
-      json: second(route.request().url()) ? DEMO_PAPERS.slice(0, 2) : DEMO_PAPERS,
+      json: isOther(route.request().url()) ? DEMO_PAPERS.slice(0, 2) : DEMO_PAPERS,
     }),
   );
   await page.route("**/rest/v1/demo_answers?*", (route) =>
     route.fulfill({
-      json: (second(route.request().url())
+      json: (isOther(route.request().url())
         ? ["Does working from home change output?"]
         : SUGGESTED
       ).map((question, i) => ({ question, position: i + 1 })),
@@ -297,6 +314,32 @@ test.describe("the demo's topics", { tag: "@ci" }, () => {
     await inLibrary(page).selectOption({ label: RAG_TOPIC.name });
     await expect(page).toHaveURL(/\/demo$/);
     await expect(page.getByTestId("demo-paper")).toHaveCount(DEMO_PAPERS.length);
+  });
+
+  test("the example in the question box follows the topic", async ({ page }) => {
+    const exoplanets = { ...SECOND, name: "Exoplanet atmospheres", slug: "exoplanets" };
+    const example = page.locator("#question");
+    await twoTopics(page, exoplanets);
+    await page.goto("/demo");
+    await expect(example).toHaveAttribute("placeholder", TOPIC_EXAMPLES.rag);
+
+    await inLibrary(page).selectOption({ label: exoplanets.name });
+    await expect(example).toHaveAttribute("placeholder", TOPIC_EXAMPLES.exoplanets);
+
+    await inLibrary(page).selectOption({ label: RAG_TOPIC.name });
+    await expect(example).toHaveAttribute("placeholder", TOPIC_EXAMPLES.rag);
+
+    // A link straight to a topic shows that topic's example, never the first one's.
+    await page.goto("/demo?topic=exoplanets");
+    await expect(chosen(page)).toHaveText(exoplanets.name);
+    await expect(example).toHaveAttribute("placeholder", TOPIC_EXAMPLES.exoplanets);
+  });
+
+  test("a demo topic without an example of its own gets the neutral one", async ({ page }) => {
+    await twoTopics(page); // SECOND's slug is "remote", which has none
+    await page.goto("/demo?topic=remote");
+    await expect(chosen(page)).toHaveText(SECOND.name);
+    await expect(page.locator("#question")).toHaveAttribute("placeholder", NEUTRAL_EXAMPLE);
   });
 
   test("a link to a topic opens it", async ({ page }) => {

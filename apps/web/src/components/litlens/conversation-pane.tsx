@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { questionsLeftText } from "@/lib/auth/activity";
 import { draft } from "@/lib/copy";
+import { NEUTRAL_EXAMPLE, exampleQuestion } from "@/lib/demo/examples";
 import { answer, gapCheck, papers } from "@/lib/fixtures";
 import type { MentionPaper } from "@/lib/questions/mentions";
 import { Answer } from "./answer";
@@ -28,8 +29,9 @@ export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const session = useSession();
   const library = useLibrary();
+  const topics = useTopics();
   const emptyTopic =
-    (useTopics()?.topics?.length ?? 0) > 1 &&
+    (topics?.topics?.length ?? 0) > 1 &&
     library?.papers?.length === 0 &&
     library.uploads.length === 0;
   const [text, setText] = useState("");
@@ -61,13 +63,7 @@ export function ConversationPane() {
           chosen={mentioned}
           onChosen={setMentioned}
           maxLength={MAX_QUESTION}
-          placeholder={
-            demo
-              ? draft("For example, how can hallucinations be detected?")
-              : draft(
-                  "For example, how is faithfulness measured in retrieval augmented generation?",
-                )
-          }
+          placeholder={demo ? exampleQuestion(topics?.current?.slug) : NEUTRAL_EXAMPLE}
         />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="submit" disabled={busy || text.trim() === ""}>
