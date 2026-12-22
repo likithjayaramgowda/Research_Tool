@@ -50,8 +50,18 @@ async function upload(page: Page, name: string) {
   );
 }
 
+/**
+ * While the page settles it briefly holds a second account button, the server-rendered one about
+ * to be replaced (seen in CI and locally, about once in 40 runs under load). Wait until one is
+ * left; then click the first, which is the one that stays if the copy came back in between.
+ */
+async function openMenu(page: Page) {
+  await expect(menu(page)).toHaveCount(1);
+  await menu(page).first().click();
+}
+
 async function openDeletion(page: Page) {
-  await menu(page).click();
+  await openMenu(page);
   await page.getByRole("menuitem", { name: "Delete my account" }).click();
   await expect(dialog(page)).toBeVisible();
 }
@@ -80,9 +90,12 @@ test.describe("a student's data", { tag: "@ci" }, () => {
       ).json()) as { id: string }[];
       expect((await runWorker(paper.id)).result).toBe("ready");
       const [chunk] = (await (
-        await request.get(`${supabaseUrl()}/rest/v1/chunks?select=id&paper_id=eq.${paper.id}`, {
-          headers: asSession(student.session),
-        })
+        await request.get(
+          `${supabaseUrl()}/rest/v1/chunks?select=id&paper_id=eq.${paper.id}&order=ordinal.asc`,
+          {
+            headers: asSession(student.session),
+          },
+        )
       ).json()) as { id: string }[];
       const headers = asSession(student.session);
       const [topic] = (await (
@@ -242,7 +255,7 @@ test.describe("a student's data", { tag: "@ci" }, () => {
 
   test("a demo session is offered neither", async ({ page }) => {
     await page.goto("/demo");
-    await menu(page).click();
+    await openMenu(page);
     await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Delete my account" })).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: "Download my data" })).toHaveCount(0);
