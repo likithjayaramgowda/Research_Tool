@@ -353,6 +353,12 @@ The worker's logs show one `deletion:` line with counts for each run that had so
 The any-word search (`20261218090000_hybrid_search_any_word`, ADR 0020) is the same routine:
 `supabase db push --yes`, the structure check (36 rows ok), then push `main`. Nothing else deploys.
 
+The tie-break (`20261222090000_hybrid_search_tie_break`, ADR 0020) is the same routine, with
+`supabase db push --remote --yes` (without `--remote` it targets the local stack and says "up to
+date") and the structure check at 37 rows ok. It changes only which of several equally good passages
+comes first, so a published demo answer is untouched; a redraft could receive a different passage
+for 6 of the 19 questions.
+
 The follow-up (a sign-in within the last 15 minutes) is one more additive migration,
 `20261217090000_deletion_needs_recent_sign_in`: `supabase db push --yes`, the structure check, then
 push `main`. The worker does not change.

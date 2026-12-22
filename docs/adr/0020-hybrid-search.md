@@ -127,3 +127,22 @@ Migration `20261218090000_hybrid_search_any_word` (hosted before the code, D32);
 function changes and its arguments and grants do not. Quotes, `or` and a leading minus in a question
 are no longer operators. Tests: `supabase/tests/database/hybrid_search_any_word.test.sql`;
 hosted check 36.
+
+## Change, 2026-12-22: every tie is broken by chunk id
+
+Four orderings in `hybrid_search` could tie, and Postgres gives tied rows no defined order: the
+keyword rank (equal `ts_rank_cd`, common since any word matches), the meaning rank (identical
+vectors, rare), the fused score (a passage 1st by keyword and 2nd by meaning scores exactly what one
+2nd and 1st does, so common), and the order within a paper that decides the even split between
+@-mentioned papers. Each now ends in the chunk id. Both lists are also cut with
+`order by rank limit candidates`, and rank is unique, so which passages survive the cut is fixed.
+It showed in CI: the test PDF's pages match a question equally, and the page cited first changed
+from run to run.
+Migration `20261222090000_hybrid_search_tie_break` (hosted before the code, D32); five lines of the
+function change, its arguments and grants do not. The HNSW index is not used by this function either
+way (`CTE Scan on eligible` in the plan); hosted mean time over 40 searches as a visitor: about
+8 ms before and after.
+Measured on the 19 published demo questions against hosted, before and after: 16 return the same
+ten passages in a different order, 6 swap one passage of the ten for another, none loses a passage
+that its published answer cites. Tests: `supabase/tests/database/hybrid_search_tie_break.test.sql`
+(13; the previous function fails 12 of them); hosted check 37.
