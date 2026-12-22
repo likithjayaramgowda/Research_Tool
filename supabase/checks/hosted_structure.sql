@@ -250,6 +250,13 @@ select n, name, ok, actual from (values
          and not prosecdef
         from pg_proc where oid = to_regprocedure(
           'public.hybrid_search(text,extensions.vector,uuid,integer,integer,integer,uuid[],integer)')),
+     'hybrid_search'),
+ (37, 'hybrid_search breaks every tie by chunk id',
+     (select prosrc like '%desc, e.id) as rank%' and prosrc like '%query_embedding, e.id) as rank%'
+         and prosrc like '%f.rrf_score desc, f.chunk_id)%' and prosrc like '%r.rrf_score desc, r.chunk_id%'
+         and prosrc like '%order by rank%'
+        from pg_proc where oid = to_regprocedure(
+          'public.hybrid_search(text,extensions.vector,uuid,integer,integer,integer,uuid[],integer)')),
      'hybrid_search')
 ) as t(n, name, ok, actual)
 order by n;
