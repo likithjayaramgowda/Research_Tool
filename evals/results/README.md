@@ -78,3 +78,36 @@ change is live as migration `20261218090000_hybrid_search_any_word` (ADR 0020).
 alter without already being refused by the model: the two near-misses it newly lets through
 (U03, U08) were both refused by the model, and the answerable A22, refused today, was answered
 with its one sentence supported.
+
+## Chunker v1 (2026-12-28): no evidence it helps
+
+Local, search only, no language model, no hosted writes. Gold passages found in the top 10 (any-word
+search, the real search path with @-mentions), 24 per half. The passages are the exported v0
+passages with their ids, so each variant changes only what sits beside them. Files:
+[header-experiment-tune.json](header-experiment-tune.json),
+[header-experiment-report.json](header-experiment-report.json). The code is on the branch
+`experiment/chunker-v1` (never merged); the reasoning is in [ADR 0028](../../docs/adr/0028-chunker-v1-not-adopted.md).
+
+| variant | tuning half | report half |
+|---|---|---|
+| a. today | 17 | 14 |
+| b. end matter flagged (5 of 664 passages) | 17 | 14 |
+| c. b + header in keyword search only | 17 | not run |
+| d. b + header in the embedded text only | 15 | not run |
+| e. b + both | 16 | not run |
+
+The rule, set before any number was seen: choose on the tuning half by most gold found, fewest
+changes on a tie (so b), then run the report half once, for today and the chosen variant only.
+
+- **b is the same as today on both halves.** No question went from found to missed, and no gold
+  passage was flagged.
+- **The header in the embedded text found fewer on the tuning half** (d: lost A27, A33 and A37's
+  second passage, gained A39; e: lost the same three, gained A37's first and A39). The gaps are 1 to
+  2 passages of 24: that is "no evidence it helps", not "shown to hurt".
+- **Not measured:** dropping author and affiliation lines from page 1, which changes passage ids and
+  needs a new parse; and the comparison questions on their own are 4 of 8 in a, b and c.
+- **Threshold:** under b the vectors are today's, so the tuning half's best similarities are today's:
+  answerable from 0.854, unanswerable up to 0.911, overlapping. 0.84 stays.
+- **The live threshold is 0.84** (the code default; no `LITLENS_MIN_SIMILARITY` on Vercel, checked
+  2026-12-28). The runs above that say 0.85 (baseline, 20b-first, top5, any-word) ran at 0.85 and keep
+  that label; `evals/runner.py` now takes new configurations' default from the code.

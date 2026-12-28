@@ -16,6 +16,7 @@ from app import questions
 from app.supabase import Reply
 from golden import Gold, Item
 from litlens_core.answer.prompt import Source
+from litlens_core.answer.settings import DEFAULT_MIN_SIMILARITY
 from litlens_core.llm import ProviderExhaustedError, RateLimitedError, Request
 from litlens_core.llm.prompts import Prompt
 from litlens_core.llm.types import Completion, Delta, Finished, StreamEvent, Usage
@@ -54,6 +55,15 @@ def test_the_configurations_differ_in_one_thing_each() -> None:
     assert runner.CONFIGS["threshold-084"].settings().min_similarity == 0.84
     assert runner.CONFIGS["top5"].settings().top_n == 5
     assert base.settings().min_similarity == 0.85
+
+
+def test_a_new_configuration_starts_from_the_minimum_production_uses() -> None:
+    assert runner.Config("new").min_similarity == DEFAULT_MIN_SIMILARITY == 0.84
+
+
+def test_the_configurations_that_ran_at_0_85_still_do() -> None:
+    ran = ("baseline", "20b-first", "top5", "any-word")
+    assert {runner.CONFIGS[name].min_similarity for name in ran} == {0.85}
 
 
 def test_a_model_rests_long_enough_to_earn_its_tokens_back() -> None:

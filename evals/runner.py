@@ -28,6 +28,7 @@ from app.supabase import Reply, Send, UserSupabase
 from corpus import ALL_WORDS_FUNCTION, ANY_WORD_FUNCTION, holds
 from golden import Item
 from litlens_core.answer import AnswerSettings
+from litlens_core.answer.settings import DEFAULT_MIN_SIMILARITY
 from litlens_core.llm import GROQ_MODELS, LLMClient, Provider, Request
 from litlens_core.llm.types import Completion, StreamEvent
 
@@ -95,7 +96,9 @@ class Config:
     #: two things at once, so it stops instead and carries on later.
     model: str = BIG
     top_n: int = 10
-    min_similarity: float = 0.85
+    #: What production uses unless an environment variable says otherwise, so a new configuration
+    #: starts from the live value instead of a copy that goes stale.
+    min_similarity: float = DEFAULT_MIN_SIMILARITY
     #: "all": the keyword half needs every word (production today). "any": one is enough.
     keyword: str = "all"
 
@@ -103,13 +106,17 @@ class Config:
         return AnswerSettings(min_similarity=self.min_similarity, top_n=self.top_n)
 
 
+#: The minimum these four ran at on 2026-12-11, when the default was 0.85. They keep it, so their
+#: names still mean what their saved results say and a stopped run can be carried on.
+RECORDED = 0.85
+
 CONFIGS = {
     c.name: c
     for c in (
-        Config("baseline"),
-        Config("20b-first", model=SMALL),
-        Config("top5", top_n=5),
-        Config("any-word", keyword="any"),
+        Config("baseline", min_similarity=RECORDED),
+        Config("20b-first", model=SMALL, min_similarity=RECORDED),
+        Config("top5", top_n=5, min_similarity=RECORDED),
+        Config("any-word", keyword="any", min_similarity=RECORDED),
         Config("threshold-084", min_similarity=0.84),
     )
 }
