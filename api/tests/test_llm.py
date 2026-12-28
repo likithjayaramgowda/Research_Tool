@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -173,3 +174,29 @@ def test_the_scripted_model_has_a_lenticular_reply_for_the_browser_test() -> Non
     # The word in a SOURCE changes nothing: only the question does.
     other = "[1] lenticular (p. 2)\nlenticular lenses bend light here.\n\nQuestion: why?"
     assert "【" not in llm.EchoProvider()._answer(Request("echo", (Message("user", other),)))  # pyright: ignore[reportPrivateUsage]
+
+
+# ── the scripted model's paper card (slice 3.1) ─────────────────────────────────────────────
+def _card_request(user: str, schema: dict[str, object] | None = None) -> Request:
+    return Request("echo", (Message("user", user),), json_schema=schema, schema_name="CardFields")
+
+
+def test_the_scripted_model_writes_a_checkable_card_from_the_first_passage() -> None:
+    user = (
+        "Paper: P\n\nPassages:\n\n[1] P (p. 1)\nIt ran 3 tests. More text here.\n\n"
+        "[2] P (p. 2)\nOther."
+    )
+    card = json.loads(llm.EchoProvider().complete(_card_request(user, {"type": "object"})).text)
+    assert card["question"] == [{"text": "It ran 3 tests.", "sources": [1]}]
+    assert card["findings"] == card["question"]
+    assert [card[k] for k in ("method", "data", "limitations")] == [None, None, None]
+
+
+def test_the_scripted_model_says_nothing_when_there_is_no_passage() -> None:
+    card = json.loads(llm.EchoProvider().complete(_card_request("none", {"type": "object"})).text)
+    assert card["question"] is None and card["findings"] is None
+
+
+def test_only_the_card_schema_gets_a_card() -> None:
+    text = llm.EchoProvider().complete(_card_request("[1] x\nOne.", None)).text
+    assert not text.startswith("{")

@@ -54,6 +54,19 @@ export default function HowItWorksPage() {
           </p>
         </Section>
 
+        <Section id="cards" title={draft("What a paper card is")}>
+          <p className="reading">
+            {draft(
+              "A card sums up one paper in five fields: its question, method, data, findings and limitations. You make it when you ask for it, one paper at a time, and it counts against a daily allowance. Each field is one or two sentences from that paper only, with a citation that opens the highlighted passage. Limitations are the ones the authors state.",
+            )}
+          </p>
+          <p className="reading mt-3">
+            {draft(
+              "The same kind of check as for answers runs on every card. A sentence that cites nothing, cites a passage that was not sent, or quotes words that passage does not contain is removed. So is a sentence with a number that the passage it cites does not contain. A field with nothing left says “Not found in the passages LitLens read.” LitLens reads only a handful of passages from the paper, so an empty field does not prove the paper is silent. If every field is empty, no card is saved.",
+            )}
+          </p>
+        </Section>
+
         <Section id="limits" title={draft("The limits, honestly")}>
           <h3 className="text-lg">{draft("The search can miss the passage that answers you")}</h3>
           <p className="reading mt-2">

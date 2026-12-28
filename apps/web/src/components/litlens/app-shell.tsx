@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { CardsProvider } from "@/components/cards/cards-provider";
 import { AccountMenu } from "@/components/auth/account-menu";
 import { CitationStyleSelect } from "@/components/citation/citation-style-select";
 import { LibraryProvider } from "@/components/library/library-provider";
@@ -38,9 +39,17 @@ export function AppShell({ workspace }: AppShellProps) {
       scope={workspace === "library" ? "library" : "demo"}
       sample={workspace === "sample"}
     >
-      <LensProvider>
-        <Desk workspace={workspace} />
-      </LensProvider>
+      {workspace === "sample" ? (
+        <LensProvider>
+          <Desk workspace={workspace} />
+        </LensProvider>
+      ) : (
+        <CardsProvider workspace={workspace}>
+          <LensProvider>
+            <Desk workspace={workspace} />
+          </LensProvider>
+        </CardsProvider>
+      )}
     </ConversationProvider>
   );
   if (workspace === "sample") return desk;
@@ -110,8 +119,8 @@ function Desk({ workspace }: AppShellProps) {
             <Link href="/" className="font-heading rounded-md text-lg font-semibold">
               LitLens
             </Link>
-            {/* Answers and libraries are real on both desks; the cards and gaps tabs are still
-              samples and say so themselves. */}
+            {/* Answers, libraries and paper cards are real on both desks; the gaps tab is still a
+              sample on the invented desk and says so itself. */}
             {workspace === "demo" && (
               <span className="text-graphite text-xs">{draft("Demo library")}</span>
             )}

@@ -10,11 +10,14 @@ import {
 } from "../src/lib/account/delete";
 import {
   buildExport,
+  cardChunkIds,
   citer,
   collectData,
+  exportedCard,
   IDS_PER_READ,
   pairMessages,
   readAll,
+  type CardRow,
   type MessageRow,
 } from "../src/lib/account/export";
 
@@ -231,5 +234,73 @@ test.describe("the download", () => {
     const data = await collectData(fakeClient({ collections: [] }, filters), "me");
     expect(data.topics).toEqual([]);
     expect(filters).toEqual(["collections owner_id=me"]);
+  });
+
+  const CARD: CardRow = {
+    paper_id: "p",
+    created_at: "2026-12-20T00:00:00Z",
+    citations: {
+      question: [{ text: "It asks why.", chunks: ["c1"] }],
+      findings: [{ text: "It found x.", chunks: ["c1", "gone"] }],
+    },
+  };
+  const cite = citer(
+    [{ id: "p", collection_id: "t1", title: "T", original_filename: "t.pdf", created_at: "c" }],
+    [{ id: "c1", paper_id: "p", page_start: 2, page_end: 2 }],
+  );
+
+  test("a card's fields keep their sentences and pages, and an empty field is null", () => {
+    const card = exportedCard(CARD, cite);
+    expect(card?.made_at).toBe("2026-12-20T00:00:00Z");
+    expect(card?.fields.question).toEqual([
+      {
+        text: "It asks why.",
+        citations: [{ paper: "T", file_name: "t.pdf", page_start: 2, page_end: 2 }],
+      },
+    ]);
+    expect(card?.fields.findings?.[0].citations[1].paper).toBeNull();
+    expect([card?.fields.method, card?.fields.data, card?.fields.limitations]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(exportedCard(undefined, cite)).toBeNull();
+    expect(exportedCard({ ...CARD, citations: null }, cite)?.fields.question).toBeNull();
+  });
+
+  test("lists the passages cards cite, and puts a card on its paper", () => {
+    expect(cardChunkIds([CARD, { ...CARD, citations: null }])).toEqual(["c1", "c1", "gone"]);
+    const data = buildExport(
+      [{ id: "t1", name: "Sleep", created_at: "a" }],
+      [
+        { id: "p", collection_id: "t1", title: "T", original_filename: "t.pdf", created_at: "c" },
+        { id: "q", collection_id: "t1", title: "U", original_filename: "u.pdf", created_at: "d" },
+      ],
+      [],
+      [{ id: "c1", paper_id: "p", page_start: 2, page_end: 2 }],
+      new Date("2026-12-12T00:00:00Z"),
+      [CARD],
+    );
+    expect(data.topics[0].papers.map((paper) => paper.card !== null)).toEqual([true, false]);
+  });
+
+  test("reads cards by the student's paper ids, and their cited passages", async () => {
+    const filters: string[] = [];
+    const client = fakeClient(
+      {
+        collections: [{ id: "t1", name: "Sleep", created_at: "a" }],
+        papers: [
+          { id: "p", collection_id: "t1", title: "T", original_filename: "t.pdf", created_at: "c" },
+        ],
+        messages: [],
+        paper_cards: [CARD],
+        chunks: [{ id: "c1", paper_id: "p", page_start: 2, page_end: 2 }],
+      },
+      filters,
+    );
+    const data = await collectData(client, "me");
+    expect(filters).toContain("paper_cards paper_id in p");
+    expect(filters).toContain("chunks id in c1,gone");
+    expect(data.topics[0].papers[0].card?.fields.question?.[0].citations[0].page_start).toBe(2);
   });
 });

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -69,7 +70,23 @@ class EchoProvider:
             return f"{first}【1】.{quoted}\nNOT COVERED: the sample size"
         return f"{first} [1].{quoted}"
 
+    def _card(self, request: Request) -> str:
+        """A paper card for the structured call: the first passage's first sentence, cited."""
+        text = request.messages[-1].content
+        found = re.search(r"^\[1\] [^\n]*\n([^\n]+)", text, re.MULTILINE)
+        body = found.group(1).strip() if found else ""
+        first = re.split(r"(?<=[.!?]) ", body, maxsplit=1)[0].strip()
+        said = [{"text": first, "sources": [1]}] if first else None
+        card: dict[str, object] = {
+            name: None for name in ("question", "method", "data", "findings", "limitations")
+        }
+        card["question"] = said
+        card["findings"] = said
+        return json.dumps(card)
+
     def complete(self, request: Request) -> Completion:
+        if request.json_schema is not None and request.schema_name == "CardFields":
+            return Completion(self._card(request), Usage(10, 5))
         return Completion(self._answer(request), Usage(10, 5))
 
     def stream(self, request: Request) -> Iterator[StreamEvent]:

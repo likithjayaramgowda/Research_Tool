@@ -25,15 +25,15 @@ for (const route of ["/design/desk", "/app"]) {
       // The sample desk says so; a student's own is not, and says nothing of the kind.
       if (route === "/design/desk") await expect(page.getByText("Sample library")).toBeVisible();
       else await expect(page.getByText("Sample library")).toHaveCount(0);
-      // Paper cards and gaps are sample data until slices 3.1 and 3.4, so only the sample desk
-      // has tabs for them.
+      // Gaps are sample data until slice 3.4, so only the sample desk has a tab for them. A
+      // student's own desk also has Paper cards (slice 3.1), since they can make them.
       if (route === "/design/desk") {
         await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
         await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
         await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
       } else {
         await expect(page.locator("#question")).toBeVisible();
-        await expect(page.getByRole("tab")).toHaveCount(0);
+        await expect(page.getByRole("tab", { name: "Gaps" })).toHaveCount(0);
       }
     });
 

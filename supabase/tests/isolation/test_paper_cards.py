@@ -60,8 +60,10 @@ def test_deleting_the_paper_deletes_its_card(fresh_paper: str, user_a: Session) 
     assert user_a.select("paper_cards", {"paper_id": fresh_paper}).rows == []
 
 
-def test_the_owner_cannot_move_a_card_to_another_students_paper(user_a: Session) -> None:
-    result = user_a.update("paper_cards", {"id": ids.A.paper_card}, {"paper_id": ids.B.paper})
+@pytest.mark.parametrize("paper", [ids.B.paper, ids.DEMO.paper], ids=["B's", "demo's"])
+def test_the_owner_cannot_move_a_card_to_another_papers(paper: str, user_a: Session) -> None:
+    """The demo's paper matters: everyone can read it, so only the update's own check refuses."""
+    result = user_a.update("paper_cards", {"id": ids.A.paper_card}, {"paper_id": paper})
     assert (result.status, result.code) == REFUSED
 
 

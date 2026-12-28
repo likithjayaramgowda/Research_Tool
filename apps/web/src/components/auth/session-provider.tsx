@@ -4,6 +4,7 @@ import { createContext, use, useCallback, useEffect, useState } from "react";
 
 import {
   type Allowance,
+  afterCard,
   afterQuestion,
   recordActivityOnce,
   rememberAllowance,
@@ -17,6 +18,8 @@ interface SessionValue {
   allowance: Allowance | null;
   /** A question was charged: `remaining` is what the API says is left today. */
   questionCharged: (remaining: number) => void;
+  /** A paper card was charged: `remaining` is what the API says is left today. */
+  cardCharged: (remaining: number) => void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -74,7 +77,23 @@ export function SessionProvider({
     [viewer.sessionId],
   );
 
-  return <SessionContext value={{ viewer, allowance, questionCharged }}>{children}</SessionContext>;
+  const cardCharged = useCallback(
+    (remaining: number) => {
+      setAllowance((current) => {
+        if (!current) return current;
+        const next = afterCard(current, remaining);
+        rememberAllowance(viewer.sessionId, next, sessionStore());
+        return next;
+      });
+    },
+    [viewer.sessionId],
+  );
+
+  return (
+    <SessionContext value={{ viewer, allowance, questionCharged, cardCharged }}>
+      {children}
+    </SessionContext>
+  );
 }
 
 /** The session, or null outside a workspace (for example the /design page's samples). */

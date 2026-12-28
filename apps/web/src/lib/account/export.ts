@@ -1,6 +1,6 @@
 /**
- * "Download my data" (slice 4.4): the student's topics, paper titles and saved questions and
- * answers, as one JSON file.
+ * "Download my data" (slice 4.4): the student's topics, paper titles, paper cards and saved
+ * questions and answers, as one JSON file.
  *
  * It is built in the browser with the student's own session, so row-level security decides what
  * can be read. Those rules also let everyone read the demo, so every read here says whose rows it
@@ -55,12 +55,33 @@ export interface SavedQuestion {
   sentences: { text: string; citations: Citation[] }[];
 }
 
+/** A paper card as stored: its citations hold each sentence with the passages it cites. */
+export interface CardRow {
+  paper_id: string;
+  created_at: string;
+  citations: Record<string, { text: string; chunks: string[] }[] | undefined> | null;
+}
+
+const CARD_FIELDS = ["question", "method", "data", "findings", "limitations"] as const;
+
+export interface ExportedCard {
+  made_at: string;
+  /** Each field is null when the card found nothing for it. */
+  fields: Record<(typeof CARD_FIELDS)[number], { text: string; citations: Citation[] }[] | null>;
+}
+
 export interface DataExport {
   exported_at: string;
   topics: {
     name: string;
     created_at: string;
-    papers: { title: string | null; file_name: string; added_at: string }[];
+    papers: {
+      title: string | null;
+      file_name: string;
+      added_at: string;
+      /** The paper's card, or null if none was made. */
+      card: ExportedCard | null;
+    }[];
     saved_questions: SavedQuestion[];
   }[];
 }
@@ -84,6 +105,28 @@ export function pairMessages(
     }
   }
   return saved;
+}
+
+/** The passage ids a card cites, for reading their pages. */
+export function cardChunkIds(cards: CardRow[]): string[] {
+  return cards.flatMap((card) =>
+    CARD_FIELDS.flatMap((f) => (card.citations?.[f] ?? []).flatMap((s) => s.chunks ?? [])),
+  );
+}
+
+export function exportedCard(
+  row: CardRow | undefined,
+  cite: (chunkId: string) => Citation,
+): ExportedCard | null {
+  if (!row) return null;
+  const fields = {} as ExportedCard["fields"];
+  for (const f of CARD_FIELDS) {
+    const sentences = row.citations?.[f] ?? [];
+    fields[f] = sentences.length
+      ? sentences.map((s) => ({ text: s.text, citations: (s.chunks ?? []).map(cite) }))
+      : null;
+  }
+  return { made_at: row.created_at, fields };
 }
 
 /** Turns a cited passage's id into its paper's title and pages. */
@@ -111,8 +154,10 @@ export function buildExport(
   messages: MessageRow[],
   chunks: ChunkRow[],
   now: Date,
+  cards: CardRow[] = [],
 ): DataExport {
   const cite = citer(papers, chunks);
+  const cardOf = new Map(cards.map((card) => [card.paper_id, card]));
   return {
     exported_at: now.toISOString(),
     topics: topics.map((topic) => ({
@@ -124,6 +169,7 @@ export function buildExport(
           title: paper.title,
           file_name: paper.original_filename,
           added_at: paper.created_at,
+          card: exportedCard(cardOf.get(paper.id), cite),
         })),
       saved_questions: pairMessages(
         messages.filter((m) => m.collection_id === topic.id),
@@ -184,8 +230,26 @@ export async function collectData(
   const messages = ids.length
     ? await inMyTopics<MessageRow>("messages", "collection_id,role,content,answer,created_at")
     : [];
+  const cards: CardRow[] = [];
+  // Cards have no collection column: they are read by paper, in pages of ids.
+  for (let from = 0; from < papers.length; from += IDS_PER_READ) {
+    cards.push(
+      ...rows<CardRow>(
+        await client
+          .from("paper_cards")
+          .select("paper_id,created_at,citations")
+          .in(
+            "paper_id",
+            papers.slice(from, from + IDS_PER_READ).map((paper) => paper.id),
+          ),
+      ),
+    );
+  }
   const cited = [
-    ...new Set(messages.flatMap((m) => (m.answer ?? []).flatMap((sentence) => sentence.citations))),
+    ...new Set([
+      ...messages.flatMap((m) => (m.answer ?? []).flatMap((sentence) => sentence.citations)),
+      ...cardChunkIds(cards),
+    ]),
   ];
   const chunks: ChunkRow[] = [];
   // Row-level security decides which of these can be seen: only this student's and the demo's,
@@ -200,7 +264,7 @@ export async function collectData(
       ),
     );
   }
-  return buildExport(topics, papers, messages, chunks, now);
+  return buildExport(topics, papers, messages, chunks, now, cards);
 }
 
 /** Hands the file to the browser to save. */

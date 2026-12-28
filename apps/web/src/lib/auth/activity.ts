@@ -21,6 +21,8 @@ export interface AllowanceSummary {
 export interface Allowance {
   questions: AllowanceSummary;
   gapChecks: AllowanceSummary;
+  /** Null when the database predates paper cards (D43): the count is then simply not shown. */
+  paperCards: AllowanceSummary | null;
 }
 
 /** Just the two Storage methods we use, so tests can pass a plain object. */
@@ -37,13 +39,14 @@ function summary(value: unknown): AllowanceSummary | null {
   return { allowance: allowance as number, used: used as number, remaining: remaining as number };
 }
 
-/** The database's `{questions, gap_checks}` object, checked, or null if it is anything else. */
+/** The database's `{questions, gap_checks, paper_cards}` object, checked, or null otherwise. */
 export function parseAllowance(value: unknown): Allowance | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
   const questions = summary(raw.questions);
   const gapChecks = summary(raw.gap_checks);
-  return questions && gapChecks ? { questions, gapChecks } : null;
+  const paperCards = summary(raw.paper_cards);
+  return questions && gapChecks ? { questions, gapChecks, paperCards } : null;
 }
 
 /**
@@ -59,6 +62,17 @@ export function afterQuestion(allowance: Allowance, remaining: number): Allowanc
       remaining: left,
       used: allowance.questions.allowance - left,
     },
+  };
+}
+
+/** The allowance after a card was charged: the API says how many cards are left today. */
+export function afterCard(allowance: Allowance, remaining: number): Allowance {
+  const cards = allowance.paperCards;
+  if (!cards) return allowance;
+  const left = Math.max(0, Math.min(remaining, cards.allowance));
+  return {
+    ...allowance,
+    paperCards: { allowance: cards.allowance, remaining: left, used: cards.allowance - left },
   };
 }
 
@@ -91,6 +105,7 @@ function write(store: KeyValueStore | null, key: string, allowance: Allowance) {
       JSON.stringify({
         questions: allowance.questions,
         gap_checks: allowance.gapChecks,
+        ...(allowance.paperCards ? { paper_cards: allowance.paperCards } : {}),
       }),
     );
   } catch {
@@ -138,4 +153,12 @@ export function questionsLeftText(allowance: Allowance): string {
   const left = allowance.questions.remaining;
   if (left === 0) return "No questions left today";
   return `${left} ${left === 1 ? "question" : "questions"} left today`;
+}
+
+/** The line by the card buttons, e.g. "7 cards left today". TODO(copy): wording. */
+export function cardsLeftText(allowance: Allowance): string | null {
+  const cards = allowance.paperCards;
+  if (!cards) return null;
+  if (cards.remaining === 0) return "No cards left today";
+  return `${cards.remaining} ${cards.remaining === 1 ? "card" : "cards"} left today`;
 }

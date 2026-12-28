@@ -41,9 +41,11 @@ interface Conversation {
   busy: boolean;
   /** `papers`: those named with @, which the search is narrowed to (D37). */
   ask: (question: string, papers?: MentionPaper[]) => void;
-  /** Every passage cited by an answer so far, and the papers they belong to. */
+  /** Every passage cited by an answer or a card so far, and the papers they belong to. */
   passages: Passage[];
   papers: Paper[];
+  /** Cards cite passages too: this lets their chips open the source drawer like an answer's. */
+  addEvidence: (passages: Passage[], papers: Paper[]) => void;
 }
 
 const ConversationContext = createContext<Conversation | null>(null);
@@ -69,6 +71,10 @@ export function ConversationProvider({
 }) {
   const session = useSession();
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [extra, setExtra] = useState<{ passages: Passage[]; papers: Paper[] }>({
+    passages: [],
+    papers: [],
+  });
   const counter = useRef(0);
   const controllers = useRef(new Set<AbortController>());
   const charged = session?.questionCharged;
@@ -128,19 +134,36 @@ export function ConversationProvider({
     [scope, topicId, change, charged],
   );
 
+  const addEvidence = useCallback((newPassages: Passage[], newPapers: Paper[]) => {
+    setExtra((now) => {
+      const knownPassages = new Set(now.passages.map((p) => p.id));
+      const knownPapers = new Set(now.papers.map((p) => p.id));
+      const morePassages = newPassages.filter((p) => !knownPassages.has(p.id));
+      const morePapers = newPapers.filter((p) => !knownPapers.has(p.id));
+      // Nothing new: keep the same object, so asking again does not render again.
+      if (morePassages.length === 0 && morePapers.length === 0) return now;
+      return {
+        passages: [...now.passages, ...morePassages],
+        papers: [...now.papers, ...morePapers],
+      };
+    });
+  }, []);
+
   const { passages, papers } = useMemo(() => {
     // The sample desk shows a hand-written answer, so the passages it cites must be readable too.
     const passageById = new Map<string, Passage>(
       sample ? samplePassages.map((p) => [p.id, p]) : [],
     );
     const paperById = new Map<string, Paper>(sample ? samplePapers.map((p) => [p.id, p]) : []);
+    for (const passage of extra.passages) passageById.set(passage.id, passage);
+    for (const paper of extra.papers) paperById.set(paper.id, paper);
     for (const turn of turns) {
       for (const source of turn.answer?.sources ?? [])
         passageById.set(source.chunk_id, toPassage(source));
       for (const paper of turn.answer?.papers ?? []) paperById.set(paper.id, toPaper(paper));
     }
     return { passages: [...passageById.values()], papers: [...paperById.values()] };
-  }, [turns, sample]);
+  }, [turns, sample, extra]);
 
   const busy = turns.some((turn) => turn.phase === "searching" || turn.phase === "writing");
   const here = useMemo(
@@ -148,8 +171,8 @@ export function ConversationProvider({
     [turns, topicId],
   );
   const value = useMemo(
-    () => ({ scope, sample, turns: here, busy, ask, passages, papers }),
-    [scope, sample, here, busy, ask, passages, papers],
+    () => ({ scope, sample, turns: here, busy, ask, passages, papers, addEvidence }),
+    [scope, sample, here, busy, ask, passages, papers, addEvidence],
   );
   return <ConversationContext value={value}>{children}</ConversationContext>;
 }

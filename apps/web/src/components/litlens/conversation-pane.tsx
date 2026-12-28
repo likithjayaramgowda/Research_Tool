@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { CardsTab } from "@/components/cards/cards-tab";
+import { useCards } from "@/components/cards/cards-provider";
 import { SuggestedQuestions } from "@/components/demo/suggested-questions";
 import { useLibrary } from "@/components/library/library-provider";
 import { useTopics } from "@/components/topics/topics-provider";
@@ -27,6 +29,7 @@ const MAX_QUESTION = 500;
 /** The middle pane: ask a question and read the answers. */
 export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
+  const cards = useCards();
   const session = useSession();
   const library = useLibrary();
   const topics = useTopics();
@@ -107,10 +110,30 @@ export function ConversationPane() {
       )}
     </>
   );
-  // Paper cards and gaps are not built yet (slices 3.1 and 3.4), so real papers get no tabs for
-  // them: sample data beside a student's own papers would read as being about them. Only the
-  // invented desk at /design/desk, where everything is sample, still shows them.
-  if (!sample) return <div className="flex flex-col gap-6">{answers}</div>;
+  // Gaps are not built yet (slice 3.4), so real papers get no tab for them: sample data beside a
+  // student's own papers would read as being about them. Only the invented desk at /design/desk,
+  // where everything is sample, still shows them. Paper cards are real (slice 3.1): a student's
+  // own library always has the tab; a demo topic has it only once it has published cards, so a
+  // public page never shows an empty or invented one.
+  if (!sample) {
+    if (!cards || !(cards.canMake || cards.cards.size > 0)) {
+      return <div className="flex flex-col gap-6">{answers}</div>;
+    }
+    return (
+      <Tabs defaultValue="answers" className="gap-6">
+        <TabsList>
+          <TabsTrigger value="answers">Answers</TabsTrigger>
+          <TabsTrigger value="cards">Paper cards</TabsTrigger>
+        </TabsList>
+        <TabsContent value="answers" className="flex flex-col gap-6">
+          {answers}
+        </TabsContent>
+        <TabsContent value="cards" className="flex flex-col gap-6">
+          <CardsTab />
+        </TabsContent>
+      </Tabs>
+    );
+  }
 
   return (
     <Tabs defaultValue="answers" className="gap-6">
@@ -125,9 +148,6 @@ export function ConversationPane() {
       </TabsContent>
 
       <TabsContent value="cards" className="flex flex-col gap-6">
-        <p className="text-graphite text-sm" data-testid="sample-note">
-          {draft("Sample data. Paper cards are built in a later slice.")}
-        </p>
         {papers.map((paper) => (
           <PaperCard key={paper.id} paper={paper} />
         ))}

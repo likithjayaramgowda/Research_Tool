@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 import {
   type KeyValueStore,
   activityKey,
+  afterCard,
+  cardsLeftText,
   parseAllowance,
   questionsLeftText,
   recordActivityOnce,
@@ -12,10 +14,12 @@ import {
 const FROM_DB = {
   questions: { allowance: 3, used: 0, remaining: 3 },
   gap_checks: { allowance: 0, used: 0, remaining: 0 },
+  paper_cards: { allowance: 0, used: 0, remaining: 0 },
 };
 const PARSED = {
   questions: { allowance: 3, used: 0, remaining: 3 },
   gapChecks: { allowance: 0, used: 0, remaining: 0 },
+  paperCards: { allowance: 0, used: 0, remaining: 0 },
 };
 
 function memoryStore(): KeyValueStore & { data: Map<string, string> } {
@@ -130,6 +134,32 @@ test("garbage in storage is ignored", async () => {
   const session = freshSession();
   store.data.set(activityKey(session), "{not json");
   expect(await recordActivityOnce(session, async () => FROM_DB, store)).toEqual(PARSED);
+});
+
+test("an activity answer from before paper cards still parses, with no card count", () => {
+  const old: Record<string, unknown> = { ...FROM_DB };
+  delete old.paper_cards;
+  expect(parseAllowance(old)).toEqual({ ...PARSED, paperCards: null });
+});
+
+test("cardsLeftText", () => {
+  const left = (remaining: number) =>
+    cardsLeftText({ ...PARSED, paperCards: { allowance: 10, used: 10 - remaining, remaining } });
+  expect(left(7)).toBe("7 cards left today");
+  expect(left(1)).toBe("1 card left today");
+  expect(left(0)).toBe("No cards left today");
+  expect(cardsLeftText({ ...PARSED, paperCards: null })).toBeNull();
+});
+
+test("afterCard takes the API's count, clamped, and leaves the other allowances alone", () => {
+  const start = { ...PARSED, paperCards: { allowance: 10, used: 0, remaining: 10 } };
+  expect(afterCard(start, 7).paperCards).toEqual({ allowance: 10, used: 3, remaining: 7 });
+  expect(afterCard(start, -2).paperCards?.remaining).toBe(0);
+  expect(afterCard(start, 99).paperCards?.remaining).toBe(10);
+  expect(afterCard(start, 7).questions).toEqual(start.questions);
+  expect(afterCard(PARSED, 3)).toEqual({ ...PARSED, paperCards: PARSED.paperCards });
+  const unknown = { ...PARSED, paperCards: null };
+  expect(afterCard(unknown, 3)).toBe(unknown);
 });
 
 test("questionsLeftText", () => {

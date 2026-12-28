@@ -310,6 +310,7 @@ test.describe("the allowance after a question", () => {
   const FROM_ACTIVITY = {
     questions: { allowance: 10, used: 0, remaining: 10 },
     gapChecks: { allowance: 1, used: 0, remaining: 1 },
+    paperCards: { allowance: 10, used: 0, remaining: 10 },
   };
 
   test("the count that is left comes from the API and the daily allowance from the read", () => {
