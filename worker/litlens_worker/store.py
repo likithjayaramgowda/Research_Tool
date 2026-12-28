@@ -112,16 +112,20 @@ class SupabaseStore:
     def replace_chunks(self, paper_id: str, rows: list[Row]) -> bool:
         return self._rpc("replace_chunks", {"paper": paper_id, "new_chunks": rows}) is True
 
-    def has_published_answers(self, paper_id: str) -> bool:
-        """Does any precomputed demo answer cite a passage of this paper?"""
+    def cited_chunk_ids(self) -> set[str]:
+        """The id of every passage a published demo answer cites."""
         response = self.http.get("/rest/v1/demo_answers", params={"select": "answer"})
         answers = cast(list[Row], self._ok(response, "reading the demo answers"))
-        cited = {
+        return {
             str(chunk_id)
             for row in answers
             for sentence in cast(list[Row], row["answer"])
             for chunk_id in cast(list[str], sentence.get("citations") or [])
         }
+
+    def has_published_answers(self, paper_id: str) -> bool:
+        """Does any precomputed demo answer cite a passage of this paper?"""
+        cited = self.cited_chunk_ids()
         if not cited:
             return False
         response = self.http.get(
@@ -134,6 +138,40 @@ class SupabaseStore:
             },
         )
         return bool(self._ok(response, "reading the cited passages"))
+
+    # ── upgrading chunks in place (headers.py) ──────────────────────────────────────────────
+    def papers_with_chunker(self, version: str, collection_id: str | None = None) -> list[str]:
+        """Ready papers with at least one chunk made by this chunker version, oldest first."""
+        params = {"status": "eq.ready", "select": "id,chunks!inner(id)", "order": "created_at"}
+        params["chunks.chunker_version"] = f"eq.{version}"
+        params["chunks.limit"] = "1"
+        if collection_id:
+            params["collection_id"] = f"eq.{collection_id}"
+        rows = cast(list[Row], self._ok(self.http.get("/rest/v1/papers", params=params), "listing"))
+        return [str(row["id"]) for row in rows]
+
+    def chunks_at(self, paper_id: str, version: str) -> list[Row]:
+        """A paper's chunks made by this chunker version, in reading order (no vectors)."""
+        response = self.http.get(
+            "/rest/v1/chunks",
+            params={
+                "paper_id": f"eq.{paper_id}",
+                "chunker_version": f"eq.{version}",
+                "select": "id,ordinal,section,text,is_reference,embedding_model",
+                "order": "ordinal",
+            },
+        )
+        return cast(list[Row], self._ok(response, "reading the paper's passages"))
+
+    def update_chunk(self, chunk_id: str, values: Mapping[str, Any]) -> bool:
+        """Change one passage in place, keeping its id. False if it is gone."""
+        response = self.http.patch(
+            "/rest/v1/chunks",
+            params={"id": f"eq.{chunk_id}", "select": "id"},
+            json=dict(values),
+            headers={"Prefer": "return=representation"},
+        )
+        return bool(self._ok(response, "updating the passage"))
 
     # ── files ───────────────────────────────────────────────────────────────────────────────
     def download(self, path: str) -> bytes | None:

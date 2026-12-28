@@ -71,7 +71,7 @@ def test_a_normal_paper_becomes_ready_with_chunks_and_vectors(
     )
     chunks = chunks_of(worker[0], paper)
     assert [c["ordinal"] for c in chunks] == list(range(len(chunks))) and len(chunks) >= 3
-    assert {c["chunker_version"] for c in chunks} == {"v0"}
+    assert {c["chunker_version"] for c in chunks} == {"v1"}
     assert {c["embedding_model"] for c in chunks} == {"supabase/gte-small"}
     assert all(len(str(c["embedding"]).split(",")) == 384 for c in chunks)
     assert all(c["bboxes"] and c["page_start"] >= 1 for c in chunks)

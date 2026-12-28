@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from litlens_core.chunking import Chunk, Chunker, TokenCounter
+from litlens_core.chunking_v1 import embedding_text, header
 from litlens_core.document import Author, ParsedDocument, Parser, Progress
 from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_id
 from litlens_worker.embedder import Embedder
@@ -43,7 +44,15 @@ class Outcome:
     stats: dict[str, Any] = field(default_factory=dict[str, Any])
 
 
-def chunk_row(chunk: Chunk, vector: list[float], model: str, chunker_version: str) -> Row:
+def vector_text(vector: list[float]) -> str:
+    """pgvector's text form; seven significant figures is all a 4-byte float holds."""
+    return "[" + ",".join(f"{value:.7g}" for value in vector) + "]"
+
+
+def chunk_row(
+    chunk: Chunk, vector: list[float], model: str, chunker_version: str, head: str = ""
+) -> Row:
+    """One chunk as stored. `text` is the passage alone; the header has its own column."""
     return {
         "ordinal": chunk.ordinal,
         "section": chunk.section,
@@ -52,11 +61,11 @@ def chunk_row(chunk: Chunk, vector: list[float], model: str, chunker_version: st
         "page_start": chunk.page_start,
         "page_end": chunk.page_end,
         "text": chunk.text,
+        "header": head,
         "bboxes": [
             {"page": b.page, "x0": b.x0, "y0": b.y0, "x1": b.x1, "y1": b.y1} for b in chunk.boxes
         ],
-        # pgvector's text form; seven significant figures is all a 4-byte float holds.
-        "embedding": "[" + ",".join(f"{value:.7g}" for value in vector) + "]",
+        "embedding": vector_text(vector),
         "embedding_model": model,
         "chunker_version": chunker_version,
     }
@@ -204,33 +213,36 @@ class Pipeline:
         if not chunks:
             raise RefusedError("no_text")
 
+        # The paper's title as it will end up (D20, D33) goes into every header, so look it up
+        # before embedding: an arXiv title may arrive here, and the PDF's own title never replaces
+        # one the student already has.
+        arxiv_id = find_arxiv_id(document.blocks)
+        record = self.arxiv.lookup(arxiv_id) if arxiv_id else None
+        values = metadata_values(
+            document, paper.get("title"), record, paper.get("metadata_sources"), arxiv_id
+        )
+        title = str(values.get("title") or paper.get("title") or "") or None
+
         self._set(paper_id, {"status": "embedding", "progress": 65})
         embed_started = time.perf_counter()
         model, vectors = self.embedder.embed(
-            [chunk.text for chunk in chunks], self._progress(paper_id, 65, 95)
+            [embedding_text(title, chunk.section, chunk.text, self.count) for chunk in chunks],
+            self._progress(paper_id, 65, 95),
         )
         embed_seconds = time.perf_counter() - embed_started
 
         rows = [
-            chunk_row(chunk, vector, model, self.chunker.version)
+            chunk_row(chunk, vector, model, self.chunker.version, header(title, chunk.section))
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
         if not self.store.replace_chunks(paper_id, rows):
             raise PaperGoneError
-        arxiv_id = find_arxiv_id(document.blocks)
-        record = self.arxiv.lookup(arxiv_id) if arxiv_id else None
         self._set(
             paper_id,
             {
                 "status": "ready",
                 "progress": 100,
-                **metadata_values(
-                    document,
-                    paper.get("title"),
-                    record,
-                    paper.get("metadata_sources"),
-                    arxiv_id,
-                ),
+                **values,
             },
         )
         tokens = [self.count(chunk.text) for chunk in chunks]

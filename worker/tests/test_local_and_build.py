@@ -36,9 +36,9 @@ def test_parser_choice(monkeypatch: pytest.MonkeyPatch) -> None:
         build.parsers("docling", None)
 
 
-def test_a_built_pipeline_uses_chunker_v0_and_the_edge_function() -> None:
+def test_a_built_pipeline_uses_chunker_v1_and_the_edge_function() -> None:
     store, pipeline = build.build_pipeline("http://127.0.0.1:1", "k", (PdfiumParser(), None))
-    assert pipeline.chunker.version == "v0" and pipeline.store is store
+    assert pipeline.chunker.version == "v1" and pipeline.store is store
     assert str(store.http.base_url) == "http://127.0.0.1:1"
 
 

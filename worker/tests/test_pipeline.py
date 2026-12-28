@@ -7,7 +7,8 @@ import pytest
 
 import pdfs
 from fakes import PAPER, PATH, FakeEmbedder, FakeParser, FakeStore, pipeline
-from litlens_core.document import Author, Metadata, ParsedDocument
+from litlens_core.document import Author, Block, Box, Metadata, ParsedDocument
+from litlens_worker.arxiv import ArxivRecord
 from litlens_worker.errors import PaperGoneError
 from litlens_worker.pipeline import chunk_row, metadata_values
 
@@ -216,8 +217,49 @@ def test_a_chunk_row_matches_the_database_function() -> None:
     columns = set(store.chunks[0])
     sql = (
         __import__("pathlib").Path(__file__).parents[2]
-        / "supabase/migrations/20261204150000_processing.sql"
+        / "supabase/migrations/20261228090000_chunk_header.sql"
     ).read_text()
     declared = sql.split("jsonb_to_recordset(new_chunks) as n (")[1].split(");")[0]
     assert columns == {part.split()[0] for part in declared.split(",")}
     assert chunk_row.__name__ == "chunk_row"
+
+
+class FoundOnArxiv:
+    def lookup(self, arxiv_id: str) -> ArxivRecord | None:
+        return ArxivRecord("The Arxiv Title", (), 2023)
+
+
+def test_every_chunk_is_stored_with_a_header_and_embedded_with_a_short_one() -> None:
+    store, embedder = FakeStore(), FakeEmbedder()
+    assert store.row is not None
+    store.row["title"] = "My Paper"
+    pipeline(store, embedder=embedder).process(PAPER)
+    assert [c["header"] for c in store.chunks] == [
+        "My Paper \u2014 Abstract",
+        "My Paper \u2014 Introduction",
+    ]
+    # The passage is stored exactly as the paper says it; the header is only in the embedded text.
+    assert [c["text"] for c in store.chunks] == ["Something was studied.", "It was measured."]
+    assert embedder.texts == [
+        "My Paper \u2014 Abstract\nSomething was studied.",
+        "My Paper \u2014 Introduction\nIt was measured.",
+    ]
+
+
+def test_the_header_uses_the_title_the_paper_ends_up_with() -> None:
+    """arXiv's title is looked up before embedding, so a paper with no title still gets one."""
+    store, embedder = FakeStore(), FakeEmbedder()
+    parser = FakeParser(
+        blocks=(Block("body", "See arXiv:2303.08896v2 for more.", (Box(1, 0, 0, 1, 1),), "Intro"),)
+    )
+    run = pipeline(store, parser, embedder=embedder)
+    run.arxiv = FoundOnArxiv()
+    run.process(PAPER)
+    assert [c["header"] for c in store.chunks] == ["The Arxiv Title \u2014 Intro"]
+    assert embedder.texts[0].startswith("The Arxiv Title \u2014 Intro\n")
+
+
+def test_a_paper_with_no_title_anywhere_has_only_the_section_in_its_header() -> None:
+    store = FakeStore()
+    pipeline(store).process(PAPER)
+    assert [c["header"] for c in store.chunks] == ["Abstract", "Introduction"]

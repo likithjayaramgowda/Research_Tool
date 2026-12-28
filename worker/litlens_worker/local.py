@@ -6,6 +6,7 @@
     uv run python -m litlens_worker.local --delete-accounts  # finish requested deletions, then stop
     uv run python -m litlens_worker.local --refresh-metadata  # say what is missing (dry run)
     uv run python -m litlens_worker.local --refresh-metadata --write  # fill it
+    uv run python -m litlens_worker.local --add-headers [--write]  # chunker v1 headers, in place
 
 It asks `supabase status` for the local service-role key and keeps it in this process: no file,
 no environment variable, no output. It refuses any URL that is not on this machine, so it can
@@ -27,8 +28,11 @@ from litlens_worker.arxiv import ArxivClient
 from litlens_worker.backfill import refresh_all
 from litlens_worker.build import build_pipeline, parsers
 from litlens_worker.deletion import DeletionStore, delete_requested
+from litlens_worker.embedder import EdgeEmbedder
+from litlens_worker.headers import upgrade_all
 from litlens_worker.jobs import drain
 from litlens_worker.pdfium_parser import PdfiumParser
+from litlens_worker.tokens import count_tokens
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -67,7 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="list missing authors and year that arXiv can fill for ready papers, then stop",
     )
-    options.add_argument("--write", action="store_true", help="with --refresh-metadata: fill them")
+    options.add_argument(
+        "--add-headers",
+        action="store_true",
+        help="give papers made by chunker v0 their headers in place (dry run unless --write)",
+    )
+    options.add_argument(
+        "--write", action="store_true", help="with --refresh-metadata or --add-headers: do it"
+    )
     options.add_argument(
         "--delete-accounts",
         action="store_true",
@@ -89,6 +100,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.refresh_metadata:
         results = refresh_all(store, PdfiumParser(), ArxivClient(), write=args.write)
         print(json.dumps(results), flush=True)
+        return 0
+    if args.add_headers:
+        found = upgrade_all(store, EdgeEmbedder(store.http), count_tokens, write=args.write)
+        print(json.dumps(found), flush=True)
         return 0
     deadline = time.monotonic() + args.wait
     while True:

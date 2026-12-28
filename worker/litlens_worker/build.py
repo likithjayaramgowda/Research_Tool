@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal
 
-from litlens_core.chunking import ChunkerV0
+from litlens_core.chunking_v1 import ChunkerV1
 from litlens_core.document import Parser
 from litlens_worker import docling_parser
 from litlens_worker.arxiv import ArxivClient
@@ -44,7 +44,7 @@ def build_pipeline(
         store=store,
         parser=first,
         fallback=second,
-        chunker=ChunkerV0(),
+        chunker=ChunkerV1(),
         count=count_tokens,
         embedder=EdgeEmbedder(http),
         arxiv=ArxivClient(),

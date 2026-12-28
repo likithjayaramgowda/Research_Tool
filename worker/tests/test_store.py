@@ -130,3 +130,39 @@ def test_papers_without_an_arxiv_id_are_looked_at_again() -> None:
     one, seen = store(httpx2.Response(200, json=[{"id": PAPER}]))
     assert one.papers_missing_metadata() == [PAPER]
     assert "arxiv_id.is.null" in seen[0].url.params["or"]
+
+
+def test_the_cited_passages_are_the_ids_in_every_published_answer() -> None:
+    one, _ = store(httpx2.Response(200, json=cited("c2", "c1", "c2")))
+    assert one.cited_chunk_ids() == {"c1", "c2"}
+
+
+def test_papers_with_old_chunks_are_asked_for_by_version_and_collection() -> None:
+    one, seen = store(httpx2.Response(200, json=[{"id": PAPER, "chunks": [{"id": "c"}]}]))
+    assert one.papers_with_chunker("v0", "col") == [PAPER]
+    params = seen[0].url.params
+    assert params["chunks.chunker_version"] == "eq.v0" and params["collection_id"] == "eq.col"
+    assert params["status"] == "eq.ready" and "!inner" in params["select"]
+
+
+def test_papers_with_old_chunks_in_every_collection_when_none_is_named() -> None:
+    one, seen = store(httpx2.Response(200, json=[]))
+    assert one.papers_with_chunker("v0") == []
+    assert "collection_id" not in seen[0].url.params
+
+
+def test_a_papers_passages_at_one_version_come_in_reading_order_without_vectors() -> None:
+    rows = [{"id": "c1", "ordinal": 0}]
+    one, seen = store(httpx2.Response(200, json=rows))
+    assert one.chunks_at(PAPER, "v0") == rows
+    params = seen[0].url.params
+    assert (params["paper_id"], params["chunker_version"]) == (f"eq.{PAPER}", "eq.v0")
+    assert params["order"] == "ordinal" and "embedding" not in params["select"].split(",")
+
+
+def test_one_passage_is_changed_by_its_id_and_a_missing_one_is_false() -> None:
+    one, seen = store(httpx2.Response(200, json=[{"id": "c1"}]), httpx2.Response(200, json=[]))
+    assert one.update_chunk("c1", {"header": "H"}) is True
+    assert one.update_chunk("c2", {"header": "H"}) is False
+    assert seen[0].method == "PATCH" and seen[0].url.params["id"] == "eq.c1"
+    assert body(seen[0]) == {"header": "H"}
