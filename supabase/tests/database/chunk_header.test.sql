@@ -53,3 +53,4 @@ select ok((select ts_rank_cd(fts, plainto_tsquery('english', 'zebra')) >
           'a match in the passage outranks the same match in the header');
 
 select * from finish();
+rollback;
