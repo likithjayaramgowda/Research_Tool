@@ -54,16 +54,40 @@ MAX_OUTPUT_TOKENS = 800
 MAX_SOURCE_CHARS = 18_000
 
 
-def places_per_paper(top_n: int, papers: int) -> int | None:
-    """How many passages each named paper gets: the places split evenly (D37).
+#: Places per paper when two or more papers are named, by how many are named (EXPERIMENT). Two
+#: papers get 8 each, so a comparison reads 16 passages; more papers share about 15. Measured on
+#: the tuning half: 8 reaches the passages ranked 7th within their paper, 5 and 6 do not.
+MENTION_PLACES = {2: 8, 3: 5, 4: 4, 5: 3}
 
-    None with fewer than two papers, where there is nothing to split. With 10 places: 2 papers
-    get 5 each, 3 get 3, 4 and 5 get 2. What does not divide evenly is left unused rather than
-    given to one side of a comparison.
+
+def places_per_paper(top_n: int, papers: int) -> int | None:
+    """How many passages each named paper gets.
+
+    None with fewer than two papers, where there is nothing to split. At the usual top 10 the
+    table above decides (never more than 16 in all); with a smaller top-N, as the evals try, the
+    places split evenly (D37): what does not divide is left unused rather than given to one side.
     """
     if papers < 2:
         return None
+    if top_n >= DEFAULT_TOP_N and papers in MENTION_PLACES:
+        return MENTION_PLACES[papers]
     return max(1, top_n // papers)
+
+
+#: The most source text sent for a comparison, in characters (EXPERIMENT). Sixteen passages run to
+#: 18,000-29,000 characters, so the usual cap of 18,000 cut off the very passages the extra places
+#: were added for. 24,000 keeps them and, at the highest tokens-per-character seen (0.25), the
+#: largest of the eight comparison questions is about 7.0K in plus 0.8K out, inside Groq's 8K a
+#: minute (qwen: 7K input).
+MENTION_SOURCE_CHARS = 24_000
+
+
+def places_in_all(top_n: int, papers: int) -> int:
+    """The total number of passages one question reads: `top_n`, or more for a comparison."""
+    each = places_per_paper(top_n, papers)
+    if each is None or top_n < DEFAULT_TOP_N:
+        return top_n
+    return max(top_n, each * papers)
 
 
 MIN_SIMILARITY_ENV = "LITLENS_MIN_SIMILARITY"
@@ -101,3 +125,11 @@ class AnswerSettings:
         if source.get(TOP_N_ENV, "") != "":
             found["top_n"] = int(source[TOP_N_ENV])
         return cls(**found)  # type: ignore[arg-type]
+
+
+def source_chars_for(top_n: int, max_chars: int, papers: int) -> int:
+    """The source-text cap for a question naming `papers` papers: raised when it reads more than
+    `top_n` passages, otherwise the usual cap."""
+    if places_in_all(top_n, papers) > top_n:
+        return max(max_chars, MENTION_SOURCE_CHARS)
+    return max_chars

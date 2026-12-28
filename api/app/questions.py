@@ -71,7 +71,9 @@ from litlens_core.answer.settings import (
     MAX_QUESTION_CHARS,
     MENTION_CANDIDATES,
     NEAREST_CANDIDATES,
+    places_in_all,
     places_per_paper,
+    source_chars_for,
 )
 from litlens_core.llm import LLMClient, LLMError, TextStream, Usage
 
@@ -454,7 +456,7 @@ def find_evidence(
             question,
             vector,
             collection,
-            svc.settings.top_n,
+            places_in_all(svc.settings.top_n, len(ids)),
             MENTION_CANDIDATES if len(ids) > 1 else svc.settings.candidates,
             svc.settings.rrf_k,
             ids or None,
@@ -506,7 +508,10 @@ def find_evidence(
                 paper_title=str(title) if title else None,
             )
         )
-    sources = fit_sources(ranked, svc.settings.max_source_chars)
+    sources = fit_sources(
+        ranked,
+        source_chars_for(svc.settings.top_n, svc.settings.max_source_chars, len(papers)),
+    )
     return Evidence(sources, rows, timing, best, left_out)
 
 

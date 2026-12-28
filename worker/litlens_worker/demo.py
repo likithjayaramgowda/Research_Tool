@@ -27,7 +27,12 @@ from urllib.parse import quote
 
 import httpx2
 
-from litlens_core.answer.settings import MENTION_CANDIDATES, NEAREST_CANDIDATES, places_per_paper
+from litlens_core.answer.settings import (
+    MENTION_CANDIDATES,
+    NEAREST_CANDIDATES,
+    places_in_all,
+    places_per_paper,
+)
 from litlens_worker.embedder import Embedder
 from litlens_worker.store import BUCKET, DEMO_COLLECTION_ID, Row, Store, StoreError
 
@@ -277,7 +282,7 @@ def search(
             question,
             vector,
             collection,
-            match_count,
+            places_in_all(match_count, len(ids)),
             MENTION_CANDIDATES if several else candidates,
             rrf_k,
             ids,

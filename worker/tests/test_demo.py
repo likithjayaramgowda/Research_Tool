@@ -454,7 +454,11 @@ def test_two_named_papers_split_the_places_and_each_gets_its_closest_passage() -
         mentions=[["1", "2"]],
     )
     asked, nearest = (json.loads(r.content) for r in seen if "rpc" in r.url.path)
-    assert asked["only_papers"] == ["pa", "pb"] and asked["per_paper"] == 5
+    assert (
+        asked["only_papers"] == ["pa", "pb"]
+        and asked["per_paper"] == 8
+        and asked["match_count"] == 16
+    )
     assert asked["candidates"] == 200 and asked["query_text"] == "Why?"
     assert nearest["query_text"] == "" and nearest["per_paper"] == 1
     assert nearest["match_count"] == 2 and nearest["candidates"] == 5_000

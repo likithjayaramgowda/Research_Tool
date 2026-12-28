@@ -11,7 +11,7 @@ from test_questions import AUTH, C1, C2, C3, DEMO, MODEL, P1, P2, Rig, client, c
 
 from app.questions import below_minimum
 from app.supabase import Reply
-from litlens_core.answer.settings import places_per_paper
+from litlens_core.answer.settings import places_in_all, places_per_paper, source_chars_for
 
 OTHERS = "bbbbbbbb-0000-0000-0000-000000000009"
 EXTRA = [f"aaaaaaaa-0000-0000-0000-0000000001{n:02d}" for n in range(5)]
@@ -67,14 +67,32 @@ def charged(supabase: FakeSupabase) -> bool:
 
 # ── how the places are split ────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize(
-    ("papers", "places"), [(0, None), (1, None), (2, 5), (3, 3), (4, 2), (5, 2)]
+    ("papers", "places", "in_all"),
+    [(0, None, 10), (1, None, 10), (2, 8, 16), (3, 5, 15), (4, 4, 16), (5, 3, 15)],
 )
-def test_ten_places_are_split_evenly(papers: int, places: int | None) -> None:
+def test_a_comparison_reads_more_places_but_never_more_than_sixteen(
+    papers: int, places: int | None, in_all: int
+) -> None:
     assert places_per_paper(10, papers) == places
+    assert places_in_all(10, papers) == in_all
 
 
-def test_every_paper_gets_at_least_one_place() -> None:
-    assert places_per_paper(3, 5) == 1
+@pytest.mark.parametrize(("top_n", "papers", "places"), [(5, 2, 2), (6, 3, 2), (3, 5, 1)])
+def test_a_smaller_top_n_still_splits_evenly_and_reads_no_more(
+    top_n: int, papers: int, places: int
+) -> None:
+    assert places_per_paper(top_n, papers) == places
+    assert places_in_all(top_n, papers) == top_n
+
+
+@pytest.mark.parametrize(("papers", "chars"), [(0, 18_000), (1, 18_000), (2, 24_000), (5, 24_000)])
+def test_a_comparison_is_allowed_more_source_text(papers: int, chars: int) -> None:
+    assert source_chars_for(10, 18_000, papers) == chars
+
+
+def test_a_cap_already_above_the_comparison_cap_is_kept() -> None:
+    assert source_chars_for(10, 30_000, 2) == 30_000
+    assert source_chars_for(5, 18_000, 2) == 18_000
 
 
 # ── what the search is asked for ────────────────────────────────────────────────────────────
@@ -101,10 +119,11 @@ def test_one_paper_gets_every_place(rig: Rig) -> None:
     assert answer["status"] == "answered" and answer["nothing_relevant_in"] == []
 
 
-def test_two_papers_get_five_each_from_a_bigger_pool(rig: Rig) -> None:
+def test_two_papers_get_eight_each_from_a_bigger_pool(rig: Rig) -> None:
     final(ask([P2, P1]))
     body = search_body(rig.supabase)
-    assert (body["only_papers"], body["per_paper"], body["candidates"]) == ([P2, P1], 5, 200)
+    assert (body["only_papers"], body["per_paper"], body["candidates"]) == ([P2, P1], 8, 200)
+    assert body["match_count"] == 16
 
 
 def test_with_two_papers_each_ones_closest_passage_is_looked_up(rig: Rig) -> None:
@@ -175,7 +194,8 @@ def test_more_than_five_papers_is_refused_readably(rig: Rig) -> None:
 def test_five_papers_are_allowed(rig: Rig) -> None:
     rig.supabase.papers = [paper(i, f"Paper {i}") for i in EXTRA]
     final(ask(EXTRA))
-    assert search_body(rig.supabase)["per_paper"] == 2
+    body = search_body(rig.supabase)
+    assert (body["per_paper"], body["match_count"]) == (3, 15)
 
 
 @pytest.mark.parametrize("status", ["uploaded", "reading", "failed"])
