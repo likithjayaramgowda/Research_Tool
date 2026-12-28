@@ -1,0 +1,832 @@
+{
+ "misses": [
+  {
+   "item": "A09",
+   "gold": 1,
+   "first_top_n_that_finds_it": 50,
+   "kind": "why",
+   "mentions": [],
+   "question": "What goes wrong if you use an entailment check to weed out unhelpful search results before the model reads them?",
+   "gold_chunks": [
+    "fd4239ad-1179-4ec2-b2e9-91e7964ccf34"
+   ],
+   "keyword_rank": 24,
+   "meaning_rank": 156,
+   "meaning_similarity": 0.812299370765686,
+   "fused_rank": 44,
+   "of": 546,
+   "scope": "whole collection",
+   "took_its_place": [
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "5 ANALYSIS",
+     "kind": "body",
+     "page": 9,
+     "ordinal": 27,
+     "keyword_rank": 5,
+     "meaning_rank": 7,
+     "text": "errors (60%) for 2WIKIMQA are in intermediate questions. This suggests that irrelevant context can cause error"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "A.4 ANALYSIS",
+     "kind": "body",
+     "page": 16,
+     "ordinal": 54,
+     "keyword_rank": 18,
+     "meaning_rank": 3,
+     "text": "For our study regarding cases irrelevant context caused SA-RMix to err, we annotate examples with the followin"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "2.1 IDENTIFYING IRRELEVANT CONTEXTS WITH NLI MODELS.",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 9,
+     "keyword_rank": 6,
+     "meaning_rank": 17,
+     "text": "NLI models (Dagan et al., 2006; Bowman et al., 2015) classify whether a textual hypothesis is entailed, neutra"
+    },
+    {
+     "paper": "Self-RAG: Learning to Retrie",
+     "section": "5.2 ANALYSIS",
+     "kind": "body",
+     "page": 9,
+     "ordinal": 34,
+     "keyword_rank": 11,
+     "meaning_rank": 14,
+     "text": "see that all components play important roles. We also observe a large performance gap between SELF-RAG and No "
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "A.5 PROMPTS",
+     "kind": "caption",
+     "page": 20,
+     "ordinal": 67,
+     "keyword_rank": null,
+     "meaning_rank": 1,
+     "text": "Table 8: Results for our NLI analysis. 'Failures' indicates that the decomposition model was not able to arriv"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "A.3 FULL RESULTS",
+     "kind": "body",
+     "page": 16,
+     "ordinal": 53,
+     "keyword_rank": 1,
+     "meaning_rank": null,
+     "text": "Tab. 2 and Tab. 3 presents the full results for our prompted models with GOOGLE SEARCH and COLBERTV2, respecti"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "1 INTRODUCTION",
+     "kind": "caption",
+     "page": 2,
+     "ordinal": 4,
+     "keyword_rank": null,
+     "meaning_rank": 2,
+     "text": "Figure 1: An example from NQ where retrieval augmentation causes Llama-2-13B to err. Augmenting with irrelevan"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "1 INTRODUCTION",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 6,
+     "keyword_rank": 2,
+     "meaning_rank": null,
+     "text": "a strong retriever (top-1 Google search) incorporating the retrieved context actually hurts model performance "
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "3.2.2 FEW-SHOT PROMPTED BASELINES",
+     "kind": "body",
+     "page": 6,
+     "ordinal": 17,
+     "keyword_rank": 3,
+     "meaning_rank": null,
+     "text": "Our main baselines are Llama-2-13B models prompted for QA in the Self-Ask format through incontext learning (B"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "In-Context RALM In-Context RALM + NLI Trained RALM (RetRobust)",
+     "kind": "body",
+     "page": 8,
+     "ordinal": 25,
+     "keyword_rank": null,
+     "meaning_rank": 4,
+     "text": "assess whether larger models are more robust to irrelevant contexts. Without retrieval, the prompted Llama-2-7"
+    }
+   ],
+   "today_ids": [
+    "d2915c22-8382-45ba-8bf2-3985169459ae",
+    "2da1e1f5-66b2-4b93-a5f7-aac6315911a2",
+    "f804ed5a-5bb1-4fd8-9fda-6c9fa6821f20",
+    "b704206a-ed31-4659-a938-e3b4c4cdf013",
+    "02d3f388-3f94-4de1-912e-993d5ee80ab3",
+    "13709f91-4d75-48b9-ae7d-d387dec00f03",
+    "f0c96c69-521d-406d-b8f5-a656a89a6115",
+    "f5d064ed-05fc-45ba-b714-4f5f7515b2be",
+    "64625426-019d-4509-a74a-4a36a38beddc",
+    "1b34b639-79d2-4576-be88-dde22d14dc83"
+   ],
+   "gold_ordinal": [
+    3
+   ],
+   "gold_text": "Our results show that this natural baseline is highly effective at identifying irrelevant contexts, but is too",
+   "got_before": [
+    27,
+    54,
+    9,
+    34,
+    33
+   ]
+  },
+  {
+   "item": "A28",
+   "gold": 1,
+   "first_top_n_that_finds_it": 20,
+   "kind": "what",
+   "mentions": [],
+   "question": "What does the completeness metric in RAGBench capture?",
+   "gold_chunks": [
+    "c9012bc9-c7c8-4755-9f83-bde8571bbfc7"
+   ],
+   "keyword_rank": 8,
+   "meaning_rank": 89,
+   "meaning_similarity": 0.823504745960241,
+   "fused_rank": 24,
+   "of": 546,
+   "scope": "whole collection",
+   "took_its_place": [
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "3.3 RAGCHECKER Metrics",
+     "kind": "body",
+     "page": 4,
+     "ordinal": 11,
+     "keyword_rank": 6,
+     "meaning_rank": 2,
+     "text": "With the annotation and claim-level entailment functions specified, we next define the metrics. For a RAG user"
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "3 RAGCHECKER Framework",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 8,
+     "keyword_rank": 17,
+     "meaning_rank": 12,
+     "text": "Formulation Define a modular RAG system as RAG = {R, G}, where R is the retriever and G is the generator. Give"
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "3.3 RAGCHECKER Metrics",
+     "kind": "caption",
+     "page": 4,
+     "ordinal": 12,
+     "keyword_rank": null,
+     "meaning_rank": 1,
+     "text": "Figure 1: Illustration of the proposed metrics in RAGCHECKER . The upper Venn diagram depicts the comparison b"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 3,
+     "keyword_rank": 1,
+     "meaning_rank": null,
+     "text": "[36] have emerged. These systems adopt a zero-shot LLM prompt-based approach to predict a set of curated RAG e"
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 1,
+     "ordinal": 2,
+     "keyword_rank": 2,
+     "meaning_rank": null,
+     "text": "Retrieval-Augmented Generation (RAG) systems [18, 7] enhance Large Language Models (LLMs) by incorporating ext"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "3.4 LLM annotator",
+     "kind": "caption",
+     "page": 7,
+     "ordinal": 20,
+     "keyword_rank": null,
+     "meaning_rank": 3,
+     "text": "Figure 4: Relationship between RAG system configuration and TRACe metrics. (a) The choice and configuration of"
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 1,
+     "ordinal": 3,
+     "keyword_rank": 3,
+     "meaning_rank": null,
+     "text": "to develop detailed, semantic-based evaluation metrics that effectively capture the intricacies and overall qu"
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "H Limitations",
+     "kind": "body",
+     "page": 22,
+     "ordinal": 68,
+     "keyword_rank": 4,
+     "meaning_rank": null,
+     "text": "While RAGCHECKER provides a comprehensive evaluation framework for RAG systems, it has a few limitations that "
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "E Detailed Experiment Results",
+     "kind": "table",
+     "page": 18,
+     "ordinal": 59,
+     "keyword_rank": null,
+     "meaning_rank": 4,
+     "text": "CRUD-RAG | Recall | 30.93 | 27.13 | 45.11 | 43.76 | 41.25 | 39.71 RAGChecker | Same metric as human | 49.66 | "
+    },
+    {
+     "paper": "RAGChecker: A Fine-grained F",
+     "section": "4.2 Meta Evaluation",
+     "kind": "body",
+     "page": 6,
+     "ordinal": 18,
+     "keyword_rank": 5,
+     "meaning_rank": null,
+     "text": "We first conduct the meta evaluation to verify the soundness of RAGCHECKER and compare with existing baseline "
+    }
+   ],
+   "today_ids": [
+    "75918ad6-b42b-468b-afe5-13cb043ec878",
+    "50492744-dc48-43d3-bbbf-1f08666e33aa",
+    "2dbcd79e-5633-4f9f-8a0a-a72f6e410e5c",
+    "98e8cd92-9b7e-491e-86c7-6a703f36b93b",
+    "cd475edd-f004-4bc1-bdcc-0403855e652b",
+    "d4799594-f8c3-4071-adea-05051b4a9828",
+    "dd9ddc29-5715-493f-8b2e-c5595761ecec",
+    "03d5b138-b0c2-4cc0-b62b-e9c4b98512d4",
+    "b7875d9e-3435-49af-94ed-2bb7b14a0237",
+    "49ff595c-cd95-41eb-9de5-4ea05edc6d44"
+   ],
+   "gold_ordinal": [
+    13
+   ],
+   "gold_text": "Completeness Completeness is another new metrics we introduce to measure how well the response incorporates al",
+   "got_before": [
+    11,
+    68,
+    3,
+    8,
+    12
+   ]
+  },
+  {
+   "item": "A29",
+   "gold": 1,
+   "first_top_n_that_finds_it": null,
+   "kind": "why",
+   "mentions": [],
+   "question": "Why is it tougher for a model to tell which retrieved text matters for a question than which text an answer actually used?",
+   "gold_chunks": [
+    "4b43ea7a-2260-443d-95f7-a1f477009b9d"
+   ],
+   "keyword_rank": 154,
+   "meaning_rank": 87,
+   "meaning_similarity": 0.841681897640234,
+   "fused_rank": 124,
+   "of": 546,
+   "scope": "whole collection",
+   "took_its_place": [
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "5 ANALYSIS",
+     "kind": "body",
+     "page": 8,
+     "ordinal": 26,
+     "keyword_rank": 15,
+     "meaning_rank": 5,
+     "text": "When Does Irrelevant Context Cause Errors? To assess errors caused by irrelevant context, we manually looked a"
+    },
+    {
+     "paper": "Dense X Retrieval: What Retr",
+     "section": "G Error Case Study",
+     "kind": "body",
+     "page": 15,
+     "ordinal": 65,
+     "keyword_rank": 14,
+     "meaning_rank": 6,
+     "text": "To understand the source of errors from each type of retrieval granularity, we present and discuss four typica"
+    },
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "3 Evaluation Strategies",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 8,
+     "keyword_rank": 10,
+     "meaning_rank": 15,
+     "text": "| is the number of statements that were supported according to the LLM and |S| is the total number of statemen"
+    },
+    {
+     "paper": "Self-RAG: Learning to Retrie",
+     "section": "C.1 ANALYSIS",
+     "kind": "body",
+     "page": 20,
+     "ordinal": 70,
+     "keyword_rank": null,
+     "meaning_rank": 1,
+     "text": "Reliance on parametric- and non-parametric memories. We conduct analysis on how frequently model answers come "
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "A.5 PROMPTS",
+     "kind": "body",
+     "page": 16,
+     "ordinal": 55,
+     "keyword_rank": 1,
+     "meaning_rank": null,
+     "text": "We provide our SA-NR, SA-R@1, and SA-R@10 prompts for NQ in Tab. 8, Tab. 9, Tab. 10, respectively. For the SA-"
+    },
+    {
+     "paper": "Self-RAG: Learning to Retrie",
+     "section": "A.2 SELF-RAG TRAINING",
+     "kind": "body",
+     "page": 18,
+     "ordinal": 64,
+     "keyword_rank": null,
+     "meaning_rank": 2,
+     "text": "model on the same data, to investigate the effectiveness of different data sizes affect final reward predictio"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "1 INTRODUCTION",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 6,
+     "keyword_rank": 2,
+     "meaning_rank": null,
+     "text": "a strong retriever (top-1 Google search) incorporating the retrieved context actually hurts model performance "
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "In-Context RALM In-Context RALM + NLI Trained RALM (RetRobust)",
+     "kind": "body",
+     "page": 8,
+     "ordinal": 25,
+     "keyword_rank": null,
+     "meaning_rank": 3,
+     "text": "assess whether larger models are more robust to irrelevant contexts. Without retrieval, the prompted Llama-2-7"
+    },
+    {
+     "paper": "Making Retrieval-Augmented L",
+     "section": "2.1 IDENTIFYING IRRELEVANT CONTEXTS WITH NLI MODELS.",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 9,
+     "keyword_rank": 3,
+     "meaning_rank": null,
+     "text": "NLI models (Dagan et al., 2006; Bowman et al., 2015) classify whether a textual hypothesis is entailed, neutra"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "7.7 RAG Case Study",
+     "kind": "body",
+     "page": 19,
+     "ordinal": 61,
+     "keyword_rank": 4,
+     "meaning_rank": null,
+     "text": "We use the following prompt templates for the RAG Case Study: NO CONTEXT: {question} SHORT: Answer the questio"
+    }
+   ],
+   "today_ids": [
+    "efd9130d-30f3-4fc9-8695-385be8bde86b",
+    "c50e1ea5-c659-4bf1-9d86-a128ac901185",
+    "0d5c87d8-286e-411a-badc-9ec0a6d20ca1",
+    "2acee4a0-7de8-46a2-9c61-061f234e6bed",
+    "a4b64b8e-4fa6-4cd9-90ae-8d95c982116c",
+    "f51cc8cc-ad19-4c9d-93c6-a4ae46ea854f",
+    "f5d064ed-05fc-45ba-b714-4f5f7515b2be",
+    "1b34b639-79d2-4576-be88-dde22d14dc83",
+    "f804ed5a-5bb1-4fd8-9fda-6c9fa6821f20",
+    "ae095ae7-ca70-48e5-952f-158b35cc772c"
+   ],
+   "gold_ordinal": [
+    27
+   ],
+   "gold_text": "Utilization can be assessed through a straightforward semantic comparison between the context and the response",
+   "got_before": [
+    26,
+    65,
+    8,
+    27,
+    64
+   ]
+  },
+  {
+   "item": "A33",
+   "gold": 2,
+   "first_top_n_that_finds_it": 30,
+   "kind": "comparison",
+   "mentions": [
+    "ragas",
+    "ares"
+   ],
+   "question": "How do Ragas and ARES each judge whether retrieved context is relevant?",
+   "gold_chunks": [
+    "decd088a-c606-44d5-913f-6b4de36ff46a"
+   ],
+   "keyword_rank": 21,
+   "meaning_rank": 20,
+   "meaning_similarity": 0.859194772767554,
+   "fused_rank": 13,
+   "of": 48,
+   "scope": "within its paper",
+   "took_its_place": [
+    {
+     "paper": "ARES: An Automated Evaluatio",
+     "section": "5.3 ARES Ranking of Existing RAG Systems",
+     "kind": "body",
+     "page": 7,
+     "ordinal": 26,
+     "keyword_rank": 2,
+     "meaning_rank": 6,
+     "text": "We also wanted to evaluate whether ARES can score and rank existing RAG systems across both context relevance "
+    },
+    {
+     "paper": "ARES: An Automated Evaluatio",
+     "section": "5.1 ARES Ranking",
+     "kind": "table",
+     "page": 7,
+     "ordinal": 23,
+     "keyword_rank": 3,
+     "meaning_rank": 5,
+     "text": "Table 1: ARES Ranking with Fine-tuned LLM Judges vs. Sampled Annotations, RAGAS and GPT-3.5 Judge: For scoring"
+    },
+    {
+     "paper": "ARES: An Automated Evaluatio",
+     "section": "A.6 Synthetic Query and Answer Generation",
+     "kind": "table",
+     "page": 16,
+     "ordinal": 51,
+     "keyword_rank": 8,
+     "meaning_rank": 1,
+     "text": "Table 5: ARES Ranking on Real-World RAG Systems: For scoring context relevance and answer relevance (C.R. and "
+    },
+    {
+     "paper": "ARES: An Automated Evaluatio",
+     "section": "5.1 ARES Ranking",
+     "kind": "body",
+     "page": 6,
+     "ordinal": 19,
+     "keyword_rank": 1,
+     "meaning_rank": 8,
+     "text": "Table 1 summarizes our main evaluation of ARES (with DeBERTa-v3-Large as the pretrained basis for the judges)."
+    },
+    {
+     "paper": "ARES: An Automated Evaluatio",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 4,
+     "keyword_rank": 6,
+     "meaning_rank": 7,
+     "text": "LLMs in synthetic data generation. Given the corpus of in-domain passages, ARES proceeds in three stages. Firs"
+    }
+   ],
+   "today_ids": [
+    "3b6a2c47-d527-4db8-be75-692bb33a2df0",
+    "98d4f89f-c9ca-458e-bce9-c9430a19ff9c",
+    "1efadb42-cda6-4fd2-bfe7-26df01929d6b",
+    "e9678c7a-759f-4843-acb8-82e0a60fd079",
+    "13e9a5f8-bc74-49ee-8787-28817534dd8c",
+    "a16281c8-b5a3-4ee0-b5f5-75377eaa61ad",
+    "a8d89eb7-f093-4564-bfee-857b55046f0d",
+    "e7c9d157-e147-472b-81a5-2e5dbfbd670d",
+    "77351598-e794-415d-97d9-6ffe102ead64",
+    "0d5c87d8-286e-411a-badc-9ec0a6d20ca1"
+   ],
+   "gold_ordinal": [
+    10
+   ],
+   "gold_text": "To prepare our RAG evaluation judges, we use our synthetic dataset to fine-tune DeBERTa-v3Large judges (discus",
+   "got_before": [
+    26,
+    23,
+    51,
+    19,
+    4
+   ]
+  },
+  {
+   "item": "A35",
+   "gold": 2,
+   "first_top_n_that_finds_it": 50,
+   "kind": "comparison",
+   "mentions": [
+    "ares",
+    "ragbench"
+   ],
+   "question": "What model does ARES fine-tune as its judge, and what does RAGBench fine-tune as its evaluator?",
+   "gold_chunks": [
+    "7ad461b5-d50b-4c37-8343-10cf422c26e6"
+   ],
+   "keyword_rank": 41,
+   "meaning_rank": 87,
+   "meaning_similarity": 0.764481050166897,
+   "fused_rank": 22,
+   "of": 51,
+   "scope": "within its paper",
+   "took_its_place": [
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "2 Related Work",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 5,
+     "keyword_rank": 2,
+     "meaning_rank": 32,
+     "text": "smaller NLI models to predict the same metrics. In parallel, Chen et al. [4] develop a heuristic system to pro"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "6 Conclusion",
+     "kind": "body",
+     "page": 9,
+     "ordinal": 28,
+     "keyword_rank": 9,
+     "meaning_rank": 21,
+     "text": "In this paper we introduce RAGBench, a large-scale dataset composed of real-world RAG examples intended for tr"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 3,
+     "keyword_rank": 3,
+     "meaning_rank": 49,
+     "text": "[36] have emerged. These systems adopt a zero-shot LLM prompt-based approach to predict a set of curated RAG e"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "4.1 LLM Judge",
+     "kind": "body",
+     "page": 8,
+     "ordinal": 22,
+     "keyword_rank": 46,
+     "meaning_rank": 13,
+     "text": "We benchmarks a few LLM evaluators on RAGBench: (1) zero-shot GPT-3.5-judge, where we query GPT-3.5 with our a"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "7.1 RAGBench Code and Data",
+     "kind": "body",
+     "page": 14,
+     "ordinal": 44,
+     "keyword_rank": 47,
+     "meaning_rank": 14,
+     "text": "We release RAGBench data on Hugginggface: https://huggingface.co/datasets/ rungalileo/ragbench. Refer to model"
+    }
+   ],
+   "today_ids": [
+    "98d4f89f-c9ca-458e-bce9-c9430a19ff9c",
+    "1efadb42-cda6-4fd2-bfe7-26df01929d6b",
+    "e9678c7a-759f-4843-acb8-82e0a60fd079",
+    "13e9a5f8-bc74-49ee-8787-28817534dd8c",
+    "decd088a-c606-44d5-913f-6b4de36ff46a",
+    "ded9b71c-1679-4e98-81be-85442cbd7c7e",
+    "869bafdb-be1b-4b00-be87-8d5b05e56a8f",
+    "98e8cd92-9b7e-491e-86c7-6a703f36b93b",
+    "b27e1487-0d24-4667-a727-fedba6e8ab74",
+    "c7a5049f-6449-4f45-98ae-66c9c46ea45a"
+   ],
+   "gold_ordinal": [
+    23
+   ],
+   "gold_text": "We fine-tune a DeBERTa-v3-Large [11] NLI checkpoint 3 from Laurer et al. [18] with one key architecture modifi",
+   "got_before": [
+    5,
+    28,
+    3,
+    22,
+    44
+   ]
+  },
+  {
+   "item": "A37",
+   "gold": 1,
+   "first_top_n_that_finds_it": 20,
+   "kind": "comparison",
+   "mentions": [
+    "ragas",
+    "evalgen"
+   ],
+   "question": "How do Ragas and Who Validates the Validators? differ in how much they rely on human judgements?",
+   "gold_chunks": [
+    "d81573a4-ded8-4b0b-a061-7d26ac5edf56"
+   ],
+   "keyword_rank": 7,
+   "meaning_rank": 60,
+   "meaning_similarity": 0.787223969367029,
+   "fused_rank": 7,
+   "of": 19,
+   "scope": "within its paper",
+   "took_its_place": [
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "6 Conclusions",
+     "kind": "body",
+     "page": 5,
+     "ordinal": 14,
+     "keyword_rank": 3,
+     "meaning_rank": 3,
+     "text": "We have highlighted the need for automated reference-free evaluation of RAG systems. In particular, we have ar"
+    },
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "4 The WikiEval Dataset",
+     "kind": "table",
+     "page": 5,
+     "ordinal": 11,
+     "keyword_rank": 22,
+     "meaning_rank": 2,
+     "text": "| Faith. | Ans. Rel. | Cont. Rel. Ragas | 0.95 | 0.78 | 0.70 GPT Score | 0.72 | 0.52 | 0.63 GPT Ranking | 0.54"
+    },
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "5 Experiments",
+     "kind": "body",
+     "page": 5,
+     "ordinal": 12,
+     "keyword_rank": 13,
+     "meaning_rank": 11,
+     "text": "Table 1 analyses the agreement between the metrics proposed in Section 3 and the human assessments from the pr"
+    },
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "5 Experiments",
+     "kind": "body",
+     "page": 5,
+     "ordinal": 13,
+     "keyword_rank": 6,
+     "meaning_rank": 23,
+     "text": "For instance, for evaluating answer relevance, we used the following prompt: Answer Relevancy measures the deg"
+    },
+    {
+     "paper": "Ragas: Automated Evaluation ",
+     "section": "2 Related Work",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 4,
+     "keyword_rank": 8,
+     "meaning_rank": 37,
+     "text": "Estimating faithfulness using LLMs The problem of detecting hallucinations in LLM generated responses has been"
+    }
+   ],
+   "today_ids": [
+    "25e9ed9a-848a-47aa-8be9-834e41a08069",
+    "a8d89eb7-f093-4564-bfee-857b55046f0d",
+    "f69efe0f-181c-4818-88b1-7e60352fdc3f",
+    "7fa2413f-6701-419c-a83d-7edb191c1233",
+    "72ab9e92-1a38-420b-b5e2-4e08f624e2fe",
+    "e00dc196-618f-43b0-bd51-d77b124c4b15",
+    "34b1634b-a8a6-496b-9889-20b6cd904ada",
+    "77351598-e794-415d-97d9-6ffe102ead64",
+    "6cd3cea1-2cd0-4de3-a2f9-92dccecc60e1",
+    "2e861015-017e-43cb-9121-96684a48eb53"
+   ],
+   "gold_ordinal": [
+    1
+   ],
+   "gold_text": "With Ragas, we put forward a suite of metrics which can be used to evaluate these different dimensions without",
+   "got_before": [
+    14,
+    11,
+    12,
+    13,
+    4
+   ]
+  },
+  {
+   "item": "A39",
+   "gold": 1,
+   "first_top_n_that_finds_it": 20,
+   "kind": "comparison",
+   "mentions": [
+    "ragbench",
+    "ragchecker"
+   ],
+   "question": "How big are the benchmarks introduced by RAGBench and RAGChecker, and how many domains do they cover?",
+   "gold_chunks": [
+    "26fe4300-60c9-4f23-b695-3fd5a597dbc7"
+   ],
+   "keyword_rank": 3,
+   "meaning_rank": 46,
+   "meaning_similarity": 0.831500510156221,
+   "fused_rank": 7,
+   "of": 51,
+   "scope": "within its paper",
+   "took_its_place": [
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "3.1 Component Datasets",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 7,
+     "keyword_rank": 5,
+     "meaning_rank": 8,
+     "text": "RAGBench is a collection of real-world datasets that span different domains and RAG task types. We source data"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "6 Conclusion",
+     "kind": "body",
+     "page": 9,
+     "ordinal": 28,
+     "keyword_rank": 6,
+     "meaning_rank": 20,
+     "text": "In this paper we introduce RAGBench, a large-scale dataset composed of real-world RAG examples intended for tr"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "3.1 Component Datasets",
+     "kind": "body",
+     "page": 3,
+     "ordinal": 8,
+     "keyword_rank": 9,
+     "meaning_rank": 21,
+     "text": "Table 1. Notably, CUAD documents feature long contexts of up to 11k tokens each, compared to the relatively sh"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "3.1 Component Datasets",
+     "kind": "body",
+     "page": 4,
+     "ordinal": 10,
+     "keyword_rank": 24,
+     "meaning_rank": 7,
+     "text": "responses in the original data. To introduce variability into the dataset, we generate two responses per input"
+    },
+    {
+     "paper": "RAGBench: Explainable Benchm",
+     "section": "1 Introduction",
+     "kind": "body",
+     "page": 2,
+     "ordinal": 3,
+     "keyword_rank": 2,
+     "meaning_rank": 38,
+     "text": "[36] have emerged. These systems adopt a zero-shot LLM prompt-based approach to predict a set of curated RAG e"
+    }
+   ],
+   "today_ids": [
+    "176ae2cf-5675-4dbe-80c1-6430421da23a",
+    "21cdfb89-6046-4c07-8a6d-53e2cab4fbec",
+    "f8569233-66b5-4e0f-b4a9-3e514984786f",
+    "869bafdb-be1b-4b00-be87-8d5b05e56a8f",
+    "37ac5ba4-5b79-4c67-893a-b5754ce4136a",
+    "5cca35b1-5e2d-4481-a26a-a8b5f70cf4db",
+    "03d5b138-b0c2-4cc0-b62b-e9c4b98512d4",
+    "50492744-dc48-43d3-bbbf-1f08666e33aa",
+    "dd9ddc29-5715-493f-8b2e-c5595761ecec",
+    "98e8cd92-9b7e-491e-86c7-6a703f36b93b"
+   ],
+   "gold_ordinal": [
+    1
+   ],
+   "gold_text": "In response, we introduce RAGBench: the first comprehensive, large-scale RAG benchmark dataset of 100k example",
+   "got_before": [
+    7,
+    28,
+    8,
+    10,
+    3
+   ]
+  }
+ ],
+ "recall": {
+  "10": {
+   "found": 17,
+   "of": 24,
+   "recall": 0.708
+  },
+  "20": {
+   "found": 20,
+   "of": 24,
+   "recall": 0.833
+  },
+  "30": {
+   "found": 21,
+   "of": 24,
+   "recall": 0.875
+  },
+  "50": {
+   "found": 23,
+   "of": 24,
+   "recall": 0.958
+  }
+ }
+}
