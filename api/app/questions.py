@@ -507,6 +507,13 @@ def find_evidence(
             )
         )
     sources = fit_sources(ranked, svc.settings.max_source_chars)
+    if len(sources) < len(ranked):
+        log.warning(
+            "the source cap dropped %d of %d passages (cap %d characters)",
+            len(ranked) - len(sources),
+            len(ranked),
+            svc.settings.max_source_chars,
+        )
     return Evidence(sources, rows, timing, best, left_out)
 
 

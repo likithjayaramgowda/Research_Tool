@@ -416,6 +416,25 @@ def test_the_threshold_is_inclusive_and_a_setting(rig: Rig) -> None:
     assert final(rig.ask())["status"] == "answered"
 
 
+def test_a_passage_the_source_cap_drops_is_logged_with_a_count(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.supabase.search = Reply(200, [hit(C1, P1, 0.9, 1), hit(C3, P1, 0.8, 2)])
+    rig.settings = AnswerSettings(min_similarity=0.5, max_source_chars=1)
+    with caplog.at_level("WARNING", logger="litlens.questions"):
+        final(rig.ask())
+    assert "the source cap dropped 1 of 2 passages (cap 1 characters)" in caplog.text
+
+
+def test_nothing_is_logged_when_every_passage_fits(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig.supabase.search = Reply(200, [hit(C1, P1, 0.9, 1), hit(C3, P1, 0.8, 2)])
+    with caplog.at_level("WARNING", logger="litlens.questions"):
+        final(rig.ask())
+    assert "source cap" not in caplog.text
+
+
 def test_the_best_chunk_counts_not_the_first(rig: Rig) -> None:
     rig.supabase.search = Reply(200, [hit(C3, P1, 0.6, 1), hit(C1, P1, 0.9, 2)])
     assert final(rig.ask())["status"] == "answered"

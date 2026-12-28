@@ -48,10 +48,14 @@ DEFAULT_RRF_K = 60
 #: can never reach Groq's 8K a minute (decision log, capacity estimates).
 MAX_OUTPUT_TOKENS = 800
 
-#: The most source text sent, in characters (about 4 characters a token, so roughly 4.5K tokens).
-#: A chunk is at most 510 tokens by construction, so ten fit; this only guards against a change
-#: to the chunker silently making every question cost more.
-MAX_SOURCE_CHARS = 18_000
+#: The most source text sent, in characters (about 4 characters a token). Ten chunks do NOT always
+#: fit: a chunk is at most 510 tokens, so ten can pass 20,000 characters, and `fit_sources` then
+#: drops the lowest-ranked ones. Measured 2026-12-28 over the 60 golden and 19 published questions
+#: (today's search, top 10): the largest ten ran to 20,558 characters, and at 18,000 two published
+#: questions lost 1 and 2 passages (none cited, none gold). 21,000 fits all of them; the largest
+#: prompt is then about 5.8K tokens in at 0.25 tokens a character, plus up to 800 out, inside
+#: Groq's 8K a minute and qwen's 7K input. The API logs a count whenever the cap still drops one.
+MAX_SOURCE_CHARS = 21_000
 
 
 def places_per_paper(top_n: int, papers: int) -> int | None:

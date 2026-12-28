@@ -133,7 +133,7 @@ wait was over the 10 s then allowed, so the default was raised to 20 s. The wait
 still not run against real Groq.
 
 ## 4. Settings and limits
-`reasoning_effort: low`, an output cap (`max_output_tokens`, 800) and `max_source_chars` (18,000)
+`reasoning_effort: low`, an output cap (`max_output_tokens`, 800) and `max_source_chars` (18,000 then; 21,000 since 2026-12-28)
 bound cost. The prompt is versioned (`answer@4`; versions 1 to 3 stay registered, unchanged) and its
 stamp is saved with each answer.
 
