@@ -241,7 +241,9 @@ test.describe("a student's data", { tag: "@ci" }, () => {
     await dialog(me.page).getByRole("textbox").fill("delete my account");
     await dialog(me.page).getByRole("button", { name: "Delete my account" }).click();
     await expect(dialog(me.page)).toContainText("within the last 15 minutes");
-    await expect(menu(me.page)).toBeVisible();
+    // The dialog is still open, and while a modal is open the page behind it is hidden from the
+    // accessibility tree, so a role query cannot see the button; the test id can.
+    await expect(me.page.getByTestId("account-menu")).toBeVisible();
     await me.context.close();
   });
 
