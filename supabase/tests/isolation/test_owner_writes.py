@@ -151,11 +151,6 @@ WORKER_ONLY_ROWS: dict[str, tuple[dict[str, str], dict[str, Any], dict[str, Any]
             "chunker_version": "x",
         },
     ),
-    "paper_cards": (
-        {"id": ids.A.paper_card},
-        {"question": "edited"},
-        {"paper_id": ids.A.paper, "model": "x", "prompt_version": "x"},
-    ),
     "relevance": (
         {"id": ids.A.relevance},
         {"verdict": "not-relevant"},

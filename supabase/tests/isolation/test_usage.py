@@ -30,6 +30,7 @@ from supa import Session, Settings
 QUESTIONS = 10
 ANON_QUESTIONS = 3
 GAP_CHECKS = 1
+PAPER_CARDS = 10
 
 SPENT = (429, "allowance_spent")
 
@@ -117,6 +118,45 @@ def test_each_anonymous_session_has_its_own_meter(visitor: Session, anon: Sessio
 
 def test_anonymous_session_has_no_gap_check_allowance(anon: Session) -> None:
     assert _record(anon, "gap_check") == SPENT
+
+
+def test_paper_cards_run_out_and_the_refused_one_counts_nothing(
+    make_user: Callable[[], Session],
+) -> None:
+    """D43: ten a day, then the same refusal as a spent question allowance."""
+    maker = make_user()
+    assert [_record(maker, "paper_card") for _ in range(PAPER_CARDS)] == [
+        (200, n) for n in range(PAPER_CARDS - 1, -1, -1)
+    ]
+    assert _record(maker, "paper_card") == SPENT
+    assert _used(maker, "paper_cards") == PAPER_CARDS
+    assert _used(maker) == 0  # cards and questions are counted apart
+
+
+def test_a_demo_session_makes_no_cards(anon: Session) -> None:
+    before = _used(anon, "paper_cards")
+    assert _record(anon, "paper_card") == SPENT
+    assert _used(anon, "paper_cards") == before
+
+
+def test_simultaneous_card_requests_cannot_overspend(make_user: Callable[[], Session]) -> None:
+    """Check-and-count is one statement: 25 requests at once still buy exactly 10 cards."""
+    racer = make_user()
+    settings = Settings(url=racer.base_url, anon_key=racer.anon_key)
+    token = racer.access_token
+
+    def one(_: int) -> tuple[int, Any]:
+        session = Session(settings, token)
+        try:
+            return _record(session, "paper_card")
+        finally:
+            session.close()
+
+    with ThreadPoolExecutor(max_workers=25) as pool:
+        results = list(pool.map(one, range(25)))
+    assert sum(1 for status, _ in results if status == 200) == PAPER_CARDS
+    assert all(r == SPENT for r in results if r[0] != 200)
+    assert _used(racer, "paper_cards") == PAPER_CARDS
 
 
 def test_unknown_kinds_are_refused(alice: Session) -> None:
@@ -209,6 +249,7 @@ def test_activity_returns_a_signed_in_users_allowance(bob: Session) -> None:
         {
             "questions": _summary(QUESTIONS, _used(bob)),
             "gap_checks": _summary(GAP_CHECKS, _used(bob, "gap_checks")),
+            "paper_cards": _summary(PAPER_CARDS, _used(bob, "paper_cards")),
         },
     )
 
@@ -219,6 +260,7 @@ def test_activity_returns_an_anonymous_sessions_allowance(anon: Session) -> None
         {
             "questions": _summary(ANON_QUESTIONS, _used(anon)),
             "gap_checks": _summary(0, 0),
+            "paper_cards": _summary(0, 0),
         },
     )
 
@@ -228,9 +270,11 @@ def test_activity_follows_usage_as_it_happens(make_user: Callable[[], Session]) 
     assert _record(fresh, "activity")[1]["questions"] == _summary(QUESTIONS, 0)
     _record(fresh)
     _record(fresh, "gap_check")
+    _record(fresh, "paper_card")
     assert _record(fresh, "activity")[1] == {
         "questions": _summary(QUESTIONS, 1),
         "gap_checks": _summary(GAP_CHECKS, 1),
+        "paper_cards": _summary(PAPER_CARDS, 1),
     }
 
 

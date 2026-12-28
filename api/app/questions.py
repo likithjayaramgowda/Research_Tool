@@ -207,15 +207,15 @@ def mentioned_papers(
 
 
 # ── steps 3 and 4: one at a time, then charge ───────────────────────────────────────────────
-def charge(db: UserSupabase) -> int:
-    """Charge one question; returns how many the caller has left today."""
-    reply: Reply = db.record_usage("question")
+def charge(db: UserSupabase, kind: str = "question") -> int:
+    """Charge one question (or other metered kind); returns how many the caller has left today."""
+    reply: Reply = db.record_usage(kind)
     if reply.status == 200 and isinstance(reply.body, int) and not isinstance(reply.body, bool):
         return reply.body
     refusal = error_code(reply)
     if reply.status == 429 and refusal in ("allowance_spent", "ceiling_reached"):
         raise api_error(refusal)
-    raise SupabaseError(f"the question was not charged: {reply.status}")
+    raise SupabaseError(f"the {kind} was not charged: {reply.status}")
 
 
 @dataclass

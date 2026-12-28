@@ -155,10 +155,17 @@ class LLMClient:
         messages: tuple[Message, ...],
         schema: dict[str, Any] | None,
         name: str,
+        max_tokens: int | None = None,
     ) -> tuple[Completion, str]:
         def attempt(model: str) -> Completion:
             done = self.provider.complete(
-                Request(model, messages, json_schema=schema, schema_name=name or "answer")
+                Request(
+                    model,
+                    messages,
+                    json_schema=schema,
+                    schema_name=name or "answer",
+                    max_tokens=max_tokens,
+                )
             )
             self._note_limits(model, done.limits)
             return done
@@ -168,7 +175,7 @@ class LLMClient:
 
     # ── typed answers ───────────────────────────────────────────────────────────────────────
     def structured[M: BaseModel](
-        self, prompt: Prompt, schema: type[M], **variables: str
+        self, prompt: Prompt, schema: type[M], *, max_tokens: int | None = None, **variables: str
     ) -> LLMResult[M]:
         """An answer checked against a Pydantic model; one retry, then InvalidOutputError.
 
@@ -181,7 +188,9 @@ class LLMClient:
         problem = ""
         for attempt_number in range(2):
             try:
-                completion, model = self._complete(messages, json_schema, schema.__name__)
+                completion, model = self._complete(
+                    messages, json_schema, schema.__name__, max_tokens
+                )
             except ProviderRejectedError as error:
                 if error.code not in SCHEMA_FAILURE_CODES:
                     raise

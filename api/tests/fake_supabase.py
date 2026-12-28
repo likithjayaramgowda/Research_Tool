@@ -68,6 +68,8 @@ class FakeSupabase:
     chunk_rows: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: Rows of demo_answers.
     demo_answers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: What storing a paper card answers (slice 3.1).
+    card_saved: Reply = field(default_factory=lambda: Reply(201))
     #: What storing messages answers.
     saved: Reply = field(default_factory=lambda: Reply(201))
     #: What begin_question answers (slice 2.7): a slot token, or null if one is running.
@@ -108,6 +110,17 @@ class FakeSupabase:
                 if call.body["query_text"] == "" and self.nearest is not None:
                     return self.nearest
                 return self.search
+            case ("GET", "/rest/v1/chunks") if "paper_id" in call.query:
+                # A paper's first passage that is not end matter (slice 3.1).
+                paper = call.query["paper_id"].removeprefix("eq.")
+                firsts = [
+                    {"id": r["id"]}
+                    for r in self.chunk_rows
+                    if r["paper_id"] == paper and not r.get("is_reference")
+                ]
+                return Reply(200, firsts[:1])
+            case ("POST", "/rest/v1/paper_cards"):
+                return self.card_saved
             case ("GET", "/rest/v1/chunks"):
                 wanted = call.query["id"].removeprefix("in.(").removesuffix(")").split(",")
                 return Reply(200, [r for r in self.chunk_rows if r["id"] in wanted])
@@ -138,6 +151,12 @@ class FakeSupabase:
                 return Reply(200, rows)
             case ("POST", "/rest/v1/collections"):
                 return Reply(201, [{"id": COLLECTION}])
+            case ("GET", "/rest/v1/papers") if call.query.get("select", "").startswith(
+                "id,title,status,collection_id"
+            ):
+                # A card's paper: the user's own, by id (slice 3.1).
+                wanted_id = call.query["id"].removeprefix("eq.")
+                return Reply(200, [r for r in self.papers if r["id"] == wanted_id])
             case ("GET", "/rest/v1/papers") if "title" in call.query.get("select", ""):
                 # The @-mention check: filtered as PostgREST would, so a test notices if the
                 # API stops asking for one collection only.

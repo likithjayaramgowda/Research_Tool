@@ -338,6 +338,13 @@ def test_other_rejections_are_not_mistaken_for_schema_trouble() -> None:
         client.structured(PING, Verdict, word="x")
 
 
+def test_structured_answers_can_cap_what_the_model_writes() -> None:
+    client, provider, _ = make({A: ['{"label": "a", "score": 1}']})
+    client.structured(PING, Verdict, max_tokens=321, word="x")
+    client.structured(PING, Verdict, word="x")
+    assert [r.max_tokens for r in provider.seen] == [321, None]
+
+
 def test_structured_answers_also_fall_back_across_models() -> None:
     client, _, _ = make({A: [RateLimitedError(60)], B: ['{"label": "b", "score": 9}']})
     result = client.structured(PING, Verdict, word="x")

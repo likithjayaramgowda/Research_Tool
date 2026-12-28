@@ -345,6 +345,16 @@ class Session:
         )
         return parse_response(response)
 
+    def upsert(self, table: str, row: Row, on_conflict: str) -> Result:
+        """Insert, or replace the row that has the same `on_conflict` column."""
+        response = self._http.post(
+            f"/rest/v1/{table}",
+            params={"on_conflict": on_conflict},
+            json=row,
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        return parse_response(response)
+
     def update(self, table: str, filters: Mapping[str, str], values: Row) -> Result:
         response = self._http.patch(
             f"/rest/v1/{table}",

@@ -329,6 +329,44 @@ class UserSupabase:
         )
         return _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
 
+    # ── paper cards (slice 3.1) ─────────────────────────────────────────────────────────────
+    def card_paper(self, user_id: str, paper_id: str) -> Row | None:
+        """One paper in the user's own library, with what a card needs; None for anyone else's."""
+        query = urlencode(
+            {
+                "select": "id,title,status,collection_id,collections!inner(owner_id)",
+                "collections.owner_id": f"eq.{user_id}",
+                "id": f"eq.{paper_id}",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/papers?{query}"))
+        return rows[0] if rows else None
+
+    def first_chunk_id(self, paper_id: str) -> str | None:
+        """The paper's first passage that is not end matter: where its title and abstract are."""
+        query = urlencode(
+            {
+                "select": "id",
+                "paper_id": f"eq.{paper_id}",
+                "is_reference": "is.false",
+                "order": "ordinal.asc",
+                "limit": "1",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
+        return str(rows[0]["id"]) if rows else None
+
+    def save_card(self, row: Row) -> None:
+        """Store the paper's card, replacing the one there (one card per paper)."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/paper_cards?on_conflict=paper_id",
+            row,
+            {"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        if reply.status not in (200, 201, 204):
+            raise SupabaseError(f"the card was not saved: {reply.status}")
+
     def demo_topic(self, topic: str) -> str | None:
         """This id if it is a published demo topic (D40). It must already be a UUID."""
         query = urlencode(
