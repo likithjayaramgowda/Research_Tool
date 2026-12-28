@@ -163,10 +163,7 @@ test.describe("sign-out", () => {
     const { refresh_token } = await sessionFromCookies(cookies);
 
     await page.goto("/app");
-    // The page briefly holds a second, server-rendered account button while it settles (see
-    // account.spec.ts): wait until one is left, then click the first, which is the one that stays.
-    await expect(page.getByTestId("account-menu")).toHaveCount(1);
-    await page.getByTestId("account-menu").first().click();
+    await page.getByRole("button", { name: /^Account/ }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/$/);
 
