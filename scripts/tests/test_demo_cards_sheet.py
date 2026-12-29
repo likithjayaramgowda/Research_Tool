@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -119,3 +122,28 @@ def test_saved_replies_are_read_back(tmp_path: Path) -> None:
     path = tmp_path / "r.json"
     path.write_text('[["Topic", {"id": "p1"}, {"status": "made"}]]')
     assert sheet.load_replies(path) == [("Topic", {"id": "p1"}, {"status": "made"})]
+
+
+def test_students_each_get_no_more_papers_than_a_days_allowance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[str] = []
+    copied: list[list[str]] = []
+
+    def new_student(_status: Mapping[str, str]) -> tuple[str, str]:
+        made.append(f"token{len(made) + 1}")
+        return made[-1], f"collection{len(made)}"
+
+    def copy(
+        _collection: str, batch: Sequence[tuple[str, dict[str, Any], list[dict[str, Any]]]]
+    ) -> None:
+        copied.append([str(p["id"]) for _t, p, _c in batch])
+
+    monkeypatch.setattr(sheet, "new_student", new_student)
+    monkeypatch.setattr(sheet, "copy_into_library", copy)
+    found: list[tuple[str, dict[str, Any], list[dict[str, Any]]]] = [
+        ("T", {"id": f"p{i}"}, []) for i in range(12)
+    ]
+    tokens = sheet.students_for({}, found)
+    assert [len(c) for c in copied] == [10, 2]
+    assert tokens["p0"] == tokens["p9"] == "token1" and tokens["p10"] == tokens["p11"] == "token2"

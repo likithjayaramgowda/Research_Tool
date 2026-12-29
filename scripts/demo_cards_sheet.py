@@ -274,6 +274,25 @@ def new_student(status: Mapping[str, str]) -> tuple[str, str]:
     return token, str(made[0]["id"])
 
 
+#: A signed-in student may make this many cards a day (the real allowance), so each student here
+#: gets no more than that many papers.
+CARDS_A_STUDENT = 10
+
+
+def students_for(
+    status: Mapping[str, str], found: Sequence[tuple[str, Row, list[Row]]]
+) -> dict[str, str]:
+    """Fresh local students, each holding up to CARDS_A_STUDENT of the papers. Returns the access
+    token to use for each paper id."""
+    tokens: dict[str, str] = {}
+    for start in range(0, len(found), CARDS_A_STUDENT):
+        batch = found[start : start + CARDS_A_STUDENT]
+        token, collection = new_student(status)
+        copy_into_library(collection, batch)
+        tokens.update({str(paper["id"]): token for _topic, paper, _chunks in batch})
+    return tokens
+
+
 def copy_into_library(collection: str, found: Sequence[tuple[str, Row, list[Row]]]) -> None:
     """Put the exported papers and passages into the student's library, in the local database."""
     import corpus
@@ -377,8 +396,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ledger = runner.Ledger(runner.default_ledger_path())
     status = local_status()
     found = export_papers()
-    token, collection = new_student(status)
-    copy_into_library(collection, found)
+    tokens_of = students_for(status, found)
     api = start_api(status, args.dry_run)
     made: list[tuple[str, Row, Row]] = []
     try:
@@ -392,7 +410,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reply = request(
                 f"http://127.0.0.1:{PORT}/api/v1/papers/{paper['id']}/card",
                 body={},
-                headers={"authorization": f"Bearer {token}"},
+                headers={"authorization": f"Bearer {tokens_of[str(paper['id'])]}"},
             )
             usage = _obj(reply.get("usage"))
             tokens = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))

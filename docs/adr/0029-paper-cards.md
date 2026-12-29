@@ -25,7 +25,9 @@ model-written claim about a paper, so it gets the same distrust as an answer.
    front matter. For the method, 8 candidates are taken and passages outside appendices are preferred;
    an appendix is found by its heading (`Appendix`, `A.1`, `S2.1` …) and the passages after it, never by
    sitting after the References, because some journals print the Methods there. Rules and tests:
-   `litlens_core/cards/select.py`. The five search phrases are fixed, so their vectors are shipped as constants
+   `litlens_core/cards/select.py`. The limitations field also gets the first two passages under a
+   heading that names limitations (Limitations, Threats to Validity, Future Work), because a search by
+   meaning does not find a section that only says what the limits are. The five search phrases are fixed, so their vectors are shipped as constants
    (`litlens_core/cards/vectors.py`, made by `scripts/embed_card_phrases.py`); a test checks the model
    name and a digest of the phrases, so changing either without regenerating fails. Deduplicated and
    cut at 18,000 characters.

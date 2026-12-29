@@ -419,3 +419,22 @@ def test_a_limitation_without_an_exact_quote_is_dropped_and_one_with_it_is_kept(
     assert [s["text"] for s in body["fields"]["limitations"]] == [
         'The drift gain is stated only for "a third in rotating workers".'
     ]
+
+
+def test_a_section_called_limitations_is_sent_for_the_limitations_even_if_no_search_found_it(
+    rig: Rig,
+) -> None:
+    text = "Our sample came from a single hospital, so the results may not carry over elsewhere."
+    section = {**chunk_row(C4, P1, text, 9, TITLE), "ordinal": 9, "section": "7 Limitations"}
+    rig.supabase.chunk_rows += [section]
+    rig.make()
+    assert text in sent(rig)
+
+
+def test_the_limitations_passage_goes_before_what_the_search_found(rig: Rig) -> None:
+    text = "Our sample came from a single hospital, so the results may not carry over elsewhere."
+    section = {**chunk_row(C4, P1, text, 9, TITLE), "ordinal": 9, "section": "Limitations"}
+    rig.supabase.chunk_rows += [section]
+    rig.supabase.search_for[PHRASES["limitations"]] = Reply(200, [hit(C3, P1, 0.9, 1)])
+    rig.make()
+    assert sent(rig).index(text) < sent(rig).index(TEXT3)

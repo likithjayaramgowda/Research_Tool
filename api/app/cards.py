@@ -11,7 +11,8 @@ order, and why:
                  refunded (ADR 0018). Remaking a card costs another.
  4. read         the paper's lead passage (its abstract, else its first prose passage), and the
                  best three passages for each field from `hybrid_search` limited to this paper
-                 (the method prefers passages outside appendices, by heading). The five search
+                 (the method prefers passages outside appendices, by heading; the limitations also
+                 get the passages under a heading that names limitations). The five search
                  phrases are fixed and their vectors are constants, so no embedding call is made.
                  Duplicates go; the text is cut to the source cap in rank order.
  5. write        one structured call (prompt card@2), validated against a schema.
@@ -53,6 +54,7 @@ from litlens_core.cards import (
     appendix_chunk_ids,
     check_card,
     lead_chunk_id,
+    limitation_chunk_ids,
     outside_appendices,
 )
 from litlens_core.cards.phrases import PHRASES
@@ -104,13 +106,11 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
     )
     if lead is not None:
         chosen.append(lead)
-    appendix = appendix_chunk_ids(
-        [
-            (str(r["id"]), int(r["ordinal"]), cast("str | None", r.get("section")))
-            for r in db.paper_outline(paper_id)
-        ],
-        title,
-    )
+    outline = [
+        (str(r["id"]), int(r["ordinal"]), cast("str | None", r.get("section")))
+        for r in db.paper_outline(paper_id)
+    ]
+    appendix = appendix_chunk_ids(outline, title)
     for name in FIELDS:
         wanted = METHOD_CANDIDATES if name == "method" else PASSAGES_PER_FIELD
         hits = db.hybrid_search(
@@ -126,6 +126,9 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
         ranked = [str(hit["chunk_id"]) for hit in hits]
         if name == "method":
             ranked = outside_appendices(ranked, appendix, PASSAGES_PER_FIELD)
+        if name == "limitations":
+            # A section called "Limitations" first: a search by meaning can miss it.
+            ranked = [*limitation_chunk_ids(outline), *ranked]
         for chunk_id in ranked:
             if chunk_id not in chosen:
                 chosen.append(chunk_id)

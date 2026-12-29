@@ -12,7 +12,9 @@ from litlens_core.cards import (
     LeadCandidate,
     appendix_chunk_ids,
     is_appendix_heading,
+    is_limitation_heading,
     lead_chunk_id,
+    limitation_chunk_ids,
     outside_appendices,
     reads_as_prose,
 )
@@ -210,3 +212,43 @@ def test_an_appendix_is_used_only_when_nothing_else_was_found() -> None:
 
 def test_no_hits_gives_no_passages() -> None:
     assert outside_appendices([], {"a1"}, 3) == []
+
+
+# ── sections that state limitations ─────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Limitations",
+        "7 Limitations",
+        "H Limitations",
+        "5.7 Limitations",
+        "Limitation",
+        "Limitations and Future Work",
+        "8.3 Future Work and Limitations",
+        "Threats to Validity",
+        "5.3 Threats to Validity",
+        "FUTURE WORK",
+        "Caveats",
+    ],
+)
+def test_headings_that_name_limitations(heading: str) -> None:
+    assert is_limitation_heading(heading)
+
+
+@pytest.mark.parametrize(
+    "heading", [None, "", "Results", "Related Work", "Conclusion", "Delimitation", "Futurework"]
+)
+def test_headings_that_do_not_name_limitations(heading: str | None) -> None:
+    assert not is_limitation_heading(heading)
+
+
+def test_the_first_two_limitation_passages_come_in_reading_order() -> None:
+    rows = [
+        ("c5", 5, "Limitations"),
+        ("c1", 1, "Results"),
+        ("c3", 3, "Threats to Validity"),
+        ("c9", 9, "H Limitations"),
+    ]
+    assert limitation_chunk_ids(rows) == ["c3", "c5"]
+    assert limitation_chunk_ids([("c1", 1, "Results")]) == []
+    assert limitation_chunk_ids([]) == []

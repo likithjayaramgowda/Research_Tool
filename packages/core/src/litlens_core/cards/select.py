@@ -121,3 +121,27 @@ def outside_appendices(ranked: Sequence[str], appendix: set[str], limit: int) ->
     is outside an appendix, the appendix passages are used: a thin source beats none."""
     outside = [c for c in ranked if c not in appendix]
     return (outside or list(ranked))[:limit]
+
+
+# ── sections that state limitations ──────────────────────────────────────────────────────────
+_LIMITATION_HEADING = re.compile(
+    r"\b(?:limitations?|threats?\s+to\s+validity|caveats|future\s+(?:work|research|directions))\b",
+    re.IGNORECASE,
+)
+#: At most this many passages are added for the limitations field by heading.
+MAX_LIMITATION_PASSAGES = 2
+
+
+def is_limitation_heading(section: str | None) -> bool:
+    """Does this heading name a place where authors state limitations or leave work for later?"""
+    return bool(section and _LIMITATION_HEADING.search(section))
+
+
+def limitation_chunk_ids(outline: Sequence[tuple[str, int, str | None]]) -> list[str]:
+    """The first passages, in reading order, under a heading that names limitations. A search by
+    meaning does not reliably find a section that is only called "Limitations": its passage says
+    what the limits are, not that they are limits."""
+    named = sorted(
+        (row for row in outline if is_limitation_heading(row[2])), key=lambda row: row[1]
+    )
+    return [chunk_id for chunk_id, _ordinal, _heading in named[:MAX_LIMITATION_PASSAGES]]
