@@ -1,20 +1,22 @@
-"""Make three sample paper cards for a person to read (slice 3.1, D43), one per demo topic.
+"""Make paper cards for a person to read before anything is published (slice 3.1, D43).
 
 Run from the repository root, at night, with local Supabase running:
 
     set -a; . ./.env.local; set +a
     uv run python scripts/demo_cards_sheet.py            # real Groq; refuses outside 11 pm to 7 am
     uv run python scripts/demo_cards_sheet.py --dry-run  # the scripted model: no Groq, any time
+    uv run python scripts/demo_cards_sheet.py --render-only --verdicts v.json   # no model at all
 
 What it does, in order:
 
-1. Reads one ready paper of each demo topic, with its passages and their vectors, from the HOSTED
-   database, read-only (nothing is written there).
-2. Copies the three into a fresh local student's own library (the local database only).
+1. Reads the papers to carry (all 10 of the RAG demo topic, and the first ready paper of each of the
+   other two topics) with their passages and vectors from the HOSTED database, read-only.
+2. Copies them into a fresh local student's own library (the local database only).
 3. Starts this repository's API on a spare port and asks it, as that student, to make each card:
    the same search, prompt, model, checks and saving as the real button.
-4. Writes docs/demo/cards-sheet.md: every sentence beside the full text of the passages it cites,
-   and the real token counts of each card.
+4. Writes docs/demo/cards-sheet.md: for each sentence a tick box, the sentence, the full text of the
+   passages it cites (with paper and page), the exact quote of a limitation, and a verdict; empty
+   fields are marked. Raw replies are kept in evals/.cache so the sheet can be drawn again.
 
 Tokens are added to the machine-wide eval ledger (evals/runner.py) so the 100K-a-day cap for bulk
 Groq use counts them, and the run stops before a card that could take it over. Nothing is published:
@@ -26,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -41,13 +44,16 @@ sys.path[:0] = [str(ROOT / "evals")]
 
 Row = dict[str, Any]
 
-#: One paper from each demo topic (the ids are the demo collections', in the migrations).
-TOPICS = {
-    "RAG and LLM evaluation": "00000000-0000-0000-0000-0000000000de",
-    "Exoplanet atmospheres": "00000000-0000-0000-0000-0000000000e1",
-    "Remote work": "00000000-0000-0000-0000-0000000000e2",
+#: The demo topics (the ids are the demo collections', in the migrations) and how many papers of
+#: each to carry: all of the RAG topic's, and the first ready one (by title) of the others.
+TOPICS: dict[str, tuple[str, int | None]] = {
+    "RAG and LLM evaluation": ("00000000-0000-0000-0000-0000000000de", None),
+    "Exoplanet atmospheres": ("00000000-0000-0000-0000-0000000000e1", 1),
+    "Remote work": ("00000000-0000-0000-0000-0000000000e2", 1),
 }
 FIELD_NAMES = ("question", "method", "data", "findings", "limitations")
+#: The raw replies of the last run, so the sheet can be drawn again without the model.
+REPLIES = ROOT / "evals" / ".cache" / "cards-replies.json"
 PORT = 8200
 #: Groq's gpt-oss-120b allows 8,000 tokens a minute; a card is about 6,000, so wait out the minute.
 PAUSE_SECONDS = 75
@@ -78,18 +84,41 @@ def _rows(value: object) -> list[dict[str, Any]]:
     return [_obj(x) for x in cast("list[object]", value)] if isinstance(value, list) else []
 
 
-def passage_label(source: Mapping[str, Any]) -> str:
-    """Where a passage is: its section and pages, for the sheet."""
+def passage_label(source: Mapping[str, Any], title: str = "") -> str:
+    """Where a passage is: its paper, section and pages, for the sheet."""
     start, end = source.get("page_start"), source.get("page_end")
     pages = "" if start is None else f"p. {start}" if start == end else f"pp. {start}-{end}"
-    return " ".join(x for x in (str(source.get("section") or ""), pages) if x) or "passage"
+    section = str(source.get("section") or "")
+    parts = [x for x in (f"{title}," if title else "", section, pages) if x]
+    return " ".join(parts) or "passage"
 
 
-def render_card(topic: str, paper: Mapping[str, Any], reply: Mapping[str, Any]) -> str:
-    """One card for the review sheet: each sentence, then the full passages it cites."""
+def quotes_in(text: str) -> list[str]:
+    """The words inside double quotation marks (the exact quote a limitation carries)."""
+    return [a or b for a, b in re.findall(r'"([^"]+)"|\u201c([^\u201d]+)\u201d', text)]
+
+
+def empty_fields(reply: Mapping[str, Any]) -> list[str]:
+    """The fields that came back empty."""
+    fields = _obj(reply.get("fields"))
+    return [name for name in FIELD_NAMES if not _rows(fields.get(name))]
+
+
+def render_card(
+    topic: str,
+    paper: Mapping[str, Any],
+    reply: Mapping[str, Any],
+    verdicts: Mapping[str, str] | None = None,
+) -> str:
+    """One card for the review sheet: each sentence with a tick box, then the passages it cites.
+
+    `verdicts` maps "findings.2" (field, then the sentence's place in it) to a reader's verdict.
+    """
+    verdicts = verdicts or {}
+    title = str(paper.get("title") or paper.get("original_filename"))
     usage = _obj(reply.get("usage"))
     spent = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
-    lines = [f"## {topic}: {paper.get('title') or paper.get('original_filename')}", ""]
+    lines = [f"## {topic}: {title}", ""]
     lines.append(
         f"- Status: **{reply.get('status')}**; model {reply.get('model')}; prompt "
         f"{reply.get('prompt_version')}; {reply.get('sources_sent')} passages sent; "
@@ -106,35 +135,64 @@ def render_card(topic: str, paper: Mapping[str, Any], reply: Mapping[str, Any]) 
         sentences = _rows(fields.get(name))
         lines.append(f"### {name.capitalize()}")
         if not sentences:
-            lines += ["", "_Not found in the passages LitLens read._", ""]
+            lines += ["", "**EMPTY:** _Not found in the passages LitLens read._", ""]
             continue
-        for sentence in sentences:
-            lines += ["", f"- {sentence['text']}"]
+        for number, sentence in enumerate(sentences, start=1):
+            key = f"{name}.{number}"
+            lines += ["", f"- [ ] **{name.capitalize()} {number}.** {sentence['text']}"]
+            if name == "limitations":
+                lines += [f'  - Quote to judge: "{q}"' for q in quotes_in(str(sentence["text"]))]
             for chunk in cast("list[str]", sentence.get("citations") or []):
                 source = sources.get(str(chunk))
                 if source is None:
                     lines.append(f"  - cites a passage not in the reply ({chunk})")
                     continue
-                lines.append(f"  - cites **{passage_label(source)}**:")
+                lines.append(f"  - cites **{passage_label(source, title)}**:")
                 lines += [f"    > {line}" for line in str(source["text"]).strip().splitlines()]
+            lines.append(f"  - Verdict: {verdicts.get(key, '_not yet read_')}")
         lines.append("")
     return "\n".join(lines)
 
 
-def render_sheet(cards: Sequence[str], total_tokens: int, when: str) -> str:
-    """The whole review sheet: a short preface, then each card."""
+def render_overview(replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str, Any]]]) -> str:
+    """A table at the top of the sheet: one row per paper."""
+    rows = [
+        "| Paper | Status | Passages | Removed | Empty fields | Tokens |",
+        "|---|---|---|---|---|---|",
+    ]
+    for _topic, paper, reply in replies:
+        usage = _obj(reply.get("usage"))
+        spent = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+        empty = ", ".join(empty_fields(reply)) or "none"
+        title = str(paper.get("title") or "").replace("|", "/")[:60]
+        rows.append(
+            f"| {title} | {reply.get('status')} | {reply.get('sources_sent')} | "
+            f"{reply.get('removed')} | {empty} | {spent} |"
+        )
+    return "\n".join(rows)
+
+
+def render_sheet(cards: Sequence[str], total_tokens: int, when: str, overview: str = "") -> str:
+    """The whole review sheet: a short preface, the overview, then each card."""
     head = [
-        "# Sample paper cards, to read before anything is published",
+        "# Paper cards (card@2), to read before anything is published",
         "",
-        f"Made {when} with the real API, model and checks (`scripts/demo_cards_sheet.py`): one "
-        "paper from each demo topic, copied into a throwaway local student's library.",
+        f"Made {when} with the real API, model and checks (`scripts/demo_cards_sheet.py`): the "
+        "10 RAG papers and the first paper of each of the other two topics, copied into a "
+        "throwaway local student's library.",
         f"Tokens spent in all: {total_tokens}.",
         "",
-        "For each sentence, read the passage it cites. A card can still be wrong in ways the "
-        "checks cannot see: they prove a sentence cites a passage that was sent and that its "
-        "quoted words and numbers are in it, not that the passage supports the claim.",
+        "For each sentence, tick the box if you would publish it, and read the passage it cites. "
+        "A card can still be wrong in ways the checks cannot see: they prove a sentence cites a "
+        "passage that was sent and that its quoted words and numbers are in it, not that the "
+        "passage supports the claim. A limitation also carries an exact quote, so you can judge "
+        "at a glance whether the passage presents it as a weakness, a restriction or future "
+        "work. Empty fields are marked **EMPTY**. Each verdict is the reviewer's own reading of "
+        "the sentence against its passages: **supported**, **partly** or **unsupported**.",
         "",
     ]
+    if overview:
+        head += [overview, ""]
     return "\n".join(head) + "\n" + "\n\n".join(cards) + "\n"
 
 
@@ -171,22 +229,23 @@ def request(
 
 
 def export_papers() -> list[tuple[str, Row, list[Row]]]:
-    """The first ready paper (by title) of each topic, with its passages, from hosted, read-only."""
+    """The papers to carry, with their passages, from hosted, read-only."""
     import corpus
 
     found: list[tuple[str, Row, list[Row]]] = []
-    for topic, collection in TOPICS.items():
+    for topic, (collection, limit) in TOPICS.items():
         papers = corpus.hosted(
             "select to_jsonb(p) as row from public.papers p "
             f"where p.collection_id = '{collection}' and p.status = 'ready' "
-            "order by p.title limit 1"
+            f"order by p.title{'' if limit is None else f' limit {limit}'}"
         )
-        paper = cast(Row, papers[0]["row"])
-        chunks = corpus.hosted(
-            "select to_jsonb(k) - 'fts' as row from public.chunks k "
-            f"where k.paper_id = '{paper['id']}' order by k.ordinal"
-        )
-        found.append((topic, paper, [cast(Row, c["row"]) for c in chunks]))
+        for found_paper in papers:
+            paper = cast(Row, found_paper["row"])
+            chunks = corpus.hosted(
+                "select to_jsonb(k) - 'fts' as row from public.chunks k "
+                f"where k.paper_id = '{paper['id']}' order by k.ordinal"
+            )
+            found.append((topic, paper, [cast(Row, c["row"]) for c in chunks]))
     return found
 
 
@@ -259,12 +318,53 @@ def start_api(status: Mapping[str, str], dry_run: bool) -> subprocess.Popen[byte
     raise SystemExit("the API did not start")
 
 
+def total_tokens(replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str, Any]]]) -> int:
+    """Tokens spent in all, from each reply's usage."""
+    total = 0
+    for _topic, _paper, reply in replies:
+        usage = _obj(reply.get("usage"))
+        total += int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+    return total
+
+
+def draw(
+    replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str, Any]]],
+    verdicts: Mapping[str, Mapping[str, str]],
+    when: str,
+) -> str:
+    """The sheet from the saved replies. `verdicts` maps a paper id to {"findings.2": text}."""
+    cards = [
+        render_card(topic, paper, reply, verdicts.get(str(paper.get("id")), {}))
+        for topic, paper, reply in replies
+    ]
+    return render_sheet(cards, total_tokens(replies), when, render_overview(replies))
+
+
+def load_replies(path: Path) -> list[tuple[str, Row, Row]]:
+    """The replies saved by an earlier run: [(topic, paper, reply)]."""
+    saved = json.loads(path.read_text())
+    return [(str(t), cast(Row, p), cast(Row, r)) for t, p, r in saved]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Check the gate, make the three cards, write the sheet."""
+    """Check the gate, make the cards, write the sheet."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--dry-run", action="store_true", help="the scripted model: no Groq")
+    parser.add_argument("--render-only", action="store_true", help="draw the sheet again")
+    parser.add_argument("--verdicts", type=Path, help="JSON: paper id -> {'findings.2': verdict}")
+    parser.add_argument("--replies", type=Path, default=REPLIES)
     parser.add_argument("--out", type=Path, default=SHEET)
     args = parser.parse_args(argv)
+    verdicts = (
+        cast("dict[str, dict[str, str]]", json.loads(args.verdicts.read_text()))
+        if (args.verdicts)
+        else {}
+    )
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    if args.render_only:
+        args.out.write_text(draw(load_replies(args.replies), verdicts, when))
+        print(f"wrote {args.out}")
+        return 0
     if not args.dry_run:
         if not is_night(datetime.now().hour):
             print("cards use Groq, so they run at night (11 pm to 7 am). Use --dry-run to test.")
@@ -280,8 +380,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     token, collection = new_student(status)
     copy_into_library(collection, found)
     api = start_api(status, args.dry_run)
-    cards: list[str] = []
-    spent = 0
+    made: list[tuple[str, Row, Row]] = []
     try:
         for i, (topic, paper, _chunks) in enumerate(found):
             used = max(ledger.used().values(), default=0)
@@ -297,15 +396,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             usage = _obj(reply.get("usage"))
             tokens = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
-            spent += tokens
             if not args.dry_run and reply.get("model"):
                 ledger.add(str(reply["model"]), tokens)
-            cards.append(render_card(topic, paper, reply))
-            print(f"{topic}: {reply['status']}, {tokens} tokens")
+            made.append((topic, paper, reply))
+            args.replies.parent.mkdir(parents=True, exist_ok=True)
+            args.replies.write_text(json.dumps(made))  # kept after every card
+            print(f"{paper['title'][:50]}: {reply['status']}, {tokens} tokens", flush=True)
     finally:
         api.terminate()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render_sheet(cards, spent, datetime.now().strftime("%Y-%m-%d %H:%M")))
+    args.out.write_text(draw(made, verdicts, when))
     print(f"wrote {args.out}")
     return 0
 

@@ -342,19 +342,31 @@ class UserSupabase:
         rows = _rows(self._call("GET", f"/rest/v1/papers?{query}"))
         return rows[0] if rows else None
 
-    def first_chunk_id(self, paper_id: str) -> str | None:
-        """The paper's first passage that is not end matter: where its title and abstract are."""
+    def paper_start(self, paper_id: str, count: int) -> list[Row]:
+        """The paper's first passages (not end matter), with their text, to choose the lead from."""
         query = urlencode(
             {
-                "select": "id",
+                "select": "id,ordinal,section,text,is_reference",
                 "paper_id": f"eq.{paper_id}",
                 "is_reference": "is.false",
                 "order": "ordinal.asc",
-                "limit": "1",
+                "limit": str(count),
             }
         )
-        rows = _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
-        return str(rows[0]["id"]) if rows else None
+        return _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
+
+    def paper_outline(self, paper_id: str) -> list[Row]:
+        """Every passage of the paper as (id, ordinal, section), no text: to tell which are in an
+        appendix, by heading."""
+        query = urlencode(
+            {
+                "select": "id,ordinal,section",
+                "paper_id": f"eq.{paper_id}",
+                "order": "ordinal.asc",
+                "limit": "2000",
+            }
+        )
+        return _rows(self._call("GET", f"/rest/v1/chunks?{query}"))
 
     def save_card(self, row: Row) -> None:
         """Store the paper's card, replacing the one there (one card per paper)."""

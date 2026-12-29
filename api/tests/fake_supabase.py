@@ -61,6 +61,8 @@ class FakeSupabase:
     question_charge: Reply | None = None
     #: What hybrid_search answers (slice 2.3).
     search: Reply = field(default_factory=lambda: Reply(200, []))
+    #: A different answer for one search phrase (slice 3.1: each card field has its own).
+    search_for: dict[str, Reply] = field(default_factory=dict[str, Reply])
     #: What it answers to the look-up of each named paper's closest passage (slice 2.8), which is
     #: the call with no keyword text. None: the same as `search`.
     nearest: Reply | None = None
@@ -109,16 +111,27 @@ class FakeSupabase:
             case ("POST", "/rest/v1/rpc/hybrid_search"):
                 if call.body["query_text"] == "" and self.nearest is not None:
                     return self.nearest
-                return self.search
+                return self.search_for.get(call.body["query_text"], self.search)
             case ("GET", "/rest/v1/chunks") if "paper_id" in call.query:
-                # A paper's first passage that is not end matter (slice 3.1).
+                # A paper's passages in reading order (slice 3.1): its start with text (not end
+                # matter), or its outline (id, ordinal, section) with no text.
                 paper = call.query["paper_id"].removeprefix("eq.")
-                firsts = [
-                    {"id": r["id"]}
-                    for r in self.chunk_rows
-                    if r["paper_id"] == paper and not r.get("is_reference")
+                mine = [
+                    {**r, "ordinal": r.get("ordinal", number)}
+                    for number, r in enumerate(self.chunk_rows)
+                    if r["paper_id"] == paper
                 ]
-                return Reply(200, firsts[:1])
+                mine.sort(key=lambda r: r["ordinal"])
+                if "text" not in call.query["select"]:
+                    return Reply(
+                        200, [{k: r.get(k) for k in ("id", "ordinal", "section")} for r in mine]
+                    )
+                start = [r for r in mine if not r.get("is_reference")]
+                keys = ("id", "ordinal", "section", "text", "is_reference")
+                return Reply(
+                    200,
+                    [{k: r.get(k) for k in keys} for r in start[: int(call.query["limit"])]],
+                )
             case ("POST", "/rest/v1/paper_cards"):
                 return self.card_saved
             case ("GET", "/rest/v1/chunks"):

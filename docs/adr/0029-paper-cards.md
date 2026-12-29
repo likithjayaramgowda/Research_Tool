@@ -19,16 +19,27 @@ model-written claim about a paper, so it gets the same distrust as an answer.
    global ceiling (`quota_settings.paper_card_weight`). Charged once before the model call; no refunds
    (ADR 0018), even when every field comes back empty. It shares the one-question-in-flight slot.
    Remaining count is returned in `activity.paper_cards`.
-4. **Passages.** The paper's first searchable chunk, plus the top 3 per field from `hybrid_search`
-   limited to that paper. The five search phrases are fixed, so their vectors are shipped as constants
+4. **Passages.** A lead passage, plus the top 3 per field from `hybrid_search` limited to that paper.
+   The lead is the passage under a section named Abstract, else the first passage that reads as prose
+   (never an author list); the sample cards of 2026-12-28 showed that "first passage" is often
+   front matter. For the method, 8 candidates are taken and passages outside appendices are preferred;
+   an appendix is found by its heading (`Appendix`, `A.1`, `S2.1` …) and the passages after it, never by
+   sitting after the References, because some journals print the Methods there. Rules and tests:
+   `litlens_core/cards/select.py`. The five search phrases are fixed, so their vectors are shipped as constants
    (`litlens_core/cards/vectors.py`, made by `scripts/embed_card_phrases.py`); a test checks the model
    name and a digest of the phrases, so changing either without regenerating fails. Deduplicated and
    cut at 18,000 characters.
-5. **One structured call**, prompt `card@1`, validated by Pydantic: each field is null or a list of
+5. **One structured call**, prompt `card@2` (card@1 made the first sample cards and is kept),
+   validated by Pydantic: each field is null or a list of
    sentences with source numbers. `structured()` gained a `max_tokens` argument (1,000 for cards).
 6. **Checks in code** (`litlens_core/cards/check.py`): the answer checks (a sentence cites something,
    a real source number, quoted words present), plus every number in a sentence must appear in a
-   passage it cites. Failing sentences are removed; a field with none left is empty. If every field is
+   passage it cites. A limitation must also carry an exact quote of at least three words, which the
+   existing quote check verifies: it does not prove the passage calls it a limitation, but lets a
+   reader judge at a glance. The prompt says a limitation is only a weakness, a restriction in scope
+   or future work the passage itself presents (a robustness check or a weaker result for one group
+   is a finding), and to leave the field empty if unsure; no word-matching check, because it would
+   drop real limitations that use other words. Failing sentences are removed; a field with none left is empty. If every field is
    empty nothing is saved and the reply says so.
 7. **Saving** with the student's own token. Owner-only insert and update policies on `paper_cards`
    (`private.owns_collection(private.paper_collection(paper_id))`): never the demo collection, never a

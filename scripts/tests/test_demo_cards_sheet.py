@@ -28,41 +28,94 @@ def test_a_card_needs_room_under_the_cap() -> None:
     assert not sheet.room_for_a_card(92_001, 100_000)
 
 
-def test_a_passage_is_labelled_by_section_and_pages() -> None:
-    assert (
-        sheet.passage_label({"section": "Results", "page_start": 4, "page_end": 4})
-        == "Results p. 4"
-    )
+def test_a_passage_is_labelled_by_paper_section_and_pages() -> None:
+    cited = {"section": "Results", "page_start": 4, "page_end": 4}
+    assert sheet.passage_label(cited) == "Results p. 4"
+    assert sheet.passage_label(cited, "A Paper") == "A Paper, Results p. 4"
     assert sheet.passage_label({"page_start": 4, "page_end": 6}) == "pp. 4-6"
     assert sheet.passage_label({}) == "passage"
+
+
+def test_the_quotes_of_a_limitation_are_found_straight_or_curly() -> None:
+    assert sheet.quotes_in('They say "a small sample" and \u201cno causal claim\u201d.') == [
+        "a small sample",
+        "no causal claim",
+    ]
+    assert sheet.quotes_in("No quotes here.") == []
 
 
 REPLY: dict[str, Any] = {
     "status": "made",
     "model": "m",
-    "prompt_version": "card@1",
+    "prompt_version": "card@2",
     "sources_sent": 7,
     "removed": 1,
     "usage": {"input_tokens": 100, "output_tokens": 20},
     "fields": {
         "question": [{"text": "It asks why.", "citations": ["c1", "gone"]}],
         "method": [],
+        "limitations": [
+            {"text": 'Only "one small town" was studied.', "citations": ["c1"]},
+        ],
     },
-    "sources": [{"chunk_id": "c1", "text": "Line one.\nLine two.", "page_start": 2, "page_end": 2}],
+    "sources": [
+        {
+            "chunk_id": "c1",
+            "text": "Line one.\nLine two.",
+            "page_start": 2,
+            "page_end": 2,
+            "section": "Intro",
+        }
+    ],
 }
+PAPER = {"id": "p1", "title": "A paper"}
 
 
-def test_a_card_shows_each_sentence_with_the_full_passage_it_cites() -> None:
-    text = sheet.render_card("Topic", {"title": "A paper"}, REPLY)
+def test_empty_fields_are_named() -> None:
+    assert sheet.empty_fields(REPLY) == ["method", "data", "findings"]
+
+
+def test_a_card_shows_a_tick_box_each_sentence_and_the_full_passage_it_cites() -> None:
+    text = sheet.render_card("Topic", PAPER, REPLY)
     assert "## Topic: A paper" in text
     assert "120 in all" in text and "1 sentences removed" in text
-    assert "- It asks why.\n  - cites **p. 2**:\n    > Line one.\n    > Line two." in text
+    assert "- [ ] **Question 1.** It asks why.\n" in text
+    assert "  - cites **A paper, Intro p. 2**:\n    > Line one.\n    > Line two." in text
     assert "cites a passage not in the reply (gone)" in text
-    assert text.count("_Not found in the passages LitLens read._") == 4  # all but the question
+    assert text.count("**EMPTY:** _Not found in the passages LitLens read._") == 3
 
 
-def test_the_sheet_has_a_preface_the_total_and_every_card() -> None:
-    text = sheet.render_sheet(["## one", "## two"], 321, "2026-12-29 03:00")
-    assert text.startswith("# Sample paper cards")
-    assert "Tokens spent in all: 321." in text and "2026-12-29 03:00" in text
-    assert text.index("## one") < text.index("## two")
+def test_a_limitation_shows_its_exact_quote_and_other_fields_do_not() -> None:
+    text = sheet.render_card("Topic", PAPER, REPLY)
+    assert '  - Quote to judge: "one small town"' in text
+    assert "Quote to judge" not in text.split("### Method")[0]
+
+
+def test_a_verdict_is_shown_under_its_sentence_else_it_says_not_yet_read() -> None:
+    text = sheet.render_card("Topic", PAPER, REPLY, {"question.1": "**supported**: says why"})
+    assert "  - Verdict: **supported**: says why" in text
+    assert "  - Verdict: _not yet read_" in text  # the limitation has none
+
+
+def test_the_overview_has_a_row_per_paper_with_its_empty_fields_and_tokens() -> None:
+    table = sheet.render_overview([("Topic", PAPER, REPLY)])
+    assert "| A paper | made | 7 | 1 | method, data, findings | 120 |" in table
+
+
+def test_the_sheet_has_a_preface_the_total_the_overview_and_every_card() -> None:
+    text = sheet.render_sheet(["## one", "## two"], 321, "2026-12-29 23:00", "| table |")
+    assert text.startswith("# Paper cards (card@2)")
+    assert "Tokens spent in all: 321." in text and "2026-12-29 23:00" in text
+    assert text.index("| table |") < text.index("## one") < text.index("## two")
+
+
+def test_drawing_again_from_saved_replies_adds_the_verdicts() -> None:
+    text = sheet.draw([("Topic", PAPER, REPLY)], {"p1": {"question.1": "ok"}}, "now")
+    assert "Tokens spent in all: 120." in text and "Verdict: ok" in text
+    assert sheet.total_tokens([("T", PAPER, REPLY), ("T", PAPER, REPLY)]) == 240
+
+
+def test_saved_replies_are_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "r.json"
+    path.write_text('[["Topic", {"id": "p1"}, {"status": "made"}]]')
+    assert sheet.load_replies(path) == [("Topic", {"id": "p1"}, {"status": "made"})]

@@ -26,7 +26,18 @@ from litlens_core.llm import LLMClient, ProviderRejectedError, RateLimitedError,
 from litlens_core.llm.types import Completion
 
 client = TestClient(app)
+CA = "cccccccc-0000-0000-0000-0000000000aa"
+C4 = "cccccccc-0000-0000-0000-0000000000c4"
 COLLECTION = "22222222-2222-2222-2222-222222222222"
+TITLE = "Sleep Regularity and Attention"
+#: The paper's abstract: prose, so it is chosen as the lead passage (TEXT1 is its first sentence).
+ABSTRACT = (
+    f"{TEXT1} We followed two hundred shift workers for a month and compared their sleep logs "
+    "with a computer task. The pattern held in every group we studied, and it was largest in "
+    "the people who slept least on work nights."
+)
+AUTHORS = "Aisha Calloway University of Nowhere a.calloway@nowhere.edu Ben Ito Other University"
+PROMPTS = "Prompt used for the grader: answer yes or no. Grader instructions follow."
 
 
 def sentence(text: str, *sources: int) -> dict[str, Any]:
@@ -80,9 +91,10 @@ class Rig:
             }
         ]
         supabase.chunk_rows = [
-            chunk_row(C1, P1, TEXT1, 1, "Sleep Regularity and Attention"),
-            chunk_row(C2, P1, TEXT2, 5, "Sleep Regularity and Attention"),
-            chunk_row(C3, P1, TEXT3, 2, "Sleep Regularity and Attention"),
+            {**chunk_row(CA, P1, AUTHORS, 1, TITLE), "ordinal": 0, "section": None},
+            {**chunk_row(C1, P1, ABSTRACT, 1, TITLE), "ordinal": 1, "section": "Abstract"},
+            {**chunk_row(C2, P1, TEXT2, 5, TITLE), "ordinal": 2},
+            {**chunk_row(C3, P1, TEXT3, 2, TITLE), "ordinal": 3},
         ]
         supabase.search = Reply(200, [hit(C2, P1, 0.9, 1), hit(C1, P1, 0.8, 2)])
         monkeypatch.setattr(cards, "services", self.services)
@@ -140,7 +152,7 @@ def test_a_card_is_made_checked_and_saved_with_the_students_own_token(rig: Rig) 
     assert body["fields"]["method"] == []
     assert {s["chunk_id"] for s in body["sources"]} == {C1, C2}
     (row,) = saved(rig.supabase)
-    assert row["paper_id"] == P1 and row["prompt_version"] == "card@1" and row["model"] == MODEL
+    assert row["paper_id"] == P1 and row["prompt_version"] == "card@2" and row["model"] == MODEL
     assert row["question"] == "Does irregular sleep hurt attention?"
     assert row["method"] is None
     assert row["citations"]["findings"][0] == {
@@ -170,10 +182,11 @@ def test_five_searches_limited_to_this_paper_with_the_fixed_phrases_and_no_embed
     searches = [c.body for c in rig.supabase.made("POST", "/rest/v1/rpc/hybrid_search")]
     assert [s["query_text"] for s in searches] == [PHRASES[name] for name in FIELDS]
     assert all(s["only_papers"] == [P1] and s["collection"] == COLLECTION for s in searches)
-    assert all(s["match_count"] == 3 and len(s["query_embedding"]) > 100 for s in searches)
+    assert [s["match_count"] for s in searches] == [3, cards.METHOD_CANDIDATES, 3, 3, 3]
+    assert all(len(s["query_embedding"]) > 100 for s in searches)
 
 
-def test_the_first_passage_comes_first_and_nothing_is_sent_twice(rig: Rig) -> None:
+def test_the_lead_passage_comes_first_and_nothing_is_sent_twice(rig: Rig) -> None:
     rig.make()
     (request,) = rig.provider.seen
     text = request.messages[1].content
@@ -324,7 +337,85 @@ def test_a_rejected_request_is_an_outage_too(rig: Rig) -> None:
 def test_the_source_cap_keeps_the_best_ranked_passages(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cards, "CARD_SOURCE_CHARS", len(TEXT1) + 5)
+    monkeypatch.setattr(cards, "CARD_SOURCE_CHARS", len(ABSTRACT) + 5)
     rig.make()
     (request,) = rig.provider.seen
-    assert TEXT1 in request.messages[1].content and TEXT2 not in request.messages[1].content
+    assert ABSTRACT in request.messages[1].content and TEXT2 not in request.messages[1].content
+
+
+# ── which passages are sent (slice 3.1, card@2) ─────────────────────────────────────────────
+def sent(rig: Rig) -> str:
+    (request,) = rig.provider.seen
+    return request.messages[1].content
+
+
+def test_the_abstract_leads_and_the_author_list_is_never_sent(rig: Rig) -> None:
+    rig.make()
+    text = sent(rig)
+    assert text.index("[1] ") < text.index(ABSTRACT) < text.index("[2] ")
+    assert AUTHORS not in text
+
+
+def test_without_an_abstract_the_first_prose_passage_leads(rig: Rig) -> None:
+    rig.supabase.chunk_rows[1]["section"] = "1 Introduction"
+    rig.supabase.search = Reply(200, [])
+    rig.make()
+    text = sent(rig)
+    assert ABSTRACT in text and AUTHORS not in text and text.index("[1] ") < text.index(ABSTRACT)
+
+
+def test_a_paper_with_no_prose_start_sends_only_what_the_searches_found(rig: Rig) -> None:
+    rig.supabase.chunk_rows[1]["text"] = AUTHORS + " 1 2 3"
+    rig.make()
+    text = sent(rig)
+    assert "[1] " in text and TEXT2 in text and ABSTRACT not in text
+
+
+def test_the_method_prefers_passages_outside_appendices_by_heading(rig: Rig) -> None:
+    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
+    rig.supabase.chunk_rows += [appendix]
+    rig.supabase.search_for[PHRASES["method"]] = Reply(
+        200, [hit(C4, P1, 0.9, 1), hit(C2, P1, 0.8, 2)]
+    )
+    rig.make()
+    assert PROMPTS not in sent(rig) and TEXT2 in sent(rig)
+
+
+def test_the_method_uses_an_appendix_only_when_nothing_else_was_found(rig: Rig) -> None:
+    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
+    rig.supabase.chunk_rows += [appendix]
+    rig.supabase.search_for[PHRASES["method"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+    rig.make()
+    assert PROMPTS in sent(rig)
+
+
+def test_other_fields_do_not_leave_appendices_out(rig: Rig) -> None:
+    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
+    rig.supabase.chunk_rows += [appendix]
+    rig.supabase.search_for[PHRASES["data"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+    rig.make()
+    assert PROMPTS in sent(rig)
+
+
+def test_methods_printed_after_the_references_still_count_as_the_main_text(rig: Rig) -> None:
+    late = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 9, "section": "Methods"}
+    rig.supabase.chunk_rows += [late]
+    rig.supabase.search_for[PHRASES["method"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+    rig.make()
+    assert PROMPTS in sent(rig)
+
+
+def test_a_limitation_without_an_exact_quote_is_dropped_and_one_with_it_is_kept(rig: Rig) -> None:
+    rig.says(
+        model_card(
+            limitations=[
+                sentence("The authors say the sample is small.", 2),
+                sentence('The drift gain is stated only for "a third in rotating workers".', 2),
+            ]
+        )
+    )
+    body = rig.make().json()
+    assert body["removed"] == 1
+    assert [s["text"] for s in body["fields"]["limitations"]] == [
+        'The drift gain is stated only for "a third in rotating workers".'
+    ]

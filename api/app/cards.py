@@ -9,11 +9,12 @@ order, and why:
  2. one at a time  the card takes the same one-in-flight slot as a question (D39).
  3. charge       one `paper_card` through `record_usage`, BEFORE the model is called and never
                  refunded (ADR 0018). Remaking a card costs another.
- 4. read         the paper's first passage that is not end matter, and the best three passages
-                 for each field from `hybrid_search` limited to this paper. The five search
+ 4. read         the paper's lead passage (its abstract, else its first prose passage), and the
+                 best three passages for each field from `hybrid_search` limited to this paper
+                 (the method prefers passages outside appendices, by heading). The five search
                  phrases are fixed and their vectors are constants, so no embedding call is made.
                  Duplicates go; the text is cut to the source cap in rank order.
- 5. write        one structured call (prompt card@1), validated against a schema.
+ 5. write        one structured call (prompt card@2), validated against a schema.
  6. check        the answer's checks plus one: every number must be in a passage the sentence
                  cites. A sentence that fails is removed; a field with none left is empty.
  7. save         with the student's own token, replacing the old card only now. If every field is
@@ -43,7 +44,17 @@ from app.questions import (
 from app.session import CurrentUser, SignedIn
 from app.supabase import Row, SupabaseError, UserSupabase
 from litlens_core.answer import Source, fit_sources, render_sources
-from litlens_core.cards import CARD, FIELDS, CardFields, CheckedCard, check_card
+from litlens_core.cards import (
+    CARD,
+    FIELDS,
+    CardFields,
+    CheckedCard,
+    LeadCandidate,
+    appendix_chunk_ids,
+    check_card,
+    lead_chunk_id,
+    outside_appendices,
+)
 from litlens_core.cards.phrases import PHRASES
 from litlens_core.cards.vectors import VECTORS
 from litlens_core.llm import LLMError
@@ -54,6 +65,12 @@ router = APIRouter()
 
 #: The best passages taken for each field.
 PASSAGES_PER_FIELD = 3
+
+#: The method's search looks at this many, so that passages outside appendices can be preferred.
+METHOD_CANDIDATES = 8
+
+#: The lead passage is chosen from the paper's first passages, this many.
+LEAD_WINDOW = 12
 
 #: The most the model may write for a card, thinking included. A card is about 4.5K tokens in at
 #: this source cap, so with this it stays inside Groq's 8K a minute (qwen: 7K input).
@@ -67,26 +84,49 @@ EMPTY_MESSAGE = "LitLens could not fill any field from the passages it read, so 
 
 
 def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
-    """The passages a card is written from: the paper's first, then each field's best, once each."""
+    """The passages a card is written from: the lead, then each field's best, once each.
+
+    The lead is the abstract (or the first passage that reads as prose), not whatever comes
+    first. For the method, passages outside appendices are preferred. Rules: cards/select.py.
+    """
     paper_id = str(paper["id"])
     collection = str(paper["collection_id"])
+    title = str(paper.get("title") or "") or None
     chosen: list[str] = []
-    first = db.first_chunk_id(paper_id)
-    if first is not None:
-        chosen.append(first)
+    lead = lead_chunk_id(
+        LeadCandidate(
+            str(r["id"]),
+            int(r["ordinal"]),
+            cast("str | None", r.get("section")),
+            str(r["text"]),
+        )
+        for r in db.paper_start(paper_id, LEAD_WINDOW)
+    )
+    if lead is not None:
+        chosen.append(lead)
+    appendix = appendix_chunk_ids(
+        [
+            (str(r["id"]), int(r["ordinal"]), cast("str | None", r.get("section")))
+            for r in db.paper_outline(paper_id)
+        ],
+        title,
+    )
     for name in FIELDS:
+        wanted = METHOD_CANDIDATES if name == "method" else PASSAGES_PER_FIELD
         hits = db.hybrid_search(
             PHRASES[name],
             VECTORS[name],
             collection,
-            PASSAGES_PER_FIELD,
+            wanted,
             svc.settings.candidates,
             svc.settings.rrf_k,
             [paper_id],
             None,
         )
-        for hit in hits:
-            chunk_id = str(hit["chunk_id"])
+        ranked = [str(hit["chunk_id"]) for hit in hits]
+        if name == "method":
+            ranked = outside_appendices(ranked, appendix, PASSAGES_PER_FIELD)
+        for chunk_id in ranked:
             if chunk_id not in chosen:
                 chosen.append(chunk_id)
     if not chosen:

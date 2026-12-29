@@ -21,7 +21,8 @@ from litlens_core.cards import (
 )
 from litlens_core.cards import phrases as phrase_module
 from litlens_core.cards import vectors as vector_module
-from litlens_core.cards.check import number_problem
+from litlens_core.cards.check import has_real_quote, number_problem
+from litlens_core.cards.prompt import CARD_V1
 from litlens_core.llm.prompts import get
 
 REPO = Path(__file__).resolve().parents[3]
@@ -71,12 +72,19 @@ def test_the_json_schema_is_strict_enough_for_the_provider() -> None:
 
 
 # ── the prompt ──────────────────────────────────────────────────────────────────────────────
-def test_the_prompt_is_registered_as_card_one_and_names_the_rules() -> None:
-    assert CARD.stamp == "card@1" and get("card@1") is CARD
-    for must in ("ONLY", "null", "limitations the authors themselves state", "number you write"):
+def test_the_prompt_is_registered_as_card_two_and_names_the_rules() -> None:
+    assert CARD.stamp == "card@2" and get("card@2") is CARD
+    for must in ("ONLY", "null", "number you write", "future work", "robustness check"):
         assert must in CARD.system
+    assert "MUST contain a short exact quote" in CARD.system
     system, user = CARD.render(title="A Paper", sources="[1] text")
     assert system.role == "system" and "A Paper" in user.content and "[1] text" in user.content
+
+
+def test_card_one_is_kept_exactly_as_it_made_the_sample_cards() -> None:
+    old = get("card@1")
+    assert old is CARD_V1 and old is not CARD
+    assert "limitations the authors themselves state" in old.system
 
 
 # ── numbers ─────────────────────────────────────────────────────────────────────────────────
@@ -213,3 +221,34 @@ def test_the_vectors_are_different_from_each_other() -> None:
 def test_the_models_answer_round_trips_through_the_schema() -> None:
     text = json.dumps({name: None for name in FIELDS})
     assert CardFields.model_validate_json(text).sentences("data") == []
+
+
+# ── a limitation must carry an exact quote ──────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        ('The authors admit "our sample is small".', True),
+        ("The authors admit their sample is small.", False),
+        ('The authors call it "small".', False),  # one word is not a quote a reader can judge
+        ('The sample is "very small" only.', False),  # two words
+        ("The sample is \u201cquite small indeed\u201d.", True),
+    ],
+)
+def test_a_real_quote_is_three_words_or_more_in_quotation_marks(
+    sentence: str, expected: bool
+) -> None:
+    assert has_real_quote(sentence) is expected
+
+
+def test_a_limitation_without_a_quote_is_removed_but_the_same_words_as_a_finding_stay() -> None:
+    sentence = ("The authors say the sample is small.", [2])
+    checked = check_card(card(limitations=[sentence], findings=[sentence]), SOURCES)
+    assert checked.fields["limitations"] == () and checked.removed == ("limitation_without_quote",)
+    assert len(checked.fields["findings"]) == 1
+
+
+def test_a_limitation_quote_must_still_be_in_the_passage_it_cites() -> None:
+    checked = check_card(
+        card(limitations=[('They admit "the sample was tiny indeed".', [2])]), SOURCES
+    )
+    assert checked.removed == ("quote_not_found",)

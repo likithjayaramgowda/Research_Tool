@@ -3,17 +3,31 @@
 from .check import CardProblem, CheckedCard, KeptSentence, check_card, number_in, numbers_in
 from .prompt import CARD
 from .schema import FIELDS, NOT_FOUND, CardFields, CardSentence
+from .select import (
+    LeadCandidate,
+    appendix_chunk_ids,
+    is_appendix_heading,
+    lead_chunk_id,
+    outside_appendices,
+    reads_as_prose,
+)
 
 __all__ = [
     "CARD",
     "FIELDS",
     "NOT_FOUND",
     "CardFields",
+    "LeadCandidate",
     "CardProblem",
     "CardSentence",
     "CheckedCard",
     "KeptSentence",
+    "appendix_chunk_ids",
     "check_card",
+    "is_appendix_heading",
+    "lead_chunk_id",
     "number_in",
     "numbers_in",
+    "outside_appendices",
+    "reads_as_prose",
 ]

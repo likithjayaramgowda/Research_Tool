@@ -14,11 +14,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from litlens_core.answer.verify import Problem, check_sentence, normalize
+from litlens_core.answer.verify import Problem, check_sentence, normalize, quoted_spans
 
 from .schema import FIELDS, CardFields, CardSentence
 
-CardProblem = Problem | Literal["number_not_in_source"]
+CardProblem = Problem | Literal["number_not_in_source", "limitation_without_quote"]
+
+#: A limitation must carry an exact quote (checked like any quote) of at least this many words.
+MIN_QUOTE_WORDS = 3
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
@@ -43,6 +46,12 @@ def number_in(token: str, passage: str) -> bool:
     """Does the passage write this number as a whole number, not as part of a longer one?"""
     pattern = rf"(?<![\d.,]){re.escape(token)}(?!\d|[.,]\d)"
     return re.search(pattern, _flat(passage)) is not None
+
+
+def has_real_quote(sentence: str) -> bool:
+    """Does the sentence quote at least MIN_QUOTE_WORDS words in double quotation marks?"""
+    spans, _balanced = quoted_spans(sentence)
+    return any(len(span.split()) >= MIN_QUOTE_WORDS for span in spans)
 
 
 def number_problem(text: str, cited: list[str]) -> bool:
@@ -76,7 +85,7 @@ def check_card(card: CardFields, sources: Mapping[int, str]) -> CheckedCard:
     for name in FIELDS:
         passed: list[KeptSentence] = []
         for index, sentence in enumerate(card.sentences(name), start=1):
-            problem, result = _check(index, sentence, sources)
+            problem, result = _check(index, sentence, sources, name)
             if problem is None and result is not None:
                 passed.append(result)
             elif problem is not None:
@@ -86,7 +95,7 @@ def check_card(card: CardFields, sources: Mapping[int, str]) -> CheckedCard:
 
 
 def _check(
-    index: int, sentence: CardSentence, sources: Mapping[int, str]
+    index: int, sentence: CardSentence, sources: Mapping[int, str], field: str = ""
 ) -> tuple[CardProblem | None, KeptSentence | None]:
     markers = "".join(f"[{n}]" for n in dict.fromkeys(sentence.sources))
     checked = check_sentence(index, f"{sentence.text.strip()} {markers}".strip(), sources)
@@ -94,6 +103,8 @@ def _check(
         return checked.problem, None
     if not checked.text:
         return "no_citation", None
+    if field == "limitations" and not has_real_quote(checked.text):
+        return "limitation_without_quote", None
     if number_problem(checked.text, [sources[n] for n in checked.citations]):
         return "number_not_in_source", None
     return None, KeptSentence(checked.text, checked.citations)
