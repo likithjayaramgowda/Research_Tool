@@ -1,0 +1,399 @@
+{
+ "count": 65,
+ "answers": 19,
+ "answers_sha256": "aa574c86fbe65146a85d6f9a126c829841a2a60b33c84b00660d0cb6310238a2",
+ "ids": [
+  "4ea62141-7ed0-473f-b0df-a68f2f425a37",
+  "84c851f9-5952-4539-b275-5b72b9950cde",
+  "97466746-8883-4759-b42e-2e3ef6b263e6",
+  "de9c1438-7462-4343-a84e-f9350f37829e",
+  "4c7e18fb-8154-4ffb-8098-cef190f4e563",
+  "316985e4-c67d-4d0e-a9b9-376f1a052e65",
+  "6ab510b9-30ee-4335-809b-3e8a9a6f2fc6",
+  "6e94937d-91f0-4fbe-b388-34aa09cee44b",
+  "2cd377a6-4c7e-4012-90d9-7cfac78dd196",
+  "aa8bba9d-4c15-4cbc-9083-e6b0d2962b55",
+  "36ee3e4c-4b8f-4bcc-b135-98791526d567",
+  "a816eb02-f238-4b93-ab99-79a7616ecc9a",
+  "5e026e68-e7f0-4114-b516-66894b602999",
+  "ed498ceb-086b-4cb8-a6fe-e6425b4bca10",
+  "672bcd4d-2f59-41e9-b020-2938436bb958",
+  "5b739e3d-d7d7-4229-89d7-6bf0e86054a4",
+  "6a1cc5c2-032b-4a2c-8703-b9d13d9abb69",
+  "c86da069-dff3-4972-981d-3453c1bcd446",
+  "5270b538-e49b-4f86-b288-54c85375853d",
+  "d4cbc921-af05-4f5e-bf75-261a5377b622",
+  "5a6c92a8-d0ba-4eef-8e40-c6c7e5513878",
+  "607917c8-2e65-40f6-b2bb-9f2a6604350c",
+  "df548fec-8cd4-4a58-8624-be88e958bdf7",
+  "55861c2d-e95a-4e34-8bc2-e7d8156a4e6c",
+  "b1336017-28e8-455c-a7ad-afbe3244213f",
+  "5fe0e3e6-85cd-43ba-9fb5-01f6ac0bf154",
+  "bbaf122c-7884-44c0-9679-2e19796d768d",
+  "b1721184-dd3f-40a6-8b08-903bac8bda5a",
+  "cacd1dba-3b92-4f58-9dd3-32ae72e5164c",
+  "d1402318-e45d-44a9-8a62-f1b57b4cfbe5",
+  "27efd83f-7854-4852-be2f-d1ccbd51a45f",
+  "ac418c37-8f16-4e59-891a-feeb6bfe9a55",
+  "700a8d16-09f5-4a76-a134-0a220f0d4580",
+  "7e2c2181-ebde-4bbf-b3cf-7f73ffb57e76",
+  "59c87d4b-d8f0-4235-a0bf-10ee7aa842c3",
+  "06314cab-8785-4a1d-a8fa-6682a4a9fcbf",
+  "00668c8e-db58-49ef-bd63-f5ed2b2e26bc",
+  "f899f180-755f-42f1-b35a-2a05623e2183",
+  "cc76be70-9e5f-4dde-b1a6-c2199c3fbcd3",
+  "f3cfa68d-b874-4f7f-b444-ba2741e58345",
+  "d3f7d034-fd56-4a38-8855-3a798c788c21",
+  "c3a322fb-eb01-4cc2-9faa-4ad23e051277",
+  "18a36bfd-1905-49ba-8973-21401c22144d",
+  "f24091e0-edfc-48f7-b767-4fed217833b1",
+  "b1f84792-6ffe-4dd2-979c-c97fc4adb873",
+  "084cddf8-f908-4ba6-8103-81f7f20378aa",
+  "09958013-c013-425b-9bb9-2033afe64ea9",
+  "0c09825e-fd3c-4120-baf1-3e86a5ca71ed",
+  "e84f706b-c2df-4886-88bf-705476453914",
+  "6c064bb1-b9d1-4f03-b852-e2dff658425b",
+  "aa108f22-c14e-4e4b-9ba0-c5b1feeacd9a",
+  "63926531-48a6-4fbe-ae2e-8dd146d6a437",
+  "a039efa4-082f-4b7b-8c11-a5147cdc0791",
+  "2c9ca666-e8c1-4a1b-a69f-81deec056805",
+  "c5c9a997-1742-4207-932a-67459aee96f5",
+  "9e9e6677-79fa-4b94-b34c-856114676828",
+  "f201e4b6-1678-4cda-81db-2d0151820173",
+  "02b66479-a63b-46ae-b74e-b67fa726045d",
+  "5d6a0259-6657-4ae7-aef6-ea8a6b9382d6",
+  "75439565-8ee9-44ff-bfe3-8c914087c4a8",
+  "fa191bbd-82d9-4ece-9a06-96a6f0ad1539",
+  "7784bb68-681e-4009-9f8c-50a1ad2f3854",
+  "77a56d40-12b4-4014-bf3a-fc6e4eef80e6",
+  "1516ce1b-7d98-40d0-a060-1ef53e512bee",
+  "e10eb31f-c43b-457c-89a9-eba36db68b11"
+ ],
+ "where": [
+  {
+   "id": "4ea62141-7ed0-473f-b0df-a68f2f425a37",
+   "paper": "Seven Failure Points When Engineering a Retrieval Augmented Generation System",
+   "ordinal": 4
+  },
+  {
+   "id": "84c851f9-5952-4539-b275-5b72b9950cde",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 30
+  },
+  {
+   "id": "97466746-8883-4759-b42e-2e3ef6b263e6",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 31
+  },
+  {
+   "id": "de9c1438-7462-4343-a84e-f9350f37829e",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 32
+  },
+  {
+   "id": "4c7e18fb-8154-4ffb-8098-cef190f4e563",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 33
+  },
+  {
+   "id": "316985e4-c67d-4d0e-a9b9-376f1a052e65",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 34
+  },
+  {
+   "id": "6ab510b9-30ee-4335-809b-3e8a9a6f2fc6",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 35
+  },
+  {
+   "id": "6e94937d-91f0-4fbe-b388-34aa09cee44b",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 36
+  },
+  {
+   "id": "2cd377a6-4c7e-4012-90d9-7cfac78dd196",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 37
+  },
+  {
+   "id": "aa8bba9d-4c15-4cbc-9083-e6b0d2962b55",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 38
+  },
+  {
+   "id": "36ee3e4c-4b8f-4bcc-b135-98791526d567",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 39
+  },
+  {
+   "id": "a816eb02-f238-4b93-ab99-79a7616ecc9a",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 40
+  },
+  {
+   "id": "5e026e68-e7f0-4114-b516-66894b602999",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 41
+  },
+  {
+   "id": "ed498ceb-086b-4cb8-a6fe-e6425b4bca10",
+   "paper": "A first look at rocky exoplanets with JWST",
+   "ordinal": 42
+  },
+  {
+   "id": "672bcd4d-2f59-41e9-b020-2938436bb958",
+   "paper": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+   "ordinal": 125
+  },
+  {
+   "id": "5b739e3d-d7d7-4229-89d7-6bf0e86054a4",
+   "paper": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+   "ordinal": 127
+  },
+  {
+   "id": "6a1cc5c2-032b-4a2c-8703-b9d13d9abb69",
+   "paper": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+   "ordinal": 128
+  },
+  {
+   "id": "c86da069-dff3-4972-981d-3453c1bcd446",
+   "paper": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+   "ordinal": 129
+  },
+  {
+   "id": "5270b538-e49b-4f86-b288-54c85375853d",
+   "paper": "A JWST transmission spectrum of a nearby Earth-sized exoplanet",
+   "ordinal": 135
+  },
+  {
+   "id": "d4cbc921-af05-4f5e-bf75-261a5377b622",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 14
+  },
+  {
+   "id": "5a6c92a8-d0ba-4eef-8e40-c6c7e5513878",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 15
+  },
+  {
+   "id": "607917c8-2e65-40f6-b2bb-9f2a6604350c",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 16
+  },
+  {
+   "id": "df548fec-8cd4-4a58-8624-be88e958bdf7",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 17
+  },
+  {
+   "id": "55861c2d-e95a-4e34-8bc2-e7d8156a4e6c",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 68
+  },
+  {
+   "id": "b1336017-28e8-455c-a7ad-afbe3244213f",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 69
+  },
+  {
+   "id": "5fe0e3e6-85cd-43ba-9fb5-01f6ac0bf154",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 70
+  },
+  {
+   "id": "bbaf122c-7884-44c0-9679-2e19796d768d",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 71
+  },
+  {
+   "id": "b1721184-dd3f-40a6-8b08-903bac8bda5a",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 72
+  },
+  {
+   "id": "cacd1dba-3b92-4f58-9dd3-32ae72e5164c",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 73
+  },
+  {
+   "id": "d1402318-e45d-44a9-8a62-f1b57b4cfbe5",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 74
+  },
+  {
+   "id": "27efd83f-7854-4852-be2f-d1ccbd51a45f",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 75
+  },
+  {
+   "id": "ac418c37-8f16-4e59-891a-feeb6bfe9a55",
+   "paper": "Early Release Science of the exoplanet WASP-39b with JWST NIRSpec PRISM",
+   "ordinal": 76
+  },
+  {
+   "id": "700a8d16-09f5-4a76-a134-0a220f0d4580",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 48
+  },
+  {
+   "id": "7e2c2181-ebde-4bbf-b3cf-7f73ffb57e76",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 49
+  },
+  {
+   "id": "59c87d4b-d8f0-4235-a0bf-10ee7aa842c3",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 50
+  },
+  {
+   "id": "06314cab-8785-4a1d-a8fa-6682a4a9fcbf",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 51
+  },
+  {
+   "id": "00668c8e-db58-49ef-bd63-f5ed2b2e26bc",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 52
+  },
+  {
+   "id": "f899f180-755f-42f1-b35a-2a05623e2183",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 53
+  },
+  {
+   "id": "cc76be70-9e5f-4dde-b1a6-c2199c3fbcd3",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 54
+  },
+  {
+   "id": "f3cfa68d-b874-4f7f-b444-ba2741e58345",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 55
+  },
+  {
+   "id": "d3f7d034-fd56-4a38-8855-3a798c788c21",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 56
+  },
+  {
+   "id": "c3a322fb-eb01-4cc2-9faa-4ad23e051277",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 57
+  },
+  {
+   "id": "18a36bfd-1905-49ba-8973-21401c22144d",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 58
+  },
+  {
+   "id": "f24091e0-edfc-48f7-b767-4fed217833b1",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 59
+  },
+  {
+   "id": "b1f84792-6ffe-4dd2-979c-c97fc4adb873",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 60
+  },
+  {
+   "id": "084cddf8-f908-4ba6-8103-81f7f20378aa",
+   "paper": "Exploring the Sub-Neptune Frontier with JWST",
+   "ordinal": 61
+  },
+  {
+   "id": "09958013-c013-425b-9bb9-2033afe64ea9",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 28
+  },
+  {
+   "id": "0c09825e-fd3c-4120-baf1-3e86a5ca71ed",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 29
+  },
+  {
+   "id": "e84f706b-c2df-4886-88bf-705476453914",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 30
+  },
+  {
+   "id": "6c064bb1-b9d1-4f03-b852-e2dff658425b",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 31
+  },
+  {
+   "id": "aa108f22-c14e-4e4b-9ba0-c5b1feeacd9a",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 32
+  },
+  {
+   "id": "63926531-48a6-4fbe-ae2e-8dd146d6a437",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 33
+  },
+  {
+   "id": "a039efa4-082f-4b7b-8c11-a5147cdc0791",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 34
+  },
+  {
+   "id": "2c9ca666-e8c1-4a1b-a69f-81deec056805",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 48
+  },
+  {
+   "id": "c5c9a997-1742-4207-932a-67459aee96f5",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 49
+  },
+  {
+   "id": "9e9e6677-79fa-4b94-b34c-856114676828",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 50
+  },
+  {
+   "id": "f201e4b6-1678-4cda-81db-2d0151820173",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 51
+  },
+  {
+   "id": "02b66479-a63b-46ae-b74e-b67fa726045d",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 52
+  },
+  {
+   "id": "5d6a0259-6657-4ae7-aef6-ea8a6b9382d6",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 53
+  },
+  {
+   "id": "75439565-8ee9-44ff-bfe3-8c914087c4a8",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 54
+  },
+  {
+   "id": "fa191bbd-82d9-4ece-9a06-96a6f0ad1539",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 55
+  },
+  {
+   "id": "7784bb68-681e-4009-9f8c-50a1ad2f3854",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 56
+  },
+  {
+   "id": "77a56d40-12b4-4014-bf3a-fc6e4eef80e6",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 58
+  },
+  {
+   "id": "1516ce1b-7d98-40d0-a060-1ef53e512bee",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 59
+  },
+  {
+   "id": "e10eb31f-c43b-457c-89a9-eba36db68b11",
+   "paper": "Prospects for Detecting Signs of Life on Exoplanets in the JWST Era",
+   "ordinal": 60
+  }
+ ]
+}
