@@ -132,6 +132,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if cited:
             print(f"STOP: published answers cite {len(cited)} of them", file=sys.stderr)
             return 1
+        if not ids:
+            print("nothing to mark; the saved id list was left as it is", file=sys.stderr)
+            return 0
         SAVED.write_text(
             json.dumps(
                 {
