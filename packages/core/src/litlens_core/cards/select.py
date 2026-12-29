@@ -84,8 +84,9 @@ _SUPPLEMENT_NUMBER = re.compile(r"^S\d+(?:\.\d+)*\b")
 _LETTER = re.compile(r"^([A-Z])(?:\.(\d+))?[.:]?\s+\S")
 #: "I. INTRODUCTION", "V. RESULTS": a Roman numeral with its full stop, a main heading.
 _ROMAN_DOT = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X{1,3})\.\s+\S")
-#: The same without the full stop: "I Introduction" is a Roman main heading.
-_ROMAN = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X{1,3})[.:]?\s+\S")
+#: "II Method", "III Results" without the full stop (a lone "I", "V" or "X" is not matched: it may
+#: just as well be an appendix letter).
+_ROMAN_PLAIN = re.compile(r"^(?:I{2,3}|IV|VI{1,3}|IX|X{2,3})[.:]?\s+\S")
 _REFERENCES_HEADING = re.compile(
     r"^(?:\d+[.)]?\s*)?(?:references?|bibliography|works\s+cited|literature\s+cited)\b",
     re.IGNORECASE,
@@ -138,7 +139,7 @@ def _lettered_run_from(
     )
     plain_as = sum(1 for _o, letter, number in after if letter == "A" and number is None)
     main_after = any(
-        _NUMBERED.match(h) or _ROMAN_DOT.match(h)
+        _NUMBERED.match(h) or _ROMAN_DOT.match(h) or _ROMAN_PLAIN.match(h)
         for _i, o, section in rows
         if o > start and (h := _clean_heading(section, title))
     )
@@ -175,8 +176,7 @@ def appendix_chunk_ids(
             if is_appendix_heading(heading):
                 starts = True
             elif _LETTER.match(heading) and not _ROMAN_DOT.match(heading):
-                roman = bool(_ROMAN.match(heading))
-                starts = late if roman else late or (run_from is not None and ordinal >= run_from)
+                starts = late or (run_from is not None and ordinal >= run_from)
             if starts:
                 in_appendix = True
             elif in_appendix and (_NUMBERED.match(heading) or _ROMAN_DOT.match(heading)):

@@ -88,3 +88,55 @@ def test_prose_that_names_a_journal_and_a_year_is_still_prose() -> None:
 
 def test_a_bibliography_with_a_few_everyday_words_is_still_found() -> None:
     assert looks_like_references("See also the work of " + SCIENCE_STYLE)
+
+
+# Between "half and half" and "all entries": the share that counts as most.
+def window(entry: bool) -> str:
+    """Twenty words, with or without a bibliography entry in them."""
+    if entry:
+        return (
+            "Smith, J., Lee, K. et al. A study of planets. ApJ 886, 142 (2019) and more words "
+            "here ok"
+        )
+    return (
+        "Pluto Mars Venus Saturn Jupiter Neptune Mercury Uranus Ceres Eris Haumea Makemake Io "
+        "Europa Titan Rhea Dione Tethys Mimas Triton"
+    )
+
+
+def test_half_entries_is_not_most_and_two_thirds_is() -> None:
+    half = " ".join([window(True), window(False)] * 2)
+    most = " ".join([window(True), window(True), window(False)] * 2)
+    assert len(half.split()) >= MIN_WORDS
+    assert not looks_like_references(half) and looks_like_references(most)
+
+
+def test_a_stray_entry_in_a_long_passage_of_something_else_is_not_a_bibliography() -> None:
+    long = " ".join([window(False)] * 5 + [window(True)] + [window(False)] * 5)
+    assert not looks_like_references(long)
+
+
+def test_entries_written_among_everyday_words_are_prose_that_cites_not_a_bibliography() -> None:
+    chatty = (
+        "We think that this is the result of the work that was done in the paper from ApJ 886, "
+        "142 (2019) and that it is the first time that this has been seen, as it was in Nature "
+        "585, 357 (2020), which is the paper that we are all of us building on here, and in "
+        "Science 347, 370 (2015), where the same is said of the data that they had at the time."
+    )
+    assert not looks_like_references(chatty)
+
+
+def test_entries_padded_with_everyday_words_are_judged_by_those_words_too() -> None:
+    entries = [
+        "Kirk et al. Atmospheric retrieval modeling for sub-Earth transits. Astrophys. J. 843, "
+        "122 (2017).",
+        "Hu and Gaillard. Narrow loophole in habitable atmospheres. Nat. Astron. 1, 1-7 (2017).",
+        "Garcia et al. Transmission spectroscopy of cold rocky planets. Astron. Astrophys. 665, "
+        "A1 (2022).",
+        "Zahnle and Catling. Cosmic shoreline atmosphere retention. ApJ 886, 142 (2019).",
+        "Harris et al. Array programming with numbers. Nature 585, 357-362 (2020).",
+    ]
+    filler = "and this is what we think of it as the work of the one in the paper"
+    padded = " ".join(f"{entry} {filler}" for entry in entries)
+    assert not looks_like_references(padded)  # more than half the windows hold an entry
+    assert looks_like_references(" ".join(entries))

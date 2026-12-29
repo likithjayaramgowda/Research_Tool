@@ -366,3 +366,22 @@ def test_the_first_two_limitation_passages_come_in_reading_order() -> None:
     assert limitation_chunk_ids(rows) == ["c3", "c5"]
     assert limitation_chunk_ids([("c1", 1, "Results")]) == []
     assert limitation_chunk_ids([]) == []
+
+
+def test_roman_main_headings_without_a_full_stop_and_lettered_subsections_are_not_an_appendix() -> (
+    None
+):
+    rows = outline(
+        "I Introduction", "II Method", "A Data", "B Model", "III Results", "IV Conclusion"
+    )
+    assert appendix_chunk_ids(rows) == set()
+
+
+def test_lettered_subsections_followed_by_numbered_main_sections_are_not_an_appendix() -> None:
+    rows = outline("1 Intro", "A. Data", "B. Model", "2 Results", "3 Conclusion")
+    assert appendix_chunk_ids(rows) == set()
+
+
+def test_an_appendix_heading_earlier_makes_a_later_single_letter_an_appendix_letter() -> None:
+    rows = outline("Intro", "Appendix", "1 Back to the main text", "A Simple Baseline")
+    assert appendix_chunk_ids(rows) == {"c1", "c3"}

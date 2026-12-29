@@ -416,9 +416,11 @@ def test_the_limitations_do_not_leave_appendices_out_because_a_limitations_secti
     rig: Rig,
 ) -> None:
     rig.supabase.chunk_rows += appendix_rows()
-    rig.supabase.search_for[PHRASES["limitations"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+    rig.supabase.search_for[PHRASES["limitations"]] = Reply(
+        200, [hit(C4, P1, 0.9, 1), hit(C3, P1, 0.8, 2)]
+    )
     rig.make()
-    assert PROMPTS in sent(rig)
+    assert PROMPTS in sent(rig) and TEXT3 in sent(rig)
 
 
 def test_methods_printed_after_the_references_still_count_as_the_main_text(rig: Rig) -> None:
@@ -503,3 +505,23 @@ def test_normal_prose_with_citations_is_still_sent(rig: Rig) -> None:
     rig.supabase.search_for[PHRASES["data"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
     rig.make()
     assert cited in sent(rig)
+
+
+def test_a_bibliography_that_reads_like_prose_is_still_not_the_lead(rig: Rig) -> None:
+    from litlens_core.cards import reads_as_prose
+    from litlens_core.references import looks_like_references
+
+    chatty_bibliography = (
+        "Kirk et al. Atmospheric retrieval modeling for the sub-Earth in transits observed with "
+        "the telescope. Astrophys. J. 843, 122 (2017). Hu and Gaillard. A narrow loophole in "
+        "habitable atmospheres of rocky planets around cool stars. Nat. Astron. 1, 1-7 (2017). "
+        "Garcia et al. Transmission spectroscopy of cold rocky planets with space telescopes. "
+        "Astron. Astrophys. 665, A1 (2022). Zahnle and Catling. The cosmic shoreline: atmosphere "
+        "retention across the solar system. ApJ 886, 142 (2019). Harris et al. Array programming "
+        "with numbers for scientists. Nature 585, 357-362 (2020)."
+    )
+    assert reads_as_prose(chatty_bibliography) and looks_like_references(chatty_bibliography)
+    rig.supabase.chunk_rows[1]["section"] = "1 Introduction"
+    rig.supabase.chunk_rows[1]["text"] = chatty_bibliography
+    rig.make()
+    assert chatty_bibliography not in sent(rig)
