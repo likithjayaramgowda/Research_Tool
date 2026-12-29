@@ -2,7 +2,9 @@
 
 card@1 made the three sample cards of 2026-12-28 and is kept as it was. card@2 is what the app
 uses: a limitation must be a weakness, a restriction or future work the passage itself presents,
-and must carry a short exact quote so a reader can judge it at a glance.
+and must carry a short exact quote so a reader can judge it at a glance; it also says who did
+what, and keeps scope and conditions (rules 7 and 8, added on 2026-12-29 before any card@2 was
+made, so the version was edited in place).
 """
 
 from __future__ import annotations
@@ -78,7 +80,17 @@ CARD = register(
             "limitations to null. Every limitation sentence MUST contain a short exact quote, "
             "at least three words, copied word for word from the passage that presents it and "
             "put in double quotation marks.\n"
-            "6. Cite only numbers of passages you were given. Never invent a number."
+            "6. Cite only numbers of passages you were given. Never invent a number.\n"
+            "7. Say who does what. Method, data and findings are the authors' own only when the "
+            "passage says the authors did them. A baseline's, a compared system's, an earlier "
+            "study's or a tool's setup is not the authors' method: name whose it is, or leave it "
+            "out. A prompt, template or example printed in an appendix shows how something was "
+            "tried; it is not the authors' method itself.\n"
+            "8. Keep the scope and the conditions. If a passage says something about one case, one "
+            "dataset, one model, one planet, one group or only under an assumption or a "
+            "condition, say that in the sentence; never turn it into a general statement. Do not "
+            "join a number or detail from one passage to a different thing described in another "
+            "unless a passage says they go together."
         ),
         user="Paper: {title}\n\nPassages:\n\n{sources}",
     )

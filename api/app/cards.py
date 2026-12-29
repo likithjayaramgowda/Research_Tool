@@ -11,8 +11,9 @@ order, and why:
                  refunded (ADR 0018). Remaking a card costs another.
  4. read         the paper's lead passage (its abstract, else its first prose passage), and the
                  best three passages for each field from `hybrid_search` limited to this paper
-                 (the method prefers passages outside appendices, by heading; the limitations also
-                 get the passages under a heading that names limitations). The five search
+                 (all but the limitations prefer passages outside appendices, by heading; the
+                 limitations also get the passages under a heading that names limitations; a
+                 passage that is mostly bibliography entries is never sent). The five search
                  phrases are fixed and their vectors are constants, so no embedding call is made.
                  Duplicates go; the text is cut to the source cap in rank order.
  5. write        one structured call (prompt card@2), validated against a schema.
@@ -58,8 +59,10 @@ from litlens_core.cards import (
     outside_appendices,
 )
 from litlens_core.cards.phrases import PHRASES
+from litlens_core.cards.schema import Field
 from litlens_core.cards.vectors import VECTORS
 from litlens_core.llm import LLMError
+from litlens_core.references import looks_like_references
 
 log = logging.getLogger("litlens.cards")
 
@@ -68,8 +71,9 @@ router = APIRouter()
 #: The best passages taken for each field.
 PASSAGES_PER_FIELD = 3
 
-#: The method's search looks at this many, so that passages outside appendices can be preferred.
-METHOD_CANDIDATES = 8
+#: Every field but the limitations looks at this many hits, so that passages outside appendices
+#: (and ones that are not bibliography) can be preferred and three still be found.
+CANDIDATES_PER_FIELD = 8
 
 #: The lead passage is chosen from the paper's first passages, this many.
 LEAD_WINDOW = 12
@@ -89,12 +93,14 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
     """The passages a card is written from: the lead, then each field's best, once each.
 
     The lead is the abstract (or the first passage that reads as prose), not whatever comes
-    first. For the method, passages outside appendices are preferred. Rules: cards/select.py.
+    first. Passages that are mostly bibliography entries are never sent, whatever heading they sit
+    under. For every field but the limitations, passages outside appendices are preferred; the
+    limitations also get the passages under a heading that names limitations. Rules:
+    cards/select.py and references.py.
     """
     paper_id = str(paper["id"])
     collection = str(paper["collection_id"])
     title = str(paper.get("title") or "") or None
-    chosen: list[str] = []
     lead = lead_chunk_id(
         LeadCandidate(
             str(r["id"]),
@@ -103,38 +109,48 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
             str(r["text"]),
         )
         for r in db.paper_start(paper_id, LEAD_WINDOW)
+        if not looks_like_references(str(r["text"]))
     )
-    if lead is not None:
-        chosen.append(lead)
     outline = [
         (str(r["id"]), int(r["ordinal"]), cast("str | None", r.get("section")))
         for r in db.paper_outline(paper_id)
     ]
     appendix = appendix_chunk_ids(outline, title)
+    candidates: dict[Field, list[str]] = {}
     for name in FIELDS:
-        wanted = METHOD_CANDIDATES if name == "method" else PASSAGES_PER_FIELD
         hits = db.hybrid_search(
             PHRASES[name],
             VECTORS[name],
             collection,
-            wanted,
+            PASSAGES_PER_FIELD if name == "limitations" else CANDIDATES_PER_FIELD,
             svc.settings.candidates,
             svc.settings.rrf_k,
             [paper_id],
             None,
         )
-        ranked = [str(hit["chunk_id"]) for hit in hits]
-        if name == "method":
-            ranked = outside_appendices(ranked, appendix, PASSAGES_PER_FIELD)
-        if name == "limitations":
-            # A section called "Limitations" first: a search by meaning can miss it.
-            ranked = [*limitation_chunk_ids(outline), *ranked]
-        for chunk_id in ranked:
+        found = [str(hit["chunk_id"]) for hit in hits]
+        # A section called "Limitations" first: a search by meaning can miss it.
+        candidates[name] = (
+            [*limitation_chunk_ids(outline), *found] if name == "limitations" else found
+        )
+    wanted: set[str] = {c for ids in candidates.values() for c in ids}
+    if lead is not None:
+        wanted.add(lead)
+    if not wanted:
+        return []
+    rows = {str(r["id"]): r for r in db.chunks_with_papers(sorted(wanted))}
+    chosen: list[str] = [lead] if lead is not None and lead in rows else []
+    for name in FIELDS:
+        usable = [
+            c
+            for c in candidates[name]
+            if c in rows and not looks_like_references(str(rows[c]["text"]))
+        ]
+        if name != "limitations":
+            usable = outside_appendices(usable, appendix, PASSAGES_PER_FIELD)
+        for chunk_id in usable:
             if chunk_id not in chosen:
                 chosen.append(chunk_id)
-    if not chosen:
-        return []
-    rows = {str(r["id"]): r for r in db.chunks_with_papers(chosen)}
     sources = [
         Source(
             number=number,
@@ -146,10 +162,7 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
             section=cast("str | None", rows[chunk_id].get("section")),
             paper_title=str(paper.get("title") or "") or None,
         )
-        for number, chunk_id in enumerate(
-            (c for c in chosen if c in rows),
-            start=1,
-        )
+        for number, chunk_id in enumerate(chosen, start=1)
     ]
     return fit_sources(sources, CARD_SOURCE_CHARS)
 

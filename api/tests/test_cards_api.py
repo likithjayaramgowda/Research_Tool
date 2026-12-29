@@ -22,12 +22,14 @@ from app.supabase import Reply
 from litlens_core.answer import AnswerSettings
 from litlens_core.cards import FIELDS
 from litlens_core.cards.phrases import PHRASES
+from litlens_core.cards.schema import Field
 from litlens_core.llm import LLMClient, ProviderRejectedError, RateLimitedError, Request, Usage
 from litlens_core.llm.types import Completion
 
 client = TestClient(app)
 CA = "cccccccc-0000-0000-0000-0000000000aa"
 C4 = "cccccccc-0000-0000-0000-0000000000c4"
+CR = "cccccccc-0000-0000-0000-0000000000cc"
 COLLECTION = "22222222-2222-2222-2222-222222222222"
 TITLE = "Sleep Regularity and Attention"
 #: The paper's abstract: prose, so it is chosen as the lead passage (TEXT1 is its first sentence).
@@ -182,7 +184,7 @@ def test_five_searches_limited_to_this_paper_with_the_fixed_phrases_and_no_embed
     searches = [c.body for c in rig.supabase.made("POST", "/rest/v1/rpc/hybrid_search")]
     assert [s["query_text"] for s in searches] == [PHRASES[name] for name in FIELDS]
     assert all(s["only_papers"] == [P1] and s["collection"] == COLLECTION for s in searches)
-    assert [s["match_count"] for s in searches] == [3, cards.METHOD_CANDIDATES, 3, 3, 3]
+    assert [s["match_count"] for s in searches] == [cards.CANDIDATES_PER_FIELD] * 4 + [3]
     assert all(len(s["query_embedding"]) > 100 for s in searches)
 
 
@@ -343,6 +345,19 @@ def test_the_source_cap_keeps_the_best_ranked_passages(
     assert ABSTRACT in request.messages[1].content and TEXT2 not in request.messages[1].content
 
 
+def appendix_rows() -> list[dict[str, Any]]:
+    """A References heading, then an appendix under "A.1 Prompts" (a letter counts as an appendix
+    only after References or an Appendix heading)."""
+    references = {
+        **chunk_row(CR, P1, "Doe, J. 2020.", 9, TITLE),
+        "ordinal": 8,
+        "section": "References",
+        "is_reference": True,
+    }
+    prompts = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 9, "section": "A.1 Prompts"}
+    return [references, prompts]
+
+
 # ── which passages are sent (slice 3.1, card@2) ─────────────────────────────────────────────
 def sent(rig: Rig) -> str:
     (request,) = rig.provider.seen
@@ -372,8 +387,7 @@ def test_a_paper_with_no_prose_start_sends_only_what_the_searches_found(rig: Rig
 
 
 def test_the_method_prefers_passages_outside_appendices_by_heading(rig: Rig) -> None:
-    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
-    rig.supabase.chunk_rows += [appendix]
+    rig.supabase.chunk_rows += appendix_rows()
     rig.supabase.search_for[PHRASES["method"]] = Reply(
         200, [hit(C4, P1, 0.9, 1), hit(C2, P1, 0.8, 2)]
     )
@@ -382,17 +396,27 @@ def test_the_method_prefers_passages_outside_appendices_by_heading(rig: Rig) -> 
 
 
 def test_the_method_uses_an_appendix_only_when_nothing_else_was_found(rig: Rig) -> None:
-    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
-    rig.supabase.chunk_rows += [appendix]
+    rig.supabase.chunk_rows += appendix_rows()
     rig.supabase.search_for[PHRASES["method"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
     rig.make()
     assert PROMPTS in sent(rig)
 
 
-def test_other_fields_do_not_leave_appendices_out(rig: Rig) -> None:
-    appendix = {**chunk_row(C4, P1, PROMPTS, 20, TITLE), "ordinal": 4, "section": "A.1 Prompts"}
-    rig.supabase.chunk_rows += [appendix]
-    rig.supabase.search_for[PHRASES["data"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+@pytest.mark.parametrize("name", ["question", "data", "findings"])
+def test_question_data_and_findings_also_prefer_passages_outside_appendices(
+    name: Field, rig: Rig
+) -> None:
+    rig.supabase.chunk_rows += appendix_rows()
+    rig.supabase.search_for[PHRASES[name]] = Reply(200, [hit(C4, P1, 0.9, 1), hit(C3, P1, 0.8, 2)])
+    rig.make()
+    assert PROMPTS not in sent(rig) and TEXT3 in sent(rig)
+
+
+def test_the_limitations_do_not_leave_appendices_out_because_a_limitations_section_may_be_one(
+    rig: Rig,
+) -> None:
+    rig.supabase.chunk_rows += appendix_rows()
+    rig.supabase.search_for[PHRASES["limitations"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
     rig.make()
     assert PROMPTS in sent(rig)
 
@@ -438,3 +462,44 @@ def test_the_limitations_passage_goes_before_what_the_search_found(rig: Rig) -> 
     rig.supabase.search_for[PHRASES["limitations"]] = Reply(200, [hit(C3, P1, 0.9, 1)])
     rig.make()
     assert sent(rig).index(text) < sent(rig).index(TEXT3)
+
+
+BIBLIOGRAPHY = (
+    "69-72 (2016). J de Wit, et al., Atmospheric reconnaissance of the habitable-zone planets "
+    "orbiting TRAPPIST-1. Nat. Astron. 1, 1-7 (2017). LJ Garcia, et al., HST/WFC3 transmission "
+    "spectroscopy of the cold rocky planet. Astron. Astrophys. 665, A1 (2022). R Hu, F Gaillard, "
+    "Narrow Loophole for atmospheres. ApJ 886, 142 (2019). KJ Zahnle, The Cosmic Shoreline. "
+    "Astrophys. J. 843, 122 (2017)."
+)
+
+
+def test_a_bibliography_under_any_heading_is_never_sent(rig: Rig) -> None:
+    listing = {**chunk_row(C4, P1, BIBLIOGRAPHY, 9, TITLE), "ordinal": 5, "section": "Discussion"}
+    rig.supabase.chunk_rows += [listing]
+    rig.supabase.search_for[PHRASES["data"]] = Reply(
+        200, [hit(C4, P1, 0.9, 1), hit(C3, P1, 0.8, 2)]
+    )
+    rig.make()
+    assert BIBLIOGRAPHY not in sent(rig) and TEXT3 in sent(rig)
+
+
+def test_a_bibliography_is_not_the_lead_even_if_it_is_the_first_prose_looking_passage(
+    rig: Rig,
+) -> None:
+    rig.supabase.chunk_rows[1]["section"] = "1 Introduction"
+    rig.supabase.chunk_rows[1]["text"] = BIBLIOGRAPHY
+    rig.make()
+    assert BIBLIOGRAPHY not in sent(rig) and TEXT2 in sent(rig)
+
+
+def test_normal_prose_with_citations_is_still_sent(rig: Rig) -> None:
+    cited = (
+        "Recent work on dense retrievers adopts a dual-encoder design (Yih et al., 2011; Lewis "
+        "et al., 2020; Karpukhin et al., 2020), as shown in studies of open-domain question "
+        "answering by Izacard and Grave (2021), and it is the setting we study here."
+    )
+    prose = {**chunk_row(C4, P1, cited, 4, TITLE), "ordinal": 6, "section": "Related Work"}
+    rig.supabase.chunk_rows += [prose]
+    rig.supabase.search_for[PHRASES["data"]] = Reply(200, [hit(C4, P1, 0.9, 1)])
+    rig.make()
+    assert cited in sent(rig)

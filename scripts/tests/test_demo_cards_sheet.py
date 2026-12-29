@@ -145,5 +145,81 @@ def test_students_each_get_no_more_papers_than_a_days_allowance(
         ("T", {"id": f"p{i}"}, []) for i in range(12)
     ]
     tokens = sheet.students_for({}, found)
-    assert [len(c) for c in copied] == [10, 2]
-    assert tokens["p0"] == tokens["p9"] == "token1" and tokens["p10"] == tokens["p11"] == "token2"
+    assert [len(c) for c in copied] == [6, 6]
+    assert tokens["p0"] == tokens["p5"] == "token1" and tokens["p6"] == tokens["p11"] == "token2"
+
+
+def refused(status: int, body: str = "") -> sheet.RefusedError:
+    return sheet.RefusedError(status, body)
+
+
+def scripted(monkeypatch: pytest.MonkeyPatch, *answers: object) -> list[object]:
+    seen: list[object] = []
+    queue = list(answers)
+
+    def request(url: str, **_kw: object) -> object:
+        seen.append(url)
+        answer = queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(sheet, "request", request)
+    return seen
+
+
+def test_a_busy_model_is_waited_out_and_asked_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+    seen = scripted(
+        monkeypatch,
+        refused(429, '{"detail":{"code":"provider_busy"}}'),
+        refused(429, '{"detail":{"code":"provider_busy"}}'),
+        {"status": "made"},
+    )
+    assert sheet.ask_for_card("u", "t", waits.append) == {"status": "made"}
+    assert waits == [sheet.BUSY_WAIT_SECONDS] * 2 and len(seen) == 3
+
+
+def test_a_model_that_stays_busy_gives_a_failed_card_after_the_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    busy = refused(429, "provider_busy")
+    seen = scripted(monkeypatch, *[busy] * (sheet.BUSY_RETRIES + 1))
+    reply = sheet.ask_for_card("u", "t", lambda _s: None)
+    assert reply["status"] == "failed" and "provider_busy" in reply["message"]
+    assert len(seen) == sheet.BUSY_RETRIES + 1
+
+
+@pytest.mark.parametrize(
+    "error", [refused(429, "allowance_spent"), refused(502, "x"), TimeoutError("slow")]
+)
+def test_any_other_trouble_is_a_failed_card_at_once_and_not_retried(
+    error: Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = scripted(monkeypatch, error)
+    waits: list[float] = []
+    assert sheet.ask_for_card("u", "t", waits.append)["status"] == "failed"
+    assert len(seen) == 1 and waits == []
+
+
+def test_a_failed_card_is_drawn_as_failed_not_as_empty_fields() -> None:
+    text = sheet.render_card("T", PAPER, sheet.failed("answered 502"))
+    assert "**FAILED, no card was made:** answered 502" in text and "EMPTY" not in text
+    assert "failed" in sheet.render_overview([("T", PAPER, sheet.failed("x"))])
+
+
+def test_only_the_mostly_bibliography_passages_are_marked_in_the_local_copy() -> None:
+    entries = (
+        "69-72 (2016). J de Wit, et al., Atmospheric reconnaissance of the habitable-zone planets "
+        "orbiting TRAPPIST-1. Nat. Astron. 1, 1-7 (2017). LJ Garcia, et al., HST/WFC3 "
+        "transmission spectroscopy of the cold rocky planet. Astron. Astrophys. 665, A1 (2022). R "
+        "Hu, F Gaillard, Narrow Loophole for atmospheres. ApJ 886, 142 (2019)."
+    )
+    prose = "We study how people work from home, and we find that they like it. " * 4
+    chunks = [
+        {"id": "a", "text": entries, "is_reference": False},
+        {"id": "b", "text": prose, "is_reference": False},
+    ]
+    marked = sheet.with_bibliographies_marked(chunks)
+    assert [c["is_reference"] for c in marked] == [True, False]
+    assert chunks[0]["is_reference"] is False  # the input is not changed

@@ -34,10 +34,12 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
+
+from litlens_core.references import looks_like_references
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "evals")]
@@ -129,6 +131,9 @@ def render_card(
         f"({spent} in all)."
     )
     lines.append("")
+    if reply.get("status") == "failed":
+        lines += [f"**FAILED, no card was made:** {reply.get('message')}", ""]
+        return "\n".join(lines)
     sources = {str(s["chunk_id"]): s for s in _rows(reply.get("sources"))}
     fields = _obj(reply.get("fields"))
     for name in FIELD_NAMES:
@@ -225,7 +230,21 @@ def request(
         ) as reply:
             return json.loads(reply.read() or "null")
     except urllib.error.HTTPError as error:
-        raise SystemExit(f"{url} answered {error.code}: {error.read()[:300]!r}") from error
+        raise RefusedError(error.code, error.read()[:300].decode("utf-8", "replace")) from error
+
+
+class RefusedError(Exception):
+    """The server answered with an error status."""
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__(f"answered {status}: {body}")
+        self.status = status
+        self.body = body
+
+    @property
+    def busy(self) -> bool:
+        """Groq was out of room for a moment (the API says provider_busy): worth waiting for."""
+        return self.status == 429 and "provider_busy" in self.body
 
 
 def export_papers() -> list[tuple[str, Row, list[Row]]]:
@@ -274,9 +293,10 @@ def new_student(status: Mapping[str, str]) -> tuple[str, str]:
     return token, str(made[0]["id"])
 
 
-#: A signed-in student may make this many cards a day (the real allowance), so each student here
-#: gets no more than that many papers.
-CARDS_A_STUDENT = 10
+#: A signed-in student may make 10 cards a day (the real allowance) and every try, even a refused
+#: one that was already charged, spends one; so each student here gets only this many papers and
+#: keeps spare tries for the ones Groq makes busy.
+CARDS_A_STUDENT = 6
 
 
 def students_for(
@@ -293,6 +313,15 @@ def students_for(
     return tokens
 
 
+def with_bibliographies_marked(chunks: Sequence[Row]) -> list[Row]:
+    """The passages with `is_reference` set on those that are mostly bibliography entries, as the
+    worker now does for new papers. Only this local copy is changed, never hosted."""
+    return [
+        {**c, "is_reference": True} if looks_like_references(str(c["text"])) else dict(c)
+        for c in chunks
+    ]
+
+
 def copy_into_library(collection: str, found: Sequence[tuple[str, Row, list[Row]]]) -> None:
     """Put the exported papers and passages into the student's library, in the local database."""
     import corpus
@@ -303,7 +332,7 @@ def copy_into_library(collection: str, found: Sequence[tuple[str, Row, list[Row]
             # A copy left by an earlier run goes first (its cards and passages go with it).
             f"begin; delete from public.papers where id = '{paper['id']}'; "
             + corpus.insert_sql("papers", [mine])
-            + (corpus.insert_sql("chunks", chunks) if chunks else "")
+            + (corpus.insert_sql("chunks", with_bibliographies_marked(chunks)) if chunks else "")
             + " commit;"
         )
 
@@ -331,10 +360,48 @@ def start_api(status: Mapping[str, str], dry_run: bool) -> subprocess.Popen[byte
         try:
             if request(f"http://127.0.0.1:{PORT}/api/v1/health", timeout=3):
                 return api
-        except (SystemExit, OSError):
+        except (RefusedError, OSError):
             time.sleep(1)
     api.terminate()
     raise SystemExit("the API did not start")
+
+
+#: How many times a card is tried again when Groq is busy, and how long to wait before each.
+BUSY_RETRIES = 3
+BUSY_WAIT_SECONDS = 90
+
+
+def failed(message: str) -> Row:
+    """A reply that stands for a card that could not be made, so the run carries on."""
+    return {
+        "status": "failed",
+        "message": message,
+        "model": None,
+        "prompt_version": None,
+        "sources_sent": 0,
+        "removed": 0,
+        "usage": None,
+        "fields": {},
+        "sources": [],
+    }
+
+
+def ask_for_card(
+    url: str, token: str, sleep: Callable[[float], None] = time.sleep, retries: int = BUSY_RETRIES
+) -> Row:
+    """Ask for one card. A busy model is waited out and asked again; anything else that goes wrong
+    becomes a `failed` reply, so one bad card never ends the night."""
+    for attempt in range(retries + 1):
+        try:
+            return cast(Row, request(url, body={}, headers={"authorization": f"Bearer {token}"}))
+        except RefusedError as error:
+            if error.busy and attempt < retries:
+                sleep(BUSY_WAIT_SECONDS)
+                continue
+            return failed(str(error))
+        except OSError as error:  # a timeout or a dropped connection
+            return failed(f"no answer: {error}")
+    return failed("gave up")  # unreachable; keeps the return type honest
 
 
 def total_tokens(replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str, Any]]]) -> int:
@@ -371,6 +438,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="the scripted model: no Groq")
     parser.add_argument("--render-only", action="store_true", help="draw the sheet again")
     parser.add_argument("--verdicts", type=Path, help="JSON: paper id -> {'findings.2': verdict}")
+    parser.add_argument("--resume", action="store_true", help="skip papers already done")
     parser.add_argument("--replies", type=Path, default=REPLIES)
     parser.add_argument("--out", type=Path, default=SHEET)
     args = parser.parse_args(argv)
@@ -398,19 +466,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     found = export_papers()
     tokens_of = students_for(status, found)
     api = start_api(status, args.dry_run)
-    made: list[tuple[str, Row, Row]] = []
+    made: list[tuple[str, Row, Row]] = (
+        [m for m in load_replies(args.replies) if m[2].get("status") != "failed"]
+        if args.resume and args.replies.exists()
+        else []
+    )
+    done = {str(paper["id"]) for _t, paper, _r in made}
     try:
         for i, (topic, paper, _chunks) in enumerate(found):
+            if str(paper["id"]) in done:
+                continue
             used = max(ledger.used().values(), default=0)
             if not args.dry_run and not room_for_a_card(used, runner.MAX_TOKENS_A_RUN):
                 print(f"stopped: {used} tokens used in 24 hours; the cap leaves no room for a card")
                 break
             if i and not args.dry_run:
                 time.sleep(PAUSE_SECONDS)
-            reply = request(
+            reply = ask_for_card(
                 f"http://127.0.0.1:{PORT}/api/v1/papers/{paper['id']}/card",
-                body={},
-                headers={"authorization": f"Bearer {tokens_of[str(paper['id'])]}"},
+                tokens_of[str(paper["id"])],
             )
             usage = _obj(reply.get("usage"))
             tokens = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
@@ -425,7 +499,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(draw(made, verdicts, when))
     print(f"wrote {args.out}")
-    return 0
+    return (
+        0
+        if all(r.get("status") != "failed" for _t, _p, r in made) and len(made) == len(found)
+        else 1
+    )
 
 
 if __name__ == "__main__":

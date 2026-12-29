@@ -6,6 +6,11 @@ that shares a passage with the author block, and a paper that prints all its tex
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from litlens_core.cards import (
@@ -115,18 +120,13 @@ def test_a_paper_with_no_prose_has_no_lead() -> None:
         "APPENDIX",
         "Appendix S4 TEAOR industry",
         'Web Appendix for "A new equilibrium"',
-        "A Appendix",
-        "A.1 Fine-tuning Configuration",
-        "A. DATA REDUCTION",
-        "B.1 Screening Survey Results",
-        "D Offline Indexing",
         "S2.1 Summary statistics",
         "Supporting Information",
         "Supplementary Methods",
         "Table S2. False positive assessment",
     ],
 )
-def test_headings_that_open_an_appendix(heading: str) -> None:
+def test_headings_that_say_by_themselves_that_an_appendix_starts(heading: str) -> None:
     assert is_appendix_heading(heading)
 
 
@@ -146,14 +146,20 @@ def test_headings_that_open_an_appendix(heading: str) -> None:
         "Limitations",
         "7 Limitations",
         "Data Availability",
+        # a single letter says nothing by itself: it depends on where it is
+        "A.1 Fine-tuning Configuration",
+        "A Simple Baseline",
+        "D Offline Indexing",
+        "I. INTRODUCTION",
+        "V. RESULTS",
     ],
 )
-def test_headings_that_do_not(heading: str | None) -> None:
+def test_headings_that_do_not_say_so_by_themselves(heading: str | None) -> None:
     assert not is_appendix_heading(heading)
 
 
 def test_a_heading_equal_to_the_papers_title_is_never_an_appendix() -> None:
-    title = "A Water-Rich Atmosphere on a Rocky Planet"
+    title = "Appendix of a Paper"
     assert not is_appendix_heading(title, title) and is_appendix_heading(title)
     assert not is_appendix_heading(title.upper(), f"  {title} ")
 
@@ -179,7 +185,8 @@ def test_an_appendix_after_methods_after_references_starts_only_at_its_own_headi
 
 
 def test_a_chunk_without_a_heading_inside_an_appendix_stays_inside() -> None:
-    assert appendix_chunk_ids(outline("Results", "A.1 Prompts", None, None)) == {"c1", "c2", "c3"}
+    rows = outline("Results", "References", "A.1 Prompts", None, None)
+    assert appendix_chunk_ids(rows) == {"c2", "c3", "c4"}
     assert appendix_chunk_ids(outline("Results", None, "Discussion")) == set()
 
 
@@ -189,10 +196,117 @@ def test_rows_are_read_in_ordinal_order_whatever_order_they_come_in() -> None:
 
 
 def test_the_papers_title_as_a_heading_does_not_open_an_appendix() -> None:
-    title = "A Survey of Methods"
+    title = "Appendix Methods Compared"
     rows = [("c0", 0, title), ("c1", 1, title)]
     assert appendix_chunk_ids(rows, title) == set()
-    assert appendix_chunk_ids(rows) == {"c0", "c1"}  # without the title it would look like "A ..."
+    assert appendix_chunk_ids(rows) == {"c0", "c1"}  # without the title it reads as an appendix
+
+
+# ── a single letter: only after References or an Appendix heading, or in a run A, B, C ───────
+def test_roman_numbered_main_headings_are_never_an_appendix() -> None:
+    rows = outline(
+        "I. INTRODUCTION", "II. METHOD", "A. Data", "B. Model", "III. RESULTS", "A. Setup",
+        "B. Findings", "IV. CONCLUSION", "V. RESULTS", "REFERENCES",
+    )  # fmt: skip
+    assert appendix_chunk_ids(rows) == set()
+
+
+def test_a_roman_main_heading_without_a_full_stop_is_main_before_the_references() -> None:
+    assert appendix_chunk_ids(outline("I Introduction", "II Method", "V Results")) == set()
+
+
+def test_the_letter_i_after_the_references_is_an_appendix_letter_not_a_roman_numeral() -> None:
+    rows = outline("1 Intro", "References", "H Limitations", "I Potential Negative Impact")
+    assert appendix_chunk_ids(rows) == {"c2", "c3"}
+
+
+def test_a_roman_heading_with_a_full_stop_ends_an_appendix_run() -> None:
+    rows = outline("Results", "References", "A Details", "B More", "V. RESULTS", "text")
+    assert appendix_chunk_ids(rows) == {"c2", "c3"}
+
+
+def test_a_lone_a_in_a_paper_without_numbers_is_not_an_appendix() -> None:
+    rows = outline("Introduction", "A Simple Baseline", "Results", "Conclusion", "References")
+    assert appendix_chunk_ids(rows) == set()
+
+
+def test_a_lone_a_after_the_references_is_an_appendix() -> None:
+    rows = outline("Introduction", "Results", "References", "A Simple Baseline", "text")
+    assert appendix_chunk_ids(rows) == {"c3", "c4"}
+
+
+def test_a_lone_a_after_an_appendix_heading_is_an_appendix() -> None:
+    rows = outline("Introduction", "Results", "Appendix", "A Simple Baseline", "B Prompts")
+    assert appendix_chunk_ids(rows) == {"c2", "c3", "c4"}
+
+
+def test_letters_in_order_after_the_main_sections_are_an_appendix_even_with_no_references() -> None:
+    rows = outline("1 Intro", "2 Results", "A Details", "A.1 Prompts", "B More", "C Even more")
+    assert appendix_chunk_ids(rows) == {"c2", "c3", "c4", "c5"}
+
+
+@pytest.mark.parametrize(
+    "headings",
+    [
+        ("Introduction", "A Simple Baseline", "A Second Baseline", "B Third", "Results"),
+        ("1 Intro", "A. Data", "B. Model", "2 Results", "A. Setup", "B. Findings"),
+        ("A Details", "B More"),  # nothing came before it
+    ],
+)
+def test_letters_that_do_not_run_in_order_after_the_main_sections_are_not_an_appendix(
+    headings: tuple[str, ...],
+) -> None:
+    assert appendix_chunk_ids(outline(*headings)) == set()
+
+
+def test_letters_alone_with_no_b_are_not_a_run() -> None:
+    assert appendix_chunk_ids(outline("Intro", "A Details", "A Details", "Results")) == set()
+
+
+def test_one_heading_over_many_passages_counts_once_in_a_run() -> None:
+    rows = outline("1 Intro", "A. DATA", "A. DATA", "A. DATA", "A.1. Sub", "B. More", "C. Stats")
+    assert appendix_chunk_ids(rows) == {"c1", "c2", "c3", "c4", "c5", "c6"}
+
+
+# ── the 30 demo papers' real headings ───────────────────────────────────────────────────────
+DEMO = json.loads((Path(__file__).parent / "data" / "demo_outlines.json").read_text())
+
+
+def demo_rows(paper: dict[str, Any]) -> list[tuple[str, int, str | None]]:
+    rows: list[tuple[str, int, str | None]] = []
+    for section, count in paper["runs"]:
+        rows += [(str(len(rows) + i), len(rows) + i, section) for i in range(count)]
+    return rows
+
+
+def test_there_are_thirty_demo_papers_with_their_real_headings() -> None:
+    assert len(DEMO) == 30 and sum(sum(n for _s, n in p["runs"]) for p in DEMO) == 2052
+
+
+@pytest.mark.parametrize("paper", DEMO, ids=[p["title"][:30] for p in DEMO])
+def test_each_demo_paper_has_the_appendix_it_has(paper: dict[str, Any]) -> None:
+    # RAGBench numbers its appendix "7.1 ..." after the references: not found, by design (it
+    # looks like a main section), so its count is 0 and the method simply has no appendix to avoid.
+    assert len(appendix_chunk_ids(demo_rows(paper), paper["title"])) == paper["appendix"]
+
+
+@pytest.mark.parametrize("paper", DEMO, ids=[p["title"][:30] for p in DEMO])
+def test_no_numbered_main_section_of_a_demo_paper_is_ever_an_appendix(
+    paper: dict[str, Any],
+) -> None:
+    rows = demo_rows(paper)
+    inside = appendix_chunk_ids(rows, paper["title"])
+    main = re.compile(r"^\d+(?:\.\d+)*\.?\s+[A-Za-z]")
+    for chunk_id, _ordinal, heading in rows:
+        if chunk_id in inside and heading and main.match(heading):
+            raise AssertionError(f"{heading!r} is a numbered heading but counts as appendix")
+
+
+def test_the_demo_papers_with_roman_or_lettered_subsections_lose_nothing() -> None:
+    # TRAPPIST-1 c and High Tide letter their appendices "A.", "B."; the rest of each paper is main.
+    for title, expected in (("Potential Atmospheric", 11), ("High Tide", 25)):
+        paper = next(p for p in DEMO if p["title"].startswith(title))
+        assert paper["appendix"] == expected
 
 
 # ── preferring passages outside appendices ──────────────────────────────────────────────────

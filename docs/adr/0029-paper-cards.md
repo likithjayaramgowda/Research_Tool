@@ -19,18 +19,29 @@ model-written claim about a paper, so it gets the same distrust as an answer.
    global ceiling (`quota_settings.paper_card_weight`). Charged once before the model call; no refunds
    (ADR 0018), even when every field comes back empty. It shares the one-question-in-flight slot.
    Remaining count is returned in `activity.paper_cards`.
-4. **Passages.** A lead passage, plus the top 3 per field from `hybrid_search` limited to that paper.
-   The lead is the passage under a section named Abstract, else the first passage that reads as prose
-   (never an author list); the sample cards of 2026-12-28 showed that "first passage" is often
-   front matter. For the method, 8 candidates are taken and passages outside appendices are preferred;
-   an appendix is found by its heading (`Appendix`, `A.1`, `S2.1` …) and the passages after it, never by
-   sitting after the References, because some journals print the Methods there. Rules and tests:
-   `litlens_core/cards/select.py`. The limitations field also gets the first two passages under a
-   heading that names limitations (Limitations, Threats to Validity, Future Work), because a search by
-   meaning does not find a section that only says what the limits are. The five search phrases are fixed, so their vectors are shipped as constants
+4. **Passages.** A lead passage, plus the best hits per field from `hybrid_search` limited to that
+   paper (8 candidates, 3 kept). Rules and tests: `litlens_core/cards/select.py`, `references.py`.
+   - The lead is the passage under a section named Abstract, else the first passage that reads as
+     prose (never an author list); the sample cards of 2026-12-28 showed that "first passage" is often
+     front matter.
+   - For every field but the limitations, passages outside appendices are preferred; an appendix is
+     used only if nothing else was found. An appendix is found by heading: `Appendix`/`Supplementary`/
+     `S2.1`, or a single letter ("A.1", "D Offline Indexing") that comes after a References or Appendix
+     heading, or that starts a run of letters in order (A, then B or A.2) with no numbered or Roman main
+     heading after it. Roman numerals before the References ("I. INTRODUCTION", "V. RESULTS") are main
+     headings. Position after the References is never used on its own, because some journals print the
+     Methods there. Known miss: RAGBench numbers its appendix "7.1 ..." after the references.
+   - The limitations also get the first two passages under a heading that names limitations
+     (Limitations, Threats to Validity, Future Work), because a search by meaning misses a section that
+     only says what the limits are, and they are not kept out of appendices for the same reason.
+   - A passage that is mostly bibliography entries is never sent, whatever heading it sits under
+     (`looks_like_references`: most 20-word windows hold an entry ending such as "ApJ 886, 142 (2019)",
+     an arXiv number or a DOI, and few everyday words; prose with citations, author lists and half-and-
+     half passages are not matched). The worker now also flags such passages for new papers
+     (`mark_bibliographies`); papers already stored are not changed.
+   The five search phrases are fixed, so their vectors are shipped as constants
    (`litlens_core/cards/vectors.py`, made by `scripts/embed_card_phrases.py`); a test checks the model
-   name and a digest of the phrases, so changing either without regenerating fails. Deduplicated and
-   cut at 18,000 characters.
+   name and a digest of the phrases. Deduplicated and cut at 18,000 characters.
 5. **One structured call**, prompt `card@2` (card@1 made the first sample cards and is kept),
    validated by Pydantic: each field is null or a list of
    sentences with source numbers. `structured()` gained a `max_tokens` argument (1,000 for cards).
@@ -40,7 +51,9 @@ model-written claim about a paper, so it gets the same distrust as an answer.
    existing quote check verifies: it does not prove the passage calls it a limitation, but lets a
    reader judge at a glance. The prompt says a limitation is only a weakness, a restriction in scope
    or future work the passage itself presents (a robustness check or a weaker result for one group
-   is a finding), and to leave the field empty if unsure; no word-matching check, because it would
+   is a finding), and to leave the field empty if unsure. It also says who did what (a baseline's or
+   another system's setup, or a prompt example in an appendix, is not the authors' method) and to keep
+   scope and conditions (what holds for one case, dataset or assumption is not made general); no word-matching check, because it would
    drop real limitations that use other words. Failing sentences are removed; a field with none left is empty. If every field is
    empty nothing is saved and the reply says so.
 7. **Saving** with the student's own token. Owner-only insert and update policies on `paper_cards`

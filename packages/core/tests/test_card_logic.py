@@ -77,6 +77,13 @@ def test_the_prompt_is_registered_as_card_two_and_names_the_rules() -> None:
     for must in ("ONLY", "null", "number you write", "future work", "robustness check"):
         assert must in CARD.system
     assert "MUST contain a short exact quote" in CARD.system
+    for rule in (
+        "Say who does what",
+        "not the authors' method",
+        "Keep the scope and the conditions",
+    ):
+        assert rule in CARD.system
+    assert "one planet" in CARD.system and "never turn it into a general statement" in CARD.system
     system, user = CARD.render(title="A Paper", sources="[1] text")
     assert system.role == "system" and "A Paper" in user.content and "[1] text" in user.content
 

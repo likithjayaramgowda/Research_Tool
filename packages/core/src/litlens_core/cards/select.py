@@ -78,20 +78,71 @@ _APPENDIX_WORD = re.compile(
     r"|^table\s+s\d",
     re.IGNORECASE,
 )
-#: "A.1 Prompts", "B. DATA REDUCTION", "S2.1 Summary", "D Offline Indexing": a letter that
-#: numbers an appendix section, then its title.
-_APPENDIX_LETTER = re.compile(r"^(?:[A-Z]\.\d|S\d+(?:\.\d+)?\b|[A-Z][.:]?\s+[A-Z])")
+#: "S2.1 Summary statistics": a supplement's own numbering.
+_SUPPLEMENT_NUMBER = re.compile(r"^S\d+(?:\.\d+)*\b")
+#: A heading that begins with one capital letter: "A.1 Prompts", "B. DATA REDUCTION", "D Offline".
+_LETTER = re.compile(r"^([A-Z])(?:\.(\d+))?[.:]?\s+\S")
+#: "I. INTRODUCTION", "V. RESULTS": a Roman numeral with its full stop, a main heading.
+_ROMAN_DOT = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X{1,3})\.\s+\S")
+#: The same without the full stop: "I Introduction" is a Roman main heading.
+_ROMAN = re.compile(r"^(?:I{1,3}|IV|VI{0,3}|IX|X{1,3})[.:]?\s+\S")
+_REFERENCES_HEADING = re.compile(
+    r"^(?:\d+[.)]?\s*)?(?:references?|bibliography|works\s+cited|literature\s+cited)\b",
+    re.IGNORECASE,
+)
 #: A numbered main heading ("5 Results", "4.1. Method"): it ends an appendix's run.
 _NUMBERED = re.compile(r"^\d+(?:\.\d+)*\.?\s+\S")
 
 
 def is_appendix_heading(section: str | None, title: str | None = None) -> bool:
-    """Does this heading open an appendix or supplement? A heading equal to the paper's own title
-    never does ("A New Equilibrium" is not appendix A)."""
+    """Does this heading say, by itself, that an appendix or supplement starts? A heading equal to
+    the paper's own title never does. A single letter ("A Details", "I. Introduction") says nothing
+    by itself: whether it numbers an appendix depends on where it is (see `appendix_chunk_ids`)."""
+    heading = _clean_heading(section, title)
+    return bool(heading and (_APPENDIX_WORD.match(heading) or _SUPPLEMENT_NUMBER.match(heading)))
+
+
+def _clean_heading(section: str | None, title: str | None) -> str:
     heading = (section or "").strip()
-    if not heading or (title and heading.casefold() == title.strip().casefold()):
-        return False
-    return bool(_APPENDIX_WORD.match(heading) or _APPENDIX_LETTER.match(heading))
+    return "" if title and heading.casefold() == title.strip().casefold() else heading
+
+
+def _lettered_run_from(
+    rows: Sequence[tuple[str, int, str | None]], title: str | None
+) -> int | None:
+    """Where an appendix numbered A, B, C … starts, when it is not marked any other way.
+
+    The letters must run in order: an "A" (or "A.1") after at least one other heading, then a "B"
+    or an "A.2", with no second "A", and no numbered or Roman main heading after the first "A"
+    (the subsections "A. Data", "B. Model" of a paper with Roman main headings fail that).
+    """
+    letters: list[tuple[int, str, int | None]] = []
+    firsts: int | None = None
+    previous = ""
+    for position, (_id, ordinal, section) in enumerate(rows):
+        heading = _clean_heading(section, title)
+        new_heading, previous = heading != previous, heading  # many passages share one heading
+        found = _LETTER.match(heading) if heading and new_heading else None
+        if found and not (_ROMAN_DOT.match(heading) and found.group(1) in "IVX"):
+            number = int(found.group(2)) if found.group(2) else None
+            letters.append((ordinal, found.group(1), number))
+            if firsts is None and found.group(1) == "A" and number in (None, 1):
+                firsts = position
+    if firsts is None or not any(_clean_heading(r[2], title) for r in rows[:firsts]):
+        return None
+    start = rows[firsts][1]
+    after = [row for row in letters if row[0] >= start]
+    continues = any(
+        letter == "B" or (letter == "A" and number is not None and number >= 2)
+        for _o, letter, number in after
+    )
+    plain_as = sum(1 for _o, letter, number in after if letter == "A" and number is None)
+    main_after = any(
+        _NUMBERED.match(h) or _ROMAN_DOT.match(h)
+        for _i, o, section in rows
+        if o > start and (h := _clean_heading(section, title))
+    )
+    return start if continues and plain_as <= 1 and not main_after else None
 
 
 def appendix_chunk_ids(
@@ -99,18 +150,37 @@ def appendix_chunk_ids(
 ) -> set[str]:
     """The passages inside an appendix, from (chunk id, ordinal, heading) rows of one paper.
 
-    An appendix starts at a heading that says so and runs through the passages after it, whose
-    own headings can be anything ("Instructions", "Demonstrations"), until a numbered main
-    heading. Where it sits in the file does not matter: a "Methods" printed after the References
-    is not in an appendix unless an appendix heading came before it.
+    An appendix starts at a heading that says so ("Appendix", "Supplementary", "S2.1"), or at a
+    single-letter heading ("A.1 Prompts", "D Offline Indexing") that comes after a References or
+    an appendix heading, or that starts a run of letters in order (see `_lettered_run_from`). Its
+    passages run on through headings of any kind ("Instructions", "Demonstrations") until a
+    numbered or Roman main heading ("5 Results", "V. RESULTS"). Roman numerals before the
+    References are main headings, never appendix letters. Where a passage sits in the file does not
+    matter: a "Methods" printed after the References is not in an appendix unless an appendix
+    heading came before it.
     """
+    rows = sorted(outline, key=lambda row: row[1])
+    run_from = _lettered_run_from(rows, title)
     inside: set[str] = set()
-    in_appendix = False
-    for chunk_id, _ordinal, heading in sorted(outline, key=lambda row: row[1]):
-        if is_appendix_heading(heading, title):
-            in_appendix = True
-        elif in_appendix and heading and _NUMBERED.match(heading.strip()):
-            in_appendix = False
+    in_appendix = seen_references = seen_word = False
+    for chunk_id, ordinal, section in rows:
+        heading = _clean_heading(section, title)
+        starts = False
+        if heading:
+            if _REFERENCES_HEADING.match(heading):
+                seen_references = True
+            if _APPENDIX_WORD.match(heading):
+                seen_word = True
+            late = seen_references or seen_word or in_appendix
+            if is_appendix_heading(heading):
+                starts = True
+            elif _LETTER.match(heading) and not _ROMAN_DOT.match(heading):
+                roman = bool(_ROMAN.match(heading))
+                starts = late if roman else late or (run_from is not None and ordinal >= run_from)
+            if starts:
+                in_appendix = True
+            elif in_appendix and (_NUMBERED.match(heading) or _ROMAN_DOT.match(heading)):
+                in_appendix = False
         if in_appendix:
             inside.add(chunk_id)
     return inside

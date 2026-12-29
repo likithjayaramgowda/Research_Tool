@@ -16,11 +16,12 @@ import logging
 import statistics
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast
 
 from litlens_core.chunking import Chunk, Chunker, TokenCounter
 from litlens_core.document import Author, ParsedDocument, Parser, Progress
+from litlens_core.references import looks_like_references
 from litlens_worker.arxiv import ArxivLookup, ArxivRecord, NoLookup, find_arxiv_id
 from litlens_worker.embedder import Embedder
 from litlens_worker.errors import PaperGoneError, Reason, RefusedError
@@ -41,6 +42,15 @@ class Outcome:
     cited_by_demo: bool = False
     #: Numbers for the logs and the slice report.
     stats: dict[str, Any] = field(default_factory=dict[str, Any])
+
+
+def mark_bibliographies(chunks: list[Chunk]) -> list[Chunk]:
+    """Also flag as references the passages that are mostly bibliography entries, whatever heading
+    they sit under (the chunker flags only the References sections)."""
+    return [
+        replace(c, is_reference=True) if not c.is_reference and looks_like_references(c.text) else c
+        for c in chunks
+    ]
 
 
 def chunk_row(chunk: Chunk, vector: list[float], model: str, chunker_version: str) -> Row:
@@ -200,7 +210,7 @@ class Pipeline:
         parse_seconds = time.perf_counter() - parse_started
 
         self._set(paper_id, {"status": "chunking", "progress": 60})
-        chunks = self.chunker.chunk(document.blocks, self.count)
+        chunks = mark_bibliographies(self.chunker.chunk(document.blocks, self.count))
         if not chunks:
             raise RefusedError("no_text")
 
