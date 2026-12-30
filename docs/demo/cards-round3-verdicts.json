@@ -1,0 +1,46 @@
+{
+"a867f203-3dc5-5c47-8b99-f314bf39da27": {
+ "question.1": "supported. The abstract names the three dimensions.",
+ "method.1": "supported. Three inputs and three stages as the passage says; PPI uses the human preference validation set.",
+ "findings.1": "supported. 'Across all the explored datasets' and both tau gaps (0.065, 0.132, against RAGAS) are in the passage.",
+ "findings.2": "supported. AIS, within 2.5 accuracy points, 200 annotated datapoints.",
+ "limitations.1": "supported. The quote is exact; expertise 'may' be required, as worded.",
+ "limitations.2": "supported. The 32GB quote is exact and all datasets are English; 'limiting applicability to other languages' is the sentence's reading of the call for future work, close to the text."
+},
+"63617363-2e2a-52c3-9417-1d6409f083bf": {
+ "question.1": "supported. The abstract says the retrieval unit choice impacts retrieval and downstream tasks.",
+ "method.1": "supported. A finetuned Propositionizer turns passages into propositions.",
+ "method.2": "supported. Five open-domain QA datasets, passage retrieval and downstream QA.",
+ "data.1": "supported. Dump of 2021-10-13; 256,885,003 propositions in Table 1.",
+ "data.2": "partly. Five datasets is in the cited passage, but the five names are not; they are in the Findings 1 table (NQ, TQA, WebQ, SQuAD, EQ). The sentence cites the wrong passage for the names. The support check (qwen) flagged exactly this.",
+ "findings.1": "supported. The abstract and the retrieval tables show propositions ahead of passages in recall and in QA.",
+ "findings.2": "supported. +4.1 is the largest of the four EM@500 gains (SimCSE)."
+},
+"7ac8369c-3938-5e1e-8d46-39b35b52a121": {
+ "question.1": "supported. 'First comprehensive, large-scale benchmark' and the TRACe framework are in the abstract.",
+ "method.1": "partly. Twelve datasets (table rows) and two responses per input are right, but CUAD got one response only (Claude 3 Haiku), so 'two per input' is too wide. The three label names are not in the cited passages. Both checking models wanted this removed.",
+ "method.2": "supported. The abstract: 'we formalize the TRACe evaluation framework: a set of explainable and actionable RAG evaluation metrics applicable across all RAG domains'.",
+ "data.1": "not supported. 100k examples and five domains are in the abstract, but '78k documents and 12k queries' is a misreading: the Total row of the table is 78k / 12k / 11k, which are the train, dev and test counts, not documents and queries. Neither checking model caught this one.",
+ "findings.1": "supported. The abstract says exactly this."
+},
+"d97be721-53ff-5bfe-8882-6e7510815177": {
+ "question.1": "supported. The abstract proposes a fine-grained evaluation framework for diagnosis.",
+ "method.1": "partly. Diagnostic metrics for retriever and generator are in the passages. 'Combines a benchmark with rich annotations' is not in the cited passage; the table caption elsewhere describes a repurposed benchmark.",
+ "data.1": "supported. The Table 1 caption: ten domains, 4,162 questions, document counts differ.",
+ "findings.1": "supported. The abstract and Table 2 (RAGChecker above every baseline).",
+ "limitations.1": "supported. The quote is exact."
+},
+"b2ebad44-cda5-548c-98c6-084d317748ee": {
+ "question.1": "supported. Adaptive retrieval plus self-reflection to improve factuality, per the abstract.",
+ "method.1": "supported. The generator is trained on text with reflection tokens put in by the critic; inference retrieves on demand.",
+ "data.1": "supported. 150k pairs, Open-Instruct plus knowledge-intensive sets, Llama2 7B and 13B.",
+ "findings.1": "supported. The abstract names ChatGPT, retrieval-augmented Llama2-chat and the three task kinds.",
+ "findings.2": "partly. The passage says S&P scores were higher on short-form PopQA (than on the long-form set), and that the token predictions were 'mostly aligned' with annotators. The sentence reads like a comparison with other systems, which the passage does not make."
+},
+"2455f87d-a138-5bb0-b19c-69095eabfbb6": {
+ "question.1": "supported. The research question is quoted in the passage.",
+ "method.1": "partly. Three case studies are in the passages (Cognitive Reviewer, AI Tutor, BioASQ) and the domains follow from them. 'Experience report' is not in the cited passages. Both checking models wanted this removed.",
+ "findings.1": "supported. FP1 to FP7 are listed; missing content, missed top-ranked documents and incomplete answers are among them.",
+ "findings.2": "supported. The table row: larger context enabled more accurate responses (8K vs 4K), AI Tutor."
+}
+}

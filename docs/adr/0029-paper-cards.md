@@ -74,3 +74,14 @@ model-written claim about a paper, so it gets the same distrust as an answer.
 - The demo shows the Paper cards tab only for a topic with published cards, which a person reads first.
 - Not yet verified: Groq's strict structured output with this schema (nullable fields) had not been
   run against the real service when this was written.
+
+## Addendum, 2026-12-30: the second-model support check was measured and not adopted
+
+Measured on the 75 card@2 sentences against the owner's verdicts (19 to remove, 56 to keep), rule
+fixed beforehand (catch at least 10 of 19, wrongly remove at most 6 of 56): gpt-oss-20b caught 5 and
+wrongly removed 7; qwen3.8-27b caught 13 and wrongly removed 8. Neither passes, so no check is wired
+into `api/app/cards.py` and no second round was run on the same 75. `cards/support.py` and the
+measuring scripts stay in the repo, unused by the API, so the measurement can be repeated. card@3
+(the tightened prompt) stands on its own; the six drafts are in `docs/demo/cards-final-sheet.md`.
+The check also missed the one clear error in the six drafts (RAGBench Data 1: train/dev/test counts
+read as documents and queries).
