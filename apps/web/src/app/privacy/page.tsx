@@ -48,6 +48,15 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     ],
   },
   {
+    id: "find-papers",
+    heading: "Finding papers",
+    paragraphs: [
+      // D44
+      "When you use Find papers, the words you type are sent to OpenAlex and, if it does not answer, to arXiv. Similar papers sends a paper's DOI or arXiv ID, not your words, to Semantic Scholar. Each handles what it receives under its own terms and privacy policy. The sources receive your search without your name or account. A search is kept for a day so that the same search is not repeated, and what is kept does not say who made it. LitLens does not log what you type.",
+      "Adding a paper downloads its PDF from arXiv or OpenAlex to your private library, where it is handled like a file you uploaded. LitLens never uses a search result to answer a question.",
+    ],
+  },
+  {
     id: "bots",
     heading: "Checking that you are a person",
     paragraphs: [

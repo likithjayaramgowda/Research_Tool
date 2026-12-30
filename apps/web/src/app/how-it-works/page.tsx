@@ -41,6 +41,19 @@ export default function HowItWorksPage() {
           </p>
         </Section>
 
+        <Section id="find" title={draft("Finding papers is not the same as answering")}>
+          <p className="reading">
+            {draft(
+              "Find papers searches OpenAlex, and arXiv if OpenAlex does not answer. A result is only a pointer: it is never used to answer a question. A paper counts only once it is in your library and has been read like an upload.",
+            )}
+          </p>
+          <p className="reading mt-3">
+            {draft(
+              "LitLens keeps a copy only when the paper's licence is CC BY, CC BY-SA or CC0, checked again at the source when you add it. For everything else, and whenever the licence is not stated, you get a link to open the paper at its source, where you can download it and upload it yourself. Similar papers comes from Semantic Scholar. Results come from OpenAlex, arXiv and Semantic Scholar.",
+            )}
+          </p>
+        </Section>
+
         <Section id="scope" title={draft("What topics and @-mentions do")}>
           <p className="reading">
             {draft(
