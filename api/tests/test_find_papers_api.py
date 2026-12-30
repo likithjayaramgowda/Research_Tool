@@ -1,0 +1,584 @@
+"""Find papers (D44): search, fallback, cache, the licence rule and the download safety rules.
+
+The sources are answered from recorded-shape samples (no network, no keys): a `Net` stands in for
+`http_fetch` and keeps every request, so a test can say what was and was not asked.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import pytest
+from fake_supabase import ANON_KEY, COLLECTION, URL, USER, FakeSupabase
+from fastapi.testclient import TestClient
+
+from app import find_papers
+from app.errors import ERRORS, all_codes
+from app.fetch import Fetched, FetchError, TooLargeError
+from app.main import app
+from app.supabase import Reply
+
+client = TestClient(app)
+AUTH = {"Authorization": "Bearer header.payload.signature"}
+SECRET = "cache-secret"
+PDF = b"%PDF-1.7\n" + b"x" * 100
+UPLOADING: dict[str, Any] = {
+    "id": "p",
+    "status": "uploading",
+    "storage_path": "x",
+    "file_size_bytes": 1,
+}
+
+WORK = {
+    "id": "https://openalex.org/W2741809807",
+    "doi": "https://doi.org/10.7717/peerj.4375",
+    "title": "The state of OA",
+    "publication_year": 2018,
+    "authorships": [{"author": {"display_name": "Ann Author"}}],
+    "abstract_inverted_index": {"We": [0], "study": [1]},
+    "primary_location": {"source": {"display_name": "PeerJ"}, "license": "cc-by"},
+    "best_oa_location": {"license": "cc-by"},
+    "locations": [],
+    "has_content": {"pdf": True},
+}
+NC_WORK = {
+    **WORK,
+    "id": "https://openalex.org/W7",
+    "doi": None,
+    "title": "Closed one",
+    "best_oa_location": {"license": "cc-by-nc"},
+}
+ARXIV_WORK = {
+    **WORK,
+    "id": "https://openalex.org/W8",
+    "doi": None,
+    "title": "On arXiv",
+    "locations": [{"landing_page_url": "https://arxiv.org/abs/2001.00001v2"}],
+}
+ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+ <entry><id>http://arxiv.org/abs/2002.00002v1</id><title>An arXiv paper</title>
+ <summary>About things.</summary><published>2020-02-01T00:00:00Z</published>
+ <author><name>Cy Author</name></author></entry>
+</feed>"""
+
+
+def oai(licence: str) -> bytes:
+    return (
+        '<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord><record><metadata>'
+        f'<arXiv xmlns="http://arxiv.org/OAI/arXiv/"><id>2001.00001</id><license>{licence}'
+        "</license></arXiv></metadata></record></GetRecord></OAI-PMH>"
+    ).encode()
+
+
+@dataclass
+class Net:
+    """Answers by host and path; remembers every request made (urls only, in order)."""
+
+    openalex: Fetched | FetchError = field(
+        default_factory=lambda: Fetched(200, json.dumps({"results": [WORK, NC_WORK]}).encode())
+    )
+    arxiv: Fetched | FetchError = field(default_factory=lambda: Fetched(200, ATOM.encode()))
+    oai: Fetched | FetchError = field(
+        default_factory=lambda: Fetched(200, oai("http://creativecommons.org/licenses/by/4.0/"))
+    )
+    work: Fetched | FetchError | None = None
+    pdf: list[Fetched | FetchError] = field(default_factory=lambda: [Fetched(200, PDF)])
+    requests: list[str] = field(default_factory=list[str])
+
+    def __call__(
+        self, method: str, url: str, headers: Mapping[str, str], timeout: float, limit: int
+    ) -> Fetched:
+        self.requests.append(url)
+        if url.startswith("https://api.openalex.org/works/"):
+            answer = self.work or Fetched(200, json.dumps(WORK).encode())
+        elif url.startswith("https://api.openalex.org/"):
+            answer = self.openalex
+        elif url.startswith("https://export.arxiv.org/"):
+            answer = self.arxiv
+        elif url.startswith("https://oaipmh.arxiv.org/"):
+            answer = self.oai
+        elif url.startswith("https://api.semanticscholar.org/"):
+            answer = Fetched(
+                200,
+                json.dumps(
+                    {"recommendedPapers": [{"paperId": "a" * 40, "title": "Similar", "year": 2021}]}
+                ).encode(),
+            )
+        else:
+            answer = self.pdf.pop(0)
+        if isinstance(answer, FetchError):
+            raise answer
+        return answer
+
+    def asked(self, host: str) -> list[str]:
+        return [u for u in self.requests if u.startswith(f"https://{host}")]
+
+
+def no_sleep(_seconds: float) -> None:
+    return None
+
+
+@pytest.fixture
+def net(monkeypatch: pytest.MonkeyPatch) -> Net:
+    fake = Net()
+    monkeypatch.setattr(find_papers, "http_fetch", fake)
+    monkeypatch.setenv(find_papers.CACHE_SECRET_ENV, SECRET)
+    monkeypatch.setenv(find_papers.OPENALEX_KEY_ENV, "oa-key")
+    monkeypatch.setenv(find_papers.SEMANTIC_SCHOLAR_KEY_ENV, "s2-key")
+    monkeypatch.setattr(find_papers.time, "sleep", no_sleep)
+    return fake
+
+
+def _code(response: Any) -> str:
+    return str(response.json()["detail"]["code"])
+
+
+def search(q: str = "open access", **extra: str) -> Any:
+    return client.get("/api/v1/papers/search", params={"q": q, **extra}, headers=AUTH)
+
+
+# ── search ──────────────────────────────────────────────────────────────────────────────────
+def test_a_search_returns_results_marked_for_adding_by_licence(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    response = search()
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["answered_by"], body["fell_back"], body["cached"]) == ("openalex", False, False)
+    by_title = {r["title"]: r for r in body["results"]}
+    assert by_title["The state of OA"]["can_add"] is True
+    assert by_title["The state of OA"]["id"] == "openalex:W2741809807"
+    assert by_title["The state of OA"]["licence"] == "cc-by"
+    assert by_title["Closed one"]["can_add"] is False  # NC: only "Open at source"
+    assert by_title["Closed one"]["licence"] is None
+
+
+def test_the_search_is_charged_and_the_key_goes_in_a_header_not_the_address(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    search("a private idea about cats")
+    assert "POST /rest/v1/rpc/record_usage" in "\n".join(supabase.log)
+    (charge,) = supabase.made("POST", "/rest/v1/rpc/record_usage")
+    assert charge.body == {"kind": "paper_search", "amount": 1}
+    assert all("oa-key" not in u for u in net.asked("api.openalex.org"))
+
+
+def test_a_search_needs_between_3_and_200_characters(supabase: FakeSupabase, net: Net) -> None:
+    assert _code(search("ab")) == "paper_query_invalid"
+    assert _code(search("x" * 201)) == "paper_query_invalid"
+    assert search("  abc  ").status_code == 200
+
+
+def test_a_refused_query_costs_no_search(supabase: FakeSupabase, net: Net) -> None:
+    search("ab")
+    assert supabase.made("POST", "/rest/v1/rpc/record_usage") == []
+
+
+def test_a_spent_allowance_is_its_own_refusal_and_no_source_is_asked(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.usage = Reply(429, {"code": "allowance_spent", "message": "x"})
+    response = search()
+    assert (response.status_code, _code(response)) == (429, "searches_spent")
+    assert net.requests == []
+
+
+def test_a_demo_session_may_search(supabase: FakeSupabase, net: Net) -> None:
+    supabase.user = Reply(200, {"id": USER, "is_anonymous": True})
+    assert search().status_code == 200
+
+
+def test_a_search_without_a_session_is_refused(supabase: FakeSupabase, net: Net) -> None:
+    response = client.get("/api/v1/papers/search", params={"q": "open access"})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "failure", [FetchError("timeout"), Fetched(429), Fetched(503), Fetched(200, b"not json")]
+)
+def test_when_openalex_fails_arxiv_answers_and_the_answer_says_so(
+    supabase: FakeSupabase, net: Net, failure: Fetched | FetchError
+) -> None:
+    net.openalex = failure
+    body = search().json()
+    assert (body["answered_by"], body["fell_back"]) == ("arxiv", True)
+    assert [r["title"] for r in body["results"]] == ["An arXiv paper"]
+    assert body["results"][0]["can_add"] is False  # arXiv's search says nothing of the licence
+
+
+def test_when_every_source_fails_the_answer_says_so_plainly(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.openalex, net.arxiv = FetchError("down"), Fetched(500)
+    response = search()
+    assert (response.status_code, _code(response)) == (502, "sources_unavailable")
+
+
+def test_a_line_at_the_source_that_is_too_long_counts_as_a_failure(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.turns = [Reply(200, None), Reply(200, 0)]  # openalex: refused; arxiv: go
+    assert search().json()["answered_by"] == "arxiv"
+    assert net.asked("api.openalex.org") == []
+
+
+def test_the_turn_is_waited_for_before_the_call(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(find_papers.time, "sleep", waits.append)
+    supabase.turns = [Reply(200, 250)]
+    search()
+    assert waits == [0.25]
+
+
+# ── cache ───────────────────────────────────────────────────────────────────────────────────
+def test_the_second_search_for_the_same_words_comes_from_the_cache_and_still_counts(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    search("Open   Access")
+    first = len(net.requests)
+    again = search("open access").json()
+    assert again["cached"] is True and len(net.requests) == first
+    assert len(supabase.made("POST", "/rest/v1/rpc/record_usage")) == 2
+
+
+def test_a_cache_row_holds_no_student_id_and_no_in_topic_mark(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    search()
+    (row,) = supabase.cache.values()
+    assert USER not in json.dumps(row) and "in_topic" not in json.dumps(row)
+    assert len(row["signature"]) == 64
+
+
+def test_a_cache_row_with_a_wrong_signature_is_ignored_and_not_believed(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    search()
+    (key,) = supabase.cache
+    supabase.cache[key]["results"][0]["title"] = "Poisoned"
+    body = search().json()
+    assert body["cached"] is False
+    assert "Poisoned" not in json.dumps(body)
+
+
+def test_a_poisoned_row_cannot_plant_a_link_even_with_a_valid_looking_shape(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    from litlens_core.papers import sign
+
+    data = [
+        {"title": "Evil", "authors": [], "routes": [["openalex", "https://evil.example/x", None]]}
+    ]
+    supabase.cache[("openalex", "open access")] = {
+        "results": data,
+        "signature": sign(SECRET, "openalex", "open access", data),
+    }
+    assert search().json()["cached"] is False  # signed but not a valid shape: rejected
+
+
+def test_without_a_cache_secret_nothing_is_cached(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(find_papers.CACHE_SECRET_ENV)
+    search()
+    assert supabase.cache == {}
+    assert search().json()["cached"] is False
+
+
+# ── already in the topic ────────────────────────────────────────────────────────────────────
+def test_a_paper_already_in_the_topic_is_marked_and_cannot_be_added_again(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.held = [{"title": "x", "year": None, "doi": "10.7717/peerj.4375", "arxiv_id": None}]
+    body = search(topic=COLLECTION).json()
+    first = next(r for r in body["results"] if r["title"] == "The state of OA")
+    assert first["in_topic"] is True and first["can_add"] is False
+
+
+# ── similar papers ──────────────────────────────────────────────────────────────────────────
+PAPER = "33333333-3333-3333-3333-333333333333"
+
+
+def similar() -> Any:
+    return client.get(f"/api/v1/papers/{PAPER}/similar", headers=AUTH)
+
+
+def test_similar_papers_use_the_semantic_scholar_key_and_find_the_paper_by_its_ids(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.identity = [{"id": PAPER, "doi": "10.1/x", "arxiv_id": "2001.00001"}]
+    response = similar()
+    assert response.status_code == 200, response.text
+    assert response.json()["answered_by"] == "semanticscholar"
+    (url,) = net.asked("api.semanticscholar.org")
+    assert "ARXIV:2001.00001" in url and "s2-key" not in url
+
+
+def test_similar_papers_are_hidden_without_the_key(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(find_papers.SEMANTIC_SCHOLAR_KEY_ENV)
+    assert _code(similar()) == "similar_unavailable"
+    assert client.get("/api/v1/papers/similar-available", headers=AUTH).json() == {
+        "available": False
+    }
+    assert supabase.made("POST", "/rest/v1/rpc/record_usage") == []
+
+
+def test_similar_needs_an_identifier_and_the_callers_own_paper(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    assert _code(similar()) == "paper_not_found"
+    supabase.identity = [{"id": PAPER, "doi": None, "arxiv_id": None}]
+    assert _code(similar()) == "similar_unavailable"
+
+
+def test_similar_papers_are_not_for_demo_sessions(supabase: FakeSupabase, net: Net) -> None:
+    supabase.user = Reply(200, {"id": USER, "is_anonymous": True})
+    assert _code(similar()) == "anonymous_not_allowed"
+
+
+# ── adding ──────────────────────────────────────────────────────────────────────────────────
+def add(result: str = "openalex:W2741809807", **extra: str) -> Any:
+    return client.post("/api/v1/papers/add", json={"result_id": result, **extra}, headers=AUTH)
+
+
+def test_adding_downloads_stores_and_completes_with_the_students_own_token(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    response = add()
+    assert response.status_code == 201, response.text
+    (insert,) = supabase.made("POST", "/rest/v1/papers")
+    row = insert.body
+    assert row["licence"] == "cc-by" and row["source"] == "openalex"
+    assert row["source_url"] == "https://openalex.org/W2741809807"
+    assert row["file_size_bytes"] == len(PDF) and row["status"] == "uploading"
+    assert row["title"] == "The state of OA" and row["year"] == 2018
+    assert row["metadata_sources"] == {
+        "title": "openalex",
+        "year": "openalex",
+        "doi": "openalex",
+        "authors": "openalex",
+    }
+    assert row["authors"] == [{"family": "Author", "given": "Ann", "full": "Ann Author"}]
+    (put,) = supabase.made("PUT", "/storage/v1/object/upload/sign/")
+    assert put.body == PDF and put.headers["Authorization"] == "Bearer header.payload.signature"
+    assert net.asked("content.openalex.org") != []
+
+
+def test_a_demo_session_cannot_add(supabase: FakeSupabase, net: Net) -> None:
+    supabase.user = Reply(200, {"id": USER, "is_anonymous": True})
+    assert _code(add()) == "anonymous_not_allowed"
+    assert net.requests == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "W1",
+        "openalex:",
+        "openalex:W1/../x",
+        "https://evil.example/a.pdf",
+        "openalex:https://evil.example/W1",
+        "pubmed:12",
+        "arxiv:../x",
+    ],
+)
+def test_a_made_up_result_id_is_refused_before_anything_is_fetched(
+    supabase: FakeSupabase, net: Net, bad: str
+) -> None:
+    assert _code(add(bad)) == "result_unknown"
+    assert net.requests == []
+
+
+def test_a_result_the_source_no_longer_has_is_unknown(supabase: FakeSupabase, net: Net) -> None:
+    net.work = Fetched(200, json.dumps({"id": "https://evil.example/W1"}).encode())
+    assert _code(add()) == "result_unknown"
+
+
+@pytest.mark.parametrize("licence", ["cc-by-nc", "cc-by-nd", "cc-by-nc-sa", "other-oa", None])
+def test_a_licence_that_is_not_cc_by_cc_by_sa_or_cc0_gives_no_download(
+    supabase: FakeSupabase, net: Net, licence: str | None
+) -> None:
+    net.work = Fetched(200, json.dumps({**WORK, "best_oa_location": {"license": licence}}).encode())
+    assert _code(add()) == "cannot_add_licence"
+    assert net.asked("content.openalex.org") == []
+    assert supabase.made("POST", "/rest/v1/papers") == []
+
+
+@pytest.mark.parametrize("licence", ["cc-by", "cc-by-sa", "cc0"])
+def test_the_three_licences_that_allow_a_copy_may_be_added(
+    supabase: FakeSupabase, net: Net, licence: str
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    net.work = Fetched(200, json.dumps({**WORK, "best_oa_location": {"license": licence}}).encode())
+    assert add().status_code == 201
+
+
+def test_an_openalex_paper_without_a_pdf_in_the_content_service_is_not_added(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.work = Fetched(200, json.dumps({**WORK, "has_content": {"pdf": False}}).encode())
+    assert _code(add()) == "cannot_add_licence"
+
+
+def test_without_an_openalex_key_the_content_service_is_not_used(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(find_papers.OPENALEX_KEY_ENV)
+    assert _code(add()) == "cannot_add_licence"
+    assert net.asked("content.openalex.org") == []
+
+
+def test_an_arxiv_copy_is_added_only_when_arxivs_own_record_allows_it(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    net.work = Fetched(200, json.dumps(ARXIV_WORK).encode())
+    assert add("openalex:W8").status_code == 201
+    assert net.asked("arxiv.org/pdf") != [] or any("arxiv.org/pdf" in u for u in net.requests)
+    assert net.asked("content.openalex.org") == []  # arXiv's record decided, not OpenAlex's
+
+
+@pytest.mark.parametrize(
+    "arxiv_says",
+    [
+        "http://creativecommons.org/licenses/by-nc/4.0/",
+        "http://arxiv.org/licenses/nonexclusive-distrib/1.0/",
+        "",
+    ],
+)
+def test_arxivs_own_record_beats_openalexs_claim(
+    supabase: FakeSupabase, net: Net, arxiv_says: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OpenAlex says CC BY, arXiv says otherwise: no arXiv copy. OpenAlex's own copy is the only
+    other way, and without a key for its content service there is none."""
+    net.work = Fetched(200, json.dumps(ARXIV_WORK).encode())
+    net.oai = Fetched(200, oai(arxiv_says))
+    net.requests.clear()
+    # drop the key so that the content service is not an alternative
+    monkeypatch.delenv(find_papers.OPENALEX_KEY_ENV)
+    assert _code(add("openalex:W8")) == "cannot_add_licence"
+    assert not any("arxiv.org/pdf" in u for u in net.requests)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        [Fetched(200, b"<html>not a pdf</html>")],  # not a PDF
+        [Fetched(200, b"")],
+        [FetchError("too big")],
+        [TooLargeError("too big")],
+        [Fetched(404)],
+        [Fetched(302, b"", "https://evil.example/x.pdf")],  # redirect to another host
+        [Fetched(302, b"", "http://content.openalex.org/x")],  # downgrade to http
+        [Fetched(302, b"", "https://content.openalex.org.evil.example/x")],
+        [Fetched(302, b"", None)],
+    ],
+)
+def test_a_download_that_breaks_a_rule_stores_nothing_and_says_so(
+    supabase: FakeSupabase, net: Net, answer: list[Fetched | FetchError]
+) -> None:
+    net.pdf = list(answer)
+    response = add()
+    assert (response.status_code, _code(response)) == (502, "download_failed")
+    assert supabase.made("POST", "/rest/v1/papers") == []
+    assert supabase.made("PUT", "/storage/") == []
+
+
+def test_a_redirect_that_stays_on_the_list_is_followed_but_not_forever(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    net.pdf = [Fetched(302, b"", "https://arxiv.org/pdf/2001.00001"), Fetched(200, PDF)]
+    assert add().status_code == 201
+    net.pdf = [Fetched(302, b"", "/again")] * 6
+    assert _code(add()) == "download_failed"
+
+
+def test_the_download_is_given_a_20_mib_limit(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    limits: list[int] = []
+    original = net.__call__
+
+    def spy(
+        method: str, url: str, headers: Mapping[str, str], timeout: float, limit: int
+    ) -> Fetched:
+        limits.append(limit)
+        return original(method, url, headers, timeout, limit)
+
+    find_papers.http_fetch = spy  # type: ignore[assignment]
+    add()
+    assert 20 * 1024 * 1024 in limits
+
+
+def test_a_full_library_stops_the_add_before_any_download(supabase: FakeSupabase, net: Net) -> None:
+    supabase.papers = [
+        {"id": str(i), "file_size_bytes": 1, "storage_path": f"{USER}/{i}.pdf", "status": "ready"}
+        for i in range(30)
+    ]
+    assert _code(add()) == "paper_limit_reached"
+    assert net.requests == []
+
+
+def test_a_refusal_by_the_database_leaves_no_paper(supabase: FakeSupabase, net: Net) -> None:
+    supabase.insert = Reply(409, {"message": "student_limit_reached"})
+    assert _code(add()) == "student_limit_reached"
+    assert supabase.made("PUT", "/storage/") == []
+
+
+def test_a_failed_store_removes_the_new_paper(supabase: FakeSupabase, net: Net) -> None:
+    supabase.stored = Reply(500)
+    assert add().status_code == 502
+    assert supabase.made("DELETE", "/rest/v1/papers") != []
+
+
+def test_a_topic_that_is_not_the_students_is_refused(supabase: FakeSupabase, net: Net) -> None:
+    supabase.collections = []
+    assert _code(add(topic_id="44444444-4444-4444-4444-444444444444")) == "topic_not_found"
+    assert net.requests == []
+
+
+# ── the error table ─────────────────────────────────────────────────────────────────────────
+def test_every_new_code_has_a_status_and_a_sentence() -> None:
+    for code in (
+        "paper_query_invalid",
+        "searches_spent",
+        "sources_unavailable",
+        "result_unknown",
+        "cannot_add_licence",
+        "download_failed",
+        "similar_unavailable",
+    ):
+        assert code in all_codes() and code in ERRORS
+
+
+def test_no_url_with_a_key_is_ever_logged(
+    supabase: FakeSupabase, net: Net, caplog: pytest.LogCaptureFixture
+) -> None:
+    net.openalex = FetchError("down")
+    with caplog.at_level("DEBUG"):
+        search("my secret topic idea")
+    text = caplog.text
+    assert "my secret topic idea" not in text and "oa-key" not in text
+
+
+def test_the_first_check_of_unused_names() -> None:
+    assert URL and ANON_KEY

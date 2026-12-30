@@ -1,0 +1,508 @@
+"""Find papers (D44): search the scholarly sources, mark what is already in the topic, and add a
+paper whose licence allows a copy to be kept.
+
+What a search never does: use a result to answer a question. A result is a pointer; a paper only
+counts after it is in the library and processed like an upload.
+
+Order of a search
+  1. validate the words, then charge one `paper_search` (a cached answer still counts);
+  2. OpenAlex: the day's cache first (rows are believed only if their signature checks), then the
+     live call, after taking a turn in the database (the sources' limits are for the whole site);
+  3. if OpenAlex fails or is spent: arXiv in the same way. The answer says which source it was;
+  4. if both fail: `sources_unavailable`.
+
+Order of an add (the browser sends only a result id, never an address)
+  1. the library has room (count and size), the topic is the student's;
+  2. the record is looked up again at its source, and the licence of the exact copy must be CC BY,
+     CC BY-SA or CC0 (for an arXiv copy: arXiv's own record decides);
+  3. the PDF is downloaded from the fixed host list: no redirect to another host, public
+     addresses only, at most 20 MiB, and it must really be a PDF;
+  4. the paper is created and its file stored with the student's own token, then completed
+     through the same step as an upload, so every upload limit applies.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+import re
+import time
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, cast
+from urllib.parse import urljoin
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from app import paper_sources as src
+from app.errors import api_error
+from app.fetch import Fetch, FetchError, http_fetch
+from app.session import AnyCaller, Caller, CurrentUser, SignedIn
+from app.supabase import Reply, Row, SupabaseError, UserSupabase, error_code, error_message
+from app.uploads import (
+    DATABASE_REFUSALS,
+    PaperStatus,
+    complete,
+    discard,
+)
+from litlens_core.papers import (
+    PaperResult,
+    Route,
+    can_add,
+    check_hop,
+    check_pdf_url,
+    dedupe,
+    dump,
+    load,
+    looks_like_pdf,
+    mark_in_topic,
+    parse_result_id,
+    query_key,
+    result_id,
+    sign,
+    verify,
+)
+from litlens_core.papers.hosts import MAX_HOPS, MAX_PDF_BYTES
+from litlens_core.papers.types import SourceName
+from litlens_core.uploads import check_library
+
+log = logging.getLogger("litlens.find_papers")
+router = APIRouter()
+
+MIN_QUERY, MAX_QUERY = 3, 200
+#: The longest a call will wait for its turn at a source, in milliseconds. A line longer than
+#: this is refused at once (the database never lets it grow), so a flood cannot hold requests.
+LONGEST_WAIT_MS: dict[str, int] = {"openalex": 1000, "arxiv": 6000, "semanticscholar": 2000}
+ABSTRACT_CHARS = 700
+
+OPENALEX_KEY_ENV = "OPENALEX_API_KEY"
+SEMANTIC_SCHOLAR_KEY_ENV = "SEMANTIC_SCHOLAR_API_KEY"
+CACHE_SECRET_ENV = "PAPER_CACHE_SECRET"
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The server's keys. All optional: no OpenAlex key still searches (a smaller daily budget),
+    no Semantic Scholar key hides "Similar papers", no cache secret turns the cache off."""
+
+    openalex_key: str | None = None
+    semantic_scholar_key: str | None = None
+    cache_secret: str | None = None
+
+
+def settings_from(environ: Mapping[str, str]) -> Settings:
+    def get(name: str) -> str | None:
+        return environ.get(name, "").strip() or None
+
+    return Settings(get(OPENALEX_KEY_ENV), get(SEMANTIC_SCHOLAR_KEY_ENV), get(CACHE_SECRET_ENV))
+
+
+class Wait:
+    """Waiting for a turn is done here; tests replace `sleep`."""
+
+    def __init__(self, db: UserSupabase) -> None:
+        self.db = db
+
+    def __call__(self, source: SourceName) -> bool:
+        waited = self.db.take_source_turn(source, LONGEST_WAIT_MS[source])
+        if waited is None:
+            return False
+        if waited > 0:
+            time.sleep(waited / 1000)
+        return True
+
+
+# ── the answer the browser gets ─────────────────────────────────────────────────────────────
+class ResultOut(BaseModel):
+    #: What to send back to add this paper: "openalex:W123".
+    id: str
+    title: str | None
+    authors: list[str]
+    year: int | None
+    abstract: str | None
+    venue: str | None
+    doi: str | None
+    arxiv_id: str | None
+    source_link: str | None
+    in_topic: bool
+    #: True only if a copy may be kept: the "Add to this topic" button shows. The licence is
+    #: confirmed again, at the source, when the paper is added.
+    can_add: bool
+    licence: str | None
+    found_at: list[str]
+
+
+class SearchOut(BaseModel):
+    results: list[ResultOut]
+    answered_by: Literal["openalex", "arxiv", "semanticscholar"]
+    #: True when the first choice did not answer and the fallback did.
+    fell_back: bool
+    cached: bool
+    searches_left: int
+
+
+def _addable(result: PaperResult, settings: Settings) -> Route | None:
+    """The route this paper could be added by, if any: a licence that allows a copy, and a way to
+    fetch it (OpenAlex's content service needs a key; arXiv needs an arXiv id)."""
+    for route in result.routes:
+        if not can_add(route.licence):
+            continue
+        if route.source == "openalex" and (
+            result.arxiv_id or (result.has_pdf and settings.openalex_key)
+        ):
+            return route
+    return None
+
+
+def to_out(result: PaperResult, settings: Settings) -> ResultOut:
+    route = _addable(result, settings)
+    shown = route or result.first
+    abstract = (result.abstract or "")[:ABSTRACT_CHARS] or None
+    return ResultOut(
+        id=result_id(shown.source, shown.source_id) if shown else "",
+        title=result.title,
+        authors=list(result.authors),
+        year=result.year,
+        abstract=abstract,
+        venue=result.venue,
+        doi=result.doi,
+        arxiv_id=result.arxiv_id,
+        source_link=result.source_link,
+        in_topic=result.in_topic,
+        can_add=route is not None and not result.in_topic,
+        licence=route.licence if route else None,
+        found_at=sorted({r.source for r in result.routes}),
+    )
+
+
+# ── the cache ───────────────────────────────────────────────────────────────────────────────
+def cached(db: UserSupabase, settings: Settings, source: str, key: str) -> list[PaperResult] | None:
+    """A cached search, if it is there and its signature checks; anything else is a miss."""
+    if not settings.cache_secret:
+        return None
+    try:
+        row = db.cache_get(source, key)
+    except SupabaseError:
+        return None
+    if row is None:
+        return None
+    data: object = row.get("results")
+    signature: object = row.get("signature")
+    if not isinstance(data, list) or not isinstance(signature, str):
+        return None
+    rows = cast(list[dict[str, Any]], data)
+    if not verify(settings.cache_secret, source, key, rows, signature):
+        log.warning("a cached search did not check; ignored")
+        return None
+    return load(rows)
+
+
+def keep(
+    db: UserSupabase, settings: Settings, source: str, key: str, results: list[PaperResult]
+) -> None:
+    if not settings.cache_secret:
+        return
+    data = dump(results)
+    with contextlib.suppress(SupabaseError):
+        db.cache_put(source, key, data, sign(settings.cache_secret, source, key, data))
+
+
+# ── searching ───────────────────────────────────────────────────────────────────────────────
+def charge_search(db: UserSupabase) -> int:
+    reply: Reply = db.record_usage("paper_search")
+    if reply.status == 200 and isinstance(reply.body, int) and not isinstance(reply.body, bool):
+        return reply.body
+    if reply.status == 429 and error_code(reply) == "allowance_spent":
+        raise api_error("searches_spent")
+    raise SupabaseError(f"the search was not charged: {reply.status}")
+
+
+def clean_query(raw: str) -> str:
+    text = re.sub(r"\s+", " ", raw).strip()
+    if not MIN_QUERY <= len(text) <= MAX_QUERY:
+        raise api_error("paper_query_invalid")
+    return text
+
+
+def run_search(
+    query: str, db: UserSupabase, settings: Settings, fetch: Fetch, turn: src.Turn
+) -> tuple[list[PaperResult], SourceName, bool, bool]:
+    """(results, the source that answered, from the cache, fell back). Raises when none answered."""
+    key = query_key(query)
+    plans: list[tuple[SourceName, Callable[[], list[PaperResult]]]] = [
+        ("openalex", lambda: src.search_openalex(query, fetch, settings.openalex_key, turn)),
+        ("arxiv", lambda: src.search_arxiv(query, fetch, turn)),
+    ]
+    for position, (name, live) in enumerate(plans):
+        hit = cached(db, settings, name, key)
+        if hit is not None:
+            return hit, name, True, position > 0
+        try:
+            found = dedupe(live())
+        except src.SourceFailedError as error:
+            log.info("%s did not answer: %s", name, error)  # the message holds no query
+            continue
+        keep(db, settings, name, key, found)
+        return found, name, False, position > 0
+    raise api_error("sources_unavailable")
+
+
+def search(
+    caller: Caller, raw_query: str, topic: str | None, settings: Settings, fetch: Fetch
+) -> SearchOut:
+    query = clean_query(raw_query)
+    db = caller.db
+    left = charge_search(db)
+    results, answered, was_cached, fell_back = run_search(query, db, settings, fetch, Wait(db))
+    results = mark_in_topic(results, _held(db, caller.user_id, topic))
+    return SearchOut(
+        results=[to_out(r, settings) for r in results],
+        answered_by=answered,
+        fell_back=fell_back,
+        cached=was_cached,
+        searches_left=left,
+    )
+
+
+def _held(db: UserSupabase, user_id: str, topic: str | None) -> list[Row]:
+    if not topic:
+        return []
+    collection = db.own_collection(user_id, topic)
+    return db.held_in_collection(collection) if collection else []
+
+
+def similar(caller: SignedIn, paper_id: str, settings: Settings, fetch: Fetch) -> SearchOut:
+    db = caller.db
+    if not settings.semantic_scholar_key:
+        raise api_error("similar_unavailable")
+    paper = db.paper_identity(caller.user_id, paper_id)
+    if paper is None:
+        raise api_error("paper_not_found")
+    doi, arxiv = paper.get("doi"), paper.get("arxiv_id")
+    if not (doi or arxiv):
+        raise api_error("similar_unavailable")
+    left = charge_search(db)
+    try:
+        found = dedupe(
+            src.similar_papers(
+                str(doi) if doi else None,
+                str(arxiv) if arxiv else None,
+                fetch,
+                settings.semantic_scholar_key,
+                Wait(db),
+            )
+        )
+    except src.SourceFailedError:
+        raise api_error("sources_unavailable") from None
+    found = mark_in_topic(found, _all_held(db, caller.user_id))
+    return SearchOut(
+        results=[to_out(r, settings) for r in found],
+        answered_by="semanticscholar",
+        fell_back=False,
+        cached=False,
+        searches_left=left,
+    )
+
+
+def _all_held(db: UserSupabase, user_id: str) -> list[Row]:
+    collection = db.own_collection(user_id)
+    return db.held_in_collection(collection) if collection else []
+
+
+# ── adding ──────────────────────────────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class Copy:
+    """A copy we may download: where from, its licence, and the record it was found in."""
+
+    url: str
+    licence: str
+    record: PaperResult
+    source: SourceName
+
+
+def find_copy(
+    source: SourceName, source_id: str, settings: Settings, fetch: Fetch, turn: src.Turn
+) -> Copy:
+    """Look the paper up again at its source and decide which copy, if any, may be kept."""
+    try:
+        if source == "arxiv":
+            record = src.lookup_arxiv(source_id, fetch, turn)
+            arxiv_id = source_id
+            openalex_licence = None
+        elif source == "openalex":
+            record = src.lookup_openalex(source_id, fetch, settings.openalex_key, turn)
+            arxiv_id = record.arxiv_id if record else None
+            openalex_licence = record.routes[0].licence if record and record.routes else None
+        else:
+            raise api_error("result_unknown")
+        if record is None:
+            raise api_error("result_unknown")
+        if arxiv_id:
+            # An arXiv copy: arXiv's own record of the licence decides, not a third party's.
+            licence = src.arxiv_licence_of(arxiv_id, fetch, turn)
+            url = src.arxiv_pdf_url(arxiv_id)
+            if can_add(licence) and url and licence:
+                return Copy(url, licence, record, "arxiv")
+        if source == "openalex" and can_add(openalex_licence) and record.has_pdf:
+            key = settings.openalex_key
+            url = src.openalex_pdf_url(source_id, key) if key else None
+            if url and openalex_licence:
+                return Copy(url, openalex_licence, record, "openalex")
+    except src.SourceFailedError:
+        raise api_error("sources_unavailable") from None
+    raise api_error("cannot_add_licence")
+
+
+def download(url: str, fetch: Fetch) -> bytes:
+    """The PDF at `url`, or an `download_failed` refusal. Every address, the first and each
+    redirect, must pass the host list; the file must stay under the limit and must be a PDF."""
+    current = url
+    for _ in range(MAX_HOPS + 1):
+        if check_pdf_url(current):
+            raise api_error("download_failed")
+        try:
+            got = fetch("GET", current, {}, 20.0, MAX_PDF_BYTES)
+        except FetchError:
+            raise api_error("download_failed") from None
+        if got.status in (301, 302, 303, 307, 308):
+            if not got.location or check_hop(current, got.location):
+                raise api_error("download_failed")
+            current = urljoin(current, got.location)
+            continue
+        if got.status != 200 or not got.body or not looks_like_pdf(got.body[:1024]):
+            raise api_error("download_failed")
+        return got.body
+    raise api_error("download_failed")
+
+
+def _author_rows(names: tuple[str, ...]) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for name in names:
+        given, _, family = name.rpartition(" ")
+        rows.append({"family": family, "given": given, "full": name})
+    return rows
+
+
+def _file_name(title: str | None) -> str:
+    base = re.sub(r"[^\w\- ]+", "", title or "paper").strip()[:80] or "paper"
+    return f"{base}.pdf"
+
+
+def add(
+    caller: SignedIn,
+    raw_id: str,
+    topic: uuid.UUID | None,
+    settings: Settings,
+    fetch: Fetch,
+) -> PaperStatus:
+    parsed = parse_result_id(raw_id)
+    if parsed is None:
+        raise api_error("result_unknown")
+    source, source_id = parsed
+    db = caller.db
+    collection = db.own_collection(caller.user_id, str(topic) if topic else None)
+    if collection is None:
+        raise api_error("topic_not_found")
+    # Room first (count and size); the database repeats these checks where they cannot be raced.
+    held = [int(row["file_size_bytes"]) for row in db.own_papers(caller.user_id)]
+    problem = check_library(held, 1)
+    if problem:
+        raise api_error(problem)
+
+    turn = Wait(db)
+    copy = find_copy(source, source_id, settings, fetch, turn)
+    data = download(copy.url, fetch)
+    problem = check_library(held, len(data))
+    if problem:
+        raise api_error(problem)
+
+    record = copy.record
+    route = record.routes[0]
+    paper_id = str(uuid.uuid4())
+    path = f"{caller.user_id}/{paper_id}.pdf"
+    row: Row = {
+        "id": paper_id,
+        "collection_id": collection,
+        "storage_path": path,
+        "original_filename": _file_name(record.title),
+        "file_size_bytes": len(data),
+        "status": "uploading",
+        "licence": copy.licence,
+        "source": route.source,
+        "source_url": record.source_link,
+    }
+    sources: dict[str, str] = {}
+    for column, value in (
+        ("title", record.title),
+        ("year", record.year),
+        ("doi", record.doi),
+        ("arxiv_id", record.arxiv_id),
+        ("authors", _author_rows(record.authors) or None),
+    ):
+        if value:
+            row[column] = value
+            sources[column] = route.source
+    if sources:
+        row["metadata_sources"] = sources
+    inserted = db.insert_paper(row)
+    if inserted.status == 409:
+        refusal = DATABASE_REFUSALS.get(error_message(inserted))
+        if refusal:
+            raise api_error(refusal)
+    if inserted.status != 201:
+        raise SupabaseError(f"the paper was not created: {inserted.status}")
+    try:
+        db.put_to_signed_url(db.signed_upload_url(path), data)
+        return complete(caller, paper_id)
+    except BaseException:
+        with contextlib.suppress(SupabaseError):
+            discard(db, paper_id, path)
+        raise
+
+
+# ── routes ──────────────────────────────────────────────────────────────────────────────────
+class AddRequest(BaseModel):
+    result_id: str
+    topic_id: uuid.UUID | None = None
+
+
+@router.get("/papers/search")
+def papers_search(q: str, caller: AnyCaller, topic: uuid.UUID | None = None) -> SearchOut:
+    """Search for papers. Open to demo sessions too (a smaller daily allowance)."""
+    try:
+        return search(
+            caller, q, str(topic) if topic else None, settings_from(os.environ), http_fetch
+        )
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+
+
+@router.get("/papers/{paper_id}/similar")
+def papers_similar(paper_id: uuid.UUID, caller: CurrentUser) -> SearchOut:
+    try:
+        return similar(caller, str(paper_id), settings_from(os.environ), http_fetch)
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
+
+
+@router.get("/papers/similar-available")
+def similar_available(caller: AnyCaller) -> dict[str, bool]:
+    """Whether "Similar papers" can work at all (it needs the Semantic Scholar key)."""
+    return {
+        "available": bool(settings_from(os.environ).semantic_scholar_key)
+        and not caller.is_anonymous
+    }
+
+
+@router.post("/papers/add", status_code=201)
+def papers_add(request: AddRequest, caller: CurrentUser) -> PaperStatus:
+    """Add a found paper to a topic. Demo sessions are refused by CurrentUser (D8)."""
+    try:
+        return add(
+            caller, request.result_id, request.topic_id, settings_from(os.environ), http_fetch
+        )
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error

@@ -164,6 +164,83 @@ class UserSupabase:
         if reply.status != 200:
             raise SupabaseError(f"the question slot was not freed: {reply.status}")
 
+    # ── finding papers (D44) ────────────────────────────────────────────────────────────────
+    def take_source_turn(self, source: str, longest_wait_ms: int) -> int | None:
+        """Our turn at a source: milliseconds to wait first, or None if the line is too long."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/rpc/take_source_turn",
+            {"wanted": source, "longest_wait": longest_wait_ms},
+        )
+        if reply.status != 200:
+            raise SupabaseError(f"a turn at a source was not taken: {reply.status}")
+        body = reply.body
+        if body is None:
+            return None
+        if isinstance(body, int) and not isinstance(body, bool):
+            return body
+        raise SupabaseError("a turn at a source came back in an unknown shape")
+
+    def cache_get(self, source: str, query_key: str) -> Row | None:
+        """A cached search (fresh ones only: the policy hides older rows)."""
+        query = urlencode(
+            {
+                "select": "results,signature",
+                "source": f"eq.{source}",
+                "query_key": f"eq.{query_key}",
+                "limit": "1",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/paper_search_cache?{query}"))
+        return rows[0] if rows else None
+
+    def cache_put(self, source: str, query_key: str, results: object, signature: str) -> None:
+        """Keep a search for a day. A stale row of the same key is cleared first (the policy
+        lets anyone clear a stale row and no one change a fresh one); an equal fresh row wins."""
+        stale = urlencode({"source": f"eq.{source}", "query_key": f"eq.{query_key}"})
+        self._call("DELETE", f"/rest/v1/paper_search_cache?{stale}")
+        row = {"source": source, "query_key": query_key, "results": results, "signature": signature}
+        reply = self._call(
+            "POST",
+            "/rest/v1/paper_search_cache",
+            row,
+            {"Prefer": "return=minimal,resolution=ignore-duplicates"},
+        )
+        if reply.status not in (200, 201, 204):
+            raise SupabaseError(f"the search was not cached: {reply.status}")
+
+    def held_in_collection(self, collection: str) -> list[Row]:
+        query = urlencode(
+            {"select": "title,year,doi,arxiv_id", "collection_id": f"eq.{collection}"}
+        )
+        return _rows(self._call("GET", f"/rest/v1/papers?{query}"))
+
+    def paper_identity(self, user_id: str, paper_id: str) -> Row | None:
+        """The identifiers of one of the user's own papers (for "Similar papers")."""
+        query = urlencode(
+            {
+                "select": "id,doi,arxiv_id,collections!inner(owner_id)",
+                "collections.owner_id": f"eq.{user_id}",
+                "id": f"eq.{paper_id}",
+            }
+        )
+        rows = _rows(self._call("GET", f"/rest/v1/papers?{query}"))
+        return rows[0] if rows else None
+
+    def put_to_signed_url(self, signed_url: str, data: bytes) -> None:
+        """What the browser does after an intent: PUT the file to its one-time URL."""
+        prefix = f"{self._url}/storage/v1"
+        if not signed_url.startswith(prefix):
+            raise SupabaseError("the upload address is not this project's storage")
+        reply = self._send(
+            "PUT",
+            f"/storage/v1{signed_url[len(prefix) :]}",
+            {**self._headers, "Content-Type": "application/pdf", "Accept": "application/json"},
+            data,
+        )
+        if reply.status not in (200, 201):
+            raise SupabaseError(f"the file was not stored: {reply.status}")
+
     # ── account (slice 4.4) ─────────────────────────────────────────────────────────────────
     def request_account_deletion(self) -> None:
         """Record that this user wants their own account deleted. It names no one: the database

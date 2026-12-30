@@ -54,7 +54,7 @@ class IntentResponse(BaseModel):
 
 #: What the database's triggers say when they refuse a new paper: the student's own limits (R4)
 #: and the site's (D39). A refused paper was never created, so nothing is stored.
-_DATABASE_REFUSALS: dict[str, ErrorCode] = {
+DATABASE_REFUSALS: dict[str, ErrorCode] = {
     "paper_limit_reached": "paper_limit_reached",
     "storage_limit_reached": "storage_limit_reached",
     "processing_full": "processing_full",
@@ -143,7 +143,7 @@ def create_upload(caller: SignedIn, request: IntentRequest) -> IntentResponse:
         }
     )
     if inserted.status == 409:
-        refusal = _DATABASE_REFUSALS.get(error_message(inserted))
+        refusal = DATABASE_REFUSALS.get(error_message(inserted))
         if refusal:
             raise api_error(refusal)
     if inserted.status != 201:

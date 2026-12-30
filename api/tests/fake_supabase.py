@@ -72,6 +72,15 @@ class FakeSupabase:
     saved: Reply = field(default_factory=lambda: Reply(201))
     #: What begin_question answers (slice 2.7): a slot token, or null if one is running.
     slot: Reply = field(default_factory=lambda: Reply(200, "slot-token"))
+    #: Find papers (D44). Each call to take_source_turn pops one answer (default: go at once).
+    turns: list[Reply] = field(default_factory=list[Reply])
+    #: The search cache: (source, query_key) -> row, as the table would hold it.
+    cache: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict[Any, Any])
+    #: The topic's papers as `held_in_collection` reads them, and one paper's identifiers.
+    held: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    identity: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    #: What storing the file at the signed address answers.
+    stored: Reply = field(default_factory=lambda: Reply(200, {"Key": "papers/x"}))
     calls: list[Call] = field(default_factory=list[Call])
     #: Every call as "METHOD path (kind)", and "CLOSE", in order: for tests of what comes last.
     log: list[str] = field(default_factory=list[str])
@@ -81,7 +90,11 @@ class FakeSupabase:
     def send(self, method: str, path: str, headers: Mapping[str, str], body: bytes | None) -> Reply:
         parts = urlsplit(path)
         query = {key: values[0] for key, values in parse_qs(parts.query).items()}
-        call = Call(method, parts.path, query, dict(headers), json.loads(body) if body else None)
+        try:
+            sent_body: Any = json.loads(body) if body else None
+        except ValueError:
+            sent_body = body  # a file being stored
+        call = Call(method, parts.path, query, dict(headers), sent_body)
         self.calls.append(call)
         sent: Any = call.body
         kind = f" {sent['kind']}" if isinstance(sent, dict) and "kind" in sent else ""
@@ -98,6 +111,28 @@ class FakeSupabase:
                 if call.body["kind"] == "question" and self.question_charge is not None:
                     return self.question_charge
                 return self.usage
+            case ("POST", "/rest/v1/rpc/take_source_turn"):
+                return self.turns.pop(0) if self.turns else Reply(200, 0)
+            case ("GET", "/rest/v1/paper_search_cache"):
+                key = (
+                    call.query["source"].removeprefix("eq."),
+                    call.query["query_key"].removeprefix("eq."),
+                )
+                return Reply(200, [self.cache[key]] if key in self.cache else [])
+            case ("DELETE", "/rest/v1/paper_search_cache"):
+                return Reply(204)
+            case ("POST", "/rest/v1/paper_search_cache"):
+                row = call.body
+                self.cache.setdefault((row["source"], row["query_key"]), row)
+                return Reply(201)
+            case ("GET", "/rest/v1/papers") if call.query.get("select", "").startswith(
+                "title,year"
+            ):
+                return Reply(200, self.held)
+            case ("GET", "/rest/v1/papers") if call.query.get("select", "").startswith("id,doi"):
+                return Reply(200, self.identity)
+            case ("PUT", path) if path.startswith("/storage/v1/object/upload/sign/"):
+                return self.stored
             case ("POST", "/rest/v1/rpc/request_account_deletion"):
                 return self.deletion
             case ("POST", "/rest/v1/rpc/begin_question"):

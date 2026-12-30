@@ -48,6 +48,14 @@ ErrorCode = (
         # Delete my account (slice 4.4).
         "confirmation_needed",
         "sign_in_again",
+        # Find papers (D44).
+        "paper_query_invalid",
+        "searches_spent",
+        "sources_unavailable",
+        "result_unknown",
+        "cannot_add_licence",
+        "download_failed",
+        "similar_unavailable",
     ]
 )
 
@@ -102,6 +110,16 @@ ERRORS: dict[str, tuple[int, str]] = {
     "question_in_flight": (429, "Your last question is still being answered."),
     "confirmation_needed": (422, 'Type "delete my account" to confirm.'),
     "sign_in_again": (403, "Sign in again, then delete your account within 15 minutes."),
+    "paper_query_invalid": (422, "Type between 3 and 200 characters to search for."),
+    "searches_spent": (429, "No paper searches are left for today."),
+    "sources_unavailable": (502, "None of the paper sources answered. Try again later."),
+    "result_unknown": (404, "That result is not available any more. Search again."),
+    "cannot_add_licence": (
+        409,
+        "This paper's licence does not allow LitLens to keep a copy. Open it at its source.",
+    ),
+    "download_failed": (502, "The paper could not be downloaded. Open it at its source instead."),
+    "similar_unavailable": (409, "Similar papers are not available for this paper."),
 }
 
 
