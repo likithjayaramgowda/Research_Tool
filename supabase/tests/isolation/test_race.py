@@ -27,6 +27,7 @@ RACE_SQL = Path(__file__).parent / "sql" / "race_global_ceiling.psql"
 
 UPLOAD_RACE_SQL = Path(__file__).parent / "sql" / "race_upload_limits.psql"
 EMBEDDING_RACE_SQL = Path(__file__).parent / "sql" / "race_embedding_tokens.psql"
+FIND_PAPERS_RACE_SQL = Path(__file__).parent / "sql" / "race_find_papers.psql"
 
 
 def _run_race(container: str, script: Path = RACE_SQL) -> dict[str, Any]:
@@ -97,5 +98,27 @@ def test_simultaneous_embeddings_respect_the_allowance_and_no_token_is_lost(
         "other_errors": [],
         "embeddings_counted": 10,
         "input_tokens_counted": 2000,  # 20 x 100: no lost update
+        "leftover": 0,
+    }
+
+
+def test_simultaneous_searches_and_turns_respect_the_allowance_and_the_line(
+    settings: Settings,
+) -> None:
+    """D44: 15 searches at once for a session allowed 5; 20 callers wanting a turn at arXiv.
+
+    arXiv's limit is for the whole site, so the turns are handed out in the database: with a line
+    allowed to be 9 s long and 3 s between turns, exactly four callers get a place (0, 3, 6 and 9
+    s) and the rest are refused rather than queued, so a flood cannot lengthen the line.
+    """
+    container = local_db_container(SUPABASE_DIR / "config.toml")
+    assert _run_race(container, FIND_PAPERS_RACE_SQL) == {
+        "searches_succeeded": 5,
+        "searches_refused": 10,
+        "searches_counted": 5,
+        "turns_given": 4,
+        "turns_refused": 16,
+        "turn_seconds": [0, 3, 6, 9],
+        "other_errors": [],
         "leftover": 0,
     }

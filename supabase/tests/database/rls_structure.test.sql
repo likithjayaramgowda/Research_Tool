@@ -96,7 +96,8 @@ select is(
     'owns_collection {"search_path=\"\""}',
     'paper_collection {"search_path=\"\""}',
     'request_account_deletion {"search_path=\"\""}',
-    'take_question_slot {"search_path=\"\""}'
+    'take_question_slot {"search_path=\"\""}',
+    'take_source_turn {"search_path=\"\""}'
   ],
   'the SECURITY DEFINER functions in private are exactly these, each with an empty search_path'
 );
