@@ -300,11 +300,12 @@ create policy "paper_search_cache: read" on public.paper_search_cache
   using (true);
 create policy "paper_search_cache: add a fresh one" on public.paper_search_cache
   for insert to authenticated
-  with check (fetched_at > now() - interval '1 minute');
+  with check (fetched_at between now() - interval '1 minute' and now() + interval '1 minute');
 create policy "paper_search_cache: clear a stale one" on public.paper_search_cache
   for delete to authenticated
   using (fetched_at <= now() - interval '1 day');
-revoke all on public.paper_search_cache from anon;
+-- Supabase's default privileges give API roles every right, TRUNCATE (which ignores RLS) included.
+revoke all on public.paper_search_cache from anon, authenticated;
 grant select, insert, delete on public.paper_search_cache to authenticated;
 
 

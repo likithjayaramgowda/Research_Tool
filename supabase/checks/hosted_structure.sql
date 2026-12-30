@@ -22,8 +22,8 @@ with api_grants as (
    where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v', 'm', 'f')
 )
 select n, name, ok, actual from (values
- (1, 'public has exactly the eleven LitLens tables',
-     (select count(*) from pg_tables where schemaname = 'public') = 11,
+ (1, 'public has exactly the twelve LitLens tables',
+     (select count(*) from pg_tables where schemaname = 'public') = 12,
      (select count(*)::text from pg_tables where schemaname = 'public')),
  (2, 'every table in public has row level security enabled',
      not exists (select 1 from pg_tables where schemaname = 'public' and not rowsecurity),

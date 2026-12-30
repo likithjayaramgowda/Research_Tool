@@ -2,7 +2,7 @@
 -- transaction. Covers the paper_search allowance, the sources' turns and the signed cache.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-0000-0000-2000000000a1', false),
@@ -74,6 +74,11 @@ select throws_ok(
   $$ insert into public.paper_search_cache (source, query_key, results, signature, fetched_at)
      values ('arxiv', 'old', '[]', repeat('b', 64), now() - interval '2 days') $$,
   '42501', null, 'a row dated in the past cannot be written (no planting of stale answers)'
+);
+select throws_ok(
+  $$ insert into public.paper_search_cache (source, query_key, results, signature, fetched_at)
+     values ('arxiv', 'future', '[]', repeat('b', 64), now() + interval '30 days') $$,
+  '42501', null, 'a row dated in the future cannot be written (it would never go stale)'
 );
 reset role;
 -- A day-old row (put there by the database owner) is invisible, and any student may clear it.

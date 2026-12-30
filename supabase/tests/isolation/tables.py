@@ -58,4 +58,5 @@ ALL_TABLE_NAMES = [
     "usage_daily",
     "demo_answers",
     "eval_runs",
+    "paper_search_cache",
 ]
