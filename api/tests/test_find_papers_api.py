@@ -498,8 +498,8 @@ def test_arxivs_own_record_beats_openalexs_claim_even_with_the_content_key(
     supabase: FakeSupabase, net: Net, arxiv_says: str
 ) -> None:
     """OpenAlex says CC BY, arXiv says otherwise: no copy at all, not even OpenAlex's own (its
-    claim for the same paper is the one arXiv contradicts). Seen for real on 2026-12-30: six of
-    ten arXiv papers OpenAlex called CC BY were not."""
+    claim for the same paper is the one arXiv contradicts). Seen for real on 2026-12-30: of six
+    arXiv papers OpenAlex called CC BY, arXiv agreed on two."""
     net.work = Fetched(200, json.dumps(ARXIV_WORK).encode())
     net.oai = Fetched(200, oai(arxiv_says))
     net.requests.clear()

@@ -150,7 +150,8 @@ class SearchOut(BaseModel):
 def _addable(result: PaperResult, settings: Settings) -> Route | None:
     """The route this paper could be added by, if any: a licence that allows a copy, and a way to
     fetch it. A work that is also on arXiv is NOT addable on OpenAlex's word: OpenAlex's licence
-    for an arXiv copy often differs from arXiv's own record (checked 2026-12-30: 6 of 10), so
+    for an arXiv copy often differs from arXiv's own record (checked 2026-12-30: of six arXiv papers
+    OpenAlex called CC BY, arXiv agreed on two), so
     arXiv's record decides, and the browser asks for it (`check_licence`)."""
     if result.arxiv_id:
         return None
