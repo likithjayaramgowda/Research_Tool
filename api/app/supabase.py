@@ -15,6 +15,7 @@ import http.client
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -182,12 +183,14 @@ class UserSupabase:
         raise SupabaseError("a turn at a source came back in an unknown shape")
 
     def cache_get(self, source: str, query_key: str) -> Row | None:
-        """A cached search (fresh ones only: the policy hides older rows)."""
+        """A cached search from the last day; an older row is never used."""
+        cutoff = (datetime.now(UTC) - timedelta(days=1)).isoformat()
         query = urlencode(
             {
                 "select": "results,signature",
                 "source": f"eq.{source}",
                 "query_key": f"eq.{query_key}",
+                "fetched_at": f"gt.{cutoff}",
                 "limit": "1",
             }
         )

@@ -2,7 +2,7 @@
 -- transaction. Covers the paper_search allowance, the sources' turns and the signed cache.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(22);
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-0000-0000-2000000000a1', false),
@@ -70,7 +70,32 @@ select is(
   (select results from public.paper_search_cache where query_key = 'rag'), '[]'::jsonb,
   'a row cannot be changed (there is no update policy)'
 );
+select throws_ok(
+  $$ insert into public.paper_search_cache (source, query_key, results, signature, fetched_at)
+     values ('arxiv', 'old', '[]', repeat('b', 64), now() - interval '2 days') $$,
+  '42501', null, 'a row dated in the past cannot be written (no planting of stale answers)'
+);
 reset role;
+-- A day-old row (put there by the database owner) is invisible, and any student may clear it.
+insert into public.paper_search_cache (source, query_key, results, signature, fetched_at)
+values ('arxiv', 'stale', '[]', repeat('c', 64), now() - interval '2 days');
+set local role authenticated;
+select is(
+  (select fetched_at < now() - interval '1 day' from public.paper_search_cache
+    where query_key = 'stale'),
+  true, 'a stale row can be seen (so that it can be cleared) and says how old it is'
+);
+delete from public.paper_search_cache where query_key = 'rag';
+select is(
+  (select count(*)::integer from public.paper_search_cache where query_key = 'rag'), 1,
+  'a fresh row cannot be deleted by a student'
+);
+delete from public.paper_search_cache where query_key = 'stale';
+reset role;
+select is(
+  (select count(*)::integer from public.paper_search_cache where query_key = 'stale'), 0,
+  'a stale row can be cleared by a student'
+);
 select ok(
   not has_table_privilege('anon', 'public.paper_search_cache', 'select'),
   'the signed-out role cannot read the cache'

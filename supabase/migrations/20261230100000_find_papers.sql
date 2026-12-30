@@ -293,9 +293,11 @@ create table public.paper_search_cache (
 );
 alter table public.paper_search_cache enable row level security;
 
-create policy "paper_search_cache: read the fresh ones" on public.paper_search_cache
+-- Every row is readable (a student must be able to see a stale row to clear it: a delete needs the
+-- row to be visible); the API asks only for rows from the last day.
+create policy "paper_search_cache: read" on public.paper_search_cache
   for select to authenticated
-  using (fetched_at > now() - interval '1 day');
+  using (true);
 create policy "paper_search_cache: add a fresh one" on public.paper_search_cache
   for insert to authenticated
   with check (fetched_at > now() - interval '1 minute');

@@ -256,6 +256,21 @@ def test_a_cache_row_holds_no_student_id_and_no_in_topic_mark(
     assert len(row["signature"]) == 64
 
 
+def test_the_cache_is_asked_only_for_rows_from_the_last_day(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    search()
+    (read,) = supabase.made("GET", "/rest/v1/paper_search_cache")
+    cutoff = datetime.fromisoformat(read.query["fetched_at"].removeprefix("gt."))
+    assert (
+        timedelta(hours=23, minutes=50)
+        < datetime.now(UTC) - cutoff
+        < timedelta(hours=24, minutes=1)
+    )
+
+
 def test_a_cache_row_with_a_wrong_signature_is_ignored_and_not_believed(
     supabase: FakeSupabase, net: Net
 ) -> None:
