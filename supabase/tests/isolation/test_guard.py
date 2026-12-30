@@ -296,6 +296,7 @@ def test_the_race_test_is_not_a_sql_file() -> None:
     races = sorted((SUPABASE_TESTS / "isolation" / "sql").glob("race_*.psql"))
     assert [race.name for race in races] == [
         "race_embedding_tokens.psql",
+        "race_find_papers.psql",
         "race_global_ceiling.psql",
         "race_upload_limits.psql",
     ]
