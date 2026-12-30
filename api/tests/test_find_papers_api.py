@@ -282,6 +282,14 @@ def test_a_poisoned_row_cannot_plant_a_link_even_with_a_valid_looking_shape(
     assert search().json()["cached"] is False  # signed but not a valid shape: rejected
 
 
+def test_a_row_in_the_cache_is_not_used_when_the_server_has_no_secret_to_check_it_with(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    search()
+    monkeypatch.delenv(find_papers.CACHE_SECRET_ENV)
+    assert search().json()["cached"] is False
+
+
 def test_without_a_cache_secret_nothing_is_cached(
     supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -318,6 +326,15 @@ def test_similar_papers_use_the_semantic_scholar_key_and_find_the_paper_by_its_i
     assert response.json()["answered_by"] == "semanticscholar"
     (url,) = net.asked("api.semanticscholar.org")
     assert "ARXIV:2001.00001" in url and "s2-key" not in url
+
+
+def test_a_similar_papers_search_is_charged_like_any_search(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.identity = [{"id": PAPER, "doi": "10.1/x", "arxiv_id": None}]
+    similar()
+    (charge,) = supabase.made("POST", "/rest/v1/rpc/record_usage")
+    assert charge.body == {"kind": "paper_search", "amount": 1}
 
 
 def test_similar_papers_are_hidden_without_the_key(
@@ -557,6 +574,18 @@ def test_a_download_that_breaks_a_rule_stores_nothing_and_says_so(
     assert (response.status_code, _code(response)) == (502, "download_failed")
     assert supabase.made("POST", "/rest/v1/papers") == []
     assert supabase.made("PUT", "/storage/") == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://evil.example/a.pdf", "http://arxiv.org/pdf/1", "https://arxiv.org.evil.example/x"],
+)
+def test_the_first_address_is_checked_before_anything_is_fetched(url: str, net: Net) -> None:
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException):
+        find_papers.download(url, net)
+    assert net.requests == []
 
 
 def test_a_redirect_that_stays_on_the_list_is_followed_but_not_forever(
