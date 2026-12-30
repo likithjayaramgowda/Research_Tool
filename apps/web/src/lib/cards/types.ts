@@ -22,10 +22,18 @@ export interface CardSentenceData {
 export interface CardData {
   paperId: string;
   fields: Record<CardFieldName, CardSentenceData[]>;
+  /** Empty fields that had something written which no check could confirm (see LEFT_OUT). */
+  leftOut: CardFieldName[];
 }
 
 /** Said in place of a field the passages did not support. Never filled in with a guess (D20). */
 export const NOT_FOUND = "Not found in the passages LitLens read.";
+
+/**
+ * Said in place of a field something was written for and a check took out. Not "not found": the
+ * paper is not necessarily silent, LitLens just could not confirm what was said.
+ */
+export const LEFT_OUT = "Left out: LitLens could not confirm it in the passages.";
 
 export function emptyFields(): Record<CardFieldName, CardSentenceData[]> {
   return { question: [], method: [], data: [], findings: [], limitations: [] };

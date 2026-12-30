@@ -62,7 +62,7 @@ export default function HowItWorksPage() {
           </p>
           <p className="reading mt-3">
             {draft(
-              "The same kind of check as for answers runs on every card. A sentence that cites nothing, cites a passage that was not sent, or quotes words that passage does not contain is removed. So is a sentence with a number that the passage it cites does not contain. A field with nothing left says “Not found in the passages LitLens read.” LitLens reads only a handful of passages from the paper, so an empty field does not prove the paper is silent. If every field is empty, no card is saved.",
+              "The same kind of check as for answers runs on every card. A sentence that cites nothing, cites a passage that was not sent, or quotes words that passage does not contain is removed. So is a sentence with a number that the passage it cites does not contain. A field the writer left empty says “Not found in the passages LitLens read.” A field the writer filled, and a check then took out, says “Left out: LitLens could not confirm it in the passages.” LitLens reads only a handful of passages from the paper, so an empty field does not prove the paper is silent. If every field is empty, no card is saved.",
             )}
           </p>
         </Section>

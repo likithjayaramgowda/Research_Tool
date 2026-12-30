@@ -111,12 +111,17 @@ def render_card(
     paper: Mapping[str, Any],
     reply: Mapping[str, Any],
     verdicts: Mapping[str, str] | None = None,
+    notes: Mapping[str, Sequence[str]] | None = None,
 ) -> str:
     """One card for the review sheet: each sentence with a tick box, then the passages it cites.
 
-    `verdicts` maps "findings.2" (field, then the sentence's place in it) to a reader's verdict.
+    `verdicts` maps "findings.2" (field, then the sentence's place in it) to a reader's verdict;
+    `notes` maps the same key to extra lines shown under the sentence (what a check would remove).
+    A field the model wrote something for and a check took out is marked as left out, not empty.
     """
     verdicts = verdicts or {}
+    notes = notes or {}
+    left_out = {str(x) for x in cast("list[object]", reply.get("left_out") or [])}
     title = str(paper.get("title") or paper.get("original_filename"))
     usage = _obj(reply.get("usage"))
     spent = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
@@ -140,7 +145,14 @@ def render_card(
         sentences = _rows(fields.get(name))
         lines.append(f"### {name.capitalize()}")
         if not sentences:
-            lines += ["", "**EMPTY:** _Not found in the passages LitLens read._", ""]
+            if name in left_out:
+                lines += [
+                    "",
+                    "**LEFT OUT:** _Left out: LitLens could not confirm it in the passages._",
+                    "",
+                ]
+            else:
+                lines += ["", "**EMPTY:** _Not found in the passages LitLens read._", ""]
             continue
         for number, sentence in enumerate(sentences, start=1):
             key = f"{name}.{number}"
@@ -154,6 +166,7 @@ def render_card(
                     continue
                 lines.append(f"  - cites **{passage_label(source, title)}**:")
                 lines += [f"    > {line}" for line in str(source["text"]).strip().splitlines()]
+            lines += [f"  - {note}" for note in notes.get(key, ())]
             lines.append(f"  - Verdict: {verdicts.get(key, '_not yet read_')}")
         lines.append("")
     return "\n".join(lines)
@@ -168,7 +181,9 @@ def render_overview(replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str,
     for _topic, paper, reply in replies:
         usage = _obj(reply.get("usage"))
         spent = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
-        empty = ", ".join(empty_fields(reply)) or "none"
+        left = {str(x) for x in cast("list[object]", reply.get("left_out") or [])}
+        empty = ", ".join(f"{f} (left out)" if f in left else f for f in empty_fields(reply))
+        empty = empty or "none"
         title = str(paper.get("title") or "").replace("|", "/")[:60]
         rows.append(
             f"| {title} | {reply.get('status')} | {reply.get('sources_sent')} | "
@@ -177,10 +192,16 @@ def render_overview(replies: Sequence[tuple[str, Mapping[str, Any], Mapping[str,
     return "\n".join(rows)
 
 
-def render_sheet(cards: Sequence[str], total_tokens: int, when: str, overview: str = "") -> str:
+def render_sheet(
+    cards: Sequence[str],
+    total_tokens: int,
+    when: str,
+    overview: str = "",
+    version: str = "card@2",
+) -> str:
     """The whole review sheet: a short preface, the overview, then each card."""
     head = [
-        "# Paper cards (card@2), to read before anything is published",
+        f"# Paper cards ({version}), to read before anything is published",
         "",
         f"Made {when} with the real API, model and checks (`scripts/demo_cards_sheet.py`): the "
         "10 RAG papers and the first paper of each of the other two topics, copied into a "
@@ -423,7 +444,9 @@ def draw(
         render_card(topic, paper, reply, verdicts.get(str(paper.get("id")), {}))
         for topic, paper, reply in replies
     ]
-    return render_sheet(cards, total_tokens(replies), when, render_overview(replies))
+    versions = {str(r.get("prompt_version")) for _t, _p, r in replies if r.get("prompt_version")}
+    version = versions.pop() if len(versions) == 1 else "card@2"
+    return render_sheet(cards, total_tokens(replies), when, render_overview(replies), version)
 
 
 def load_replies(path: Path) -> list[tuple[str, Row, Row]]:
@@ -439,6 +462,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--render-only", action="store_true", help="draw the sheet again")
     parser.add_argument("--verdicts", type=Path, help="JSON: paper id -> {'findings.2': verdict}")
     parser.add_argument("--resume", action="store_true", help="skip papers already done")
+    parser.add_argument(
+        "--only", help="comma-separated starts of the titles to make; the others are skipped"
+    )
     parser.add_argument("--replies", type=Path, default=REPLIES)
     parser.add_argument("--out", type=Path, default=SHEET)
     args = parser.parse_args(argv)
@@ -463,7 +489,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ledger = runner.Ledger(runner.default_ledger_path())
     status = local_status()
-    found = export_papers()
+    found = [
+        f
+        for f in export_papers()
+        if not args.only or any(str(f[1]["title"]).startswith(o) for o in args.only.split(","))
+    ]
     tokens_of = students_for(status, found)
     api = start_api(status, args.dry_run)
     made: list[tuple[str, Row, Row]] = (

@@ -1,10 +1,17 @@
 """The paper card prompts (R15: never edit a version, add the next one).
 
-card@1 made the three sample cards of 2026-12-28 and is kept as it was. card@2 is what the app
-uses: a limitation must be a weakness, a restriction or future work the passage itself presents,
-and must carry a short exact quote so a reader can judge it at a glance; it also says who did
-what, and keeps scope and conditions (rules 7 and 8, added on 2026-12-29 before any card@2 was
-made, so the version was edited in place).
+card@1 made the three sample cards of 2026-12-28 and is kept as it was.
+
+card@2 (`CARD_V2`) made the cards of 2026-12-29: a limitation must be a weakness, a restriction or
+future work the passage itself presents, and must carry a short exact quote; it also says who does
+what, and keeps scope and conditions (rules 7 and 8, added before any card@2 was made, so that
+version was edited in place). It is kept as it was.
+
+card@3 (`CARD`) is what the app uses. It is card@2 plus rules 9 to 13, added after the owner read
+75 card@2 sentences against their passages and found 19 (25%) that said something the passage does
+not: a number joined to the wrong thing, a part no passage states, a comparison claimed for every
+measure, a findings sentence that did not lead with the main result, a limitation about the field
+instead of the paper.
 """
 
 from __future__ import annotations
@@ -45,7 +52,7 @@ CARD_V1 = register(
     )
 )
 
-CARD = register(
+CARD_V2 = register(
     Prompt(
         id="card",
         version="2",
@@ -91,6 +98,35 @@ CARD = register(
             "condition, say that in the sentence; never turn it into a general statement. Do not "
             "join a number or detail from one passage to a different thing described in another "
             "unless a passage says they go together."
+        ),
+        user="Paper: {title}\n\nPassages:\n\n{sources}",
+    )
+)
+
+_RULES_1_TO_8 = CARD_V2.system.split("Rules:\n", 1)[1]
+
+CARD = register(
+    Prompt(
+        id="card",
+        version="3",
+        system=(
+            CARD_V2.system.split("Rules:\n", 1)[0] + "Rules:\n" + _RULES_1_TO_8 + "\n"
+            "9. Never join a number or a name to a thing from another sentence or another "
+            "passage. A number goes with exactly what the sentence of the passage it comes from "
+            "says it goes with: a count of training examples is not a count of people who were "
+            "asked, even when the two sit next to each other.\n"
+            "10. Cite the passage that states each part of a sentence. If no passage you were "
+            "given states a part, leave that part out of the sentence; do not fill it in from "
+            "what is usual for papers like this one.\n"
+            "11. A comparison says what it is against, and is claimed only for the measures, "
+            "datasets or groups where the passage shows it. Do not write all, both, every or "
+            "always unless the passage does; if a table shows the other system ahead on one "
+            "measure, do not claim a win on all of them.\n"
+            "12. findings: begin with the paper's main result, the one its abstract or "
+            "conclusion leads with, then at most one more.\n"
+            "13. limitations: only a limitation of this paper's own work. A difficulty of the "
+            "field, of the technique in general, of a model used as a tool, or of another "
+            "system is not one, even if the passage calls it a limit."
         ),
         user="Paper: {title}\n\nPassages:\n\n{sources}",
     )

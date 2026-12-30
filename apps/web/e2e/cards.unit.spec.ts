@@ -9,7 +9,7 @@ import {
   removedFromCard,
 } from "../src/lib/cards/messages";
 import { IDS_PER_READ, loadCards, none } from "../src/lib/cards/read";
-import { CARD_FIELDS, NOT_FOUND, emptyFields, hasText } from "../src/lib/cards/types";
+import { CARD_FIELDS, LEFT_OUT, NOT_FOUND, emptyFields, hasText } from "../src/lib/cards/types";
 import { type WireCardReply, cardFromReply, cardFromRow } from "../src/lib/cards/wire";
 import { AskError } from "../src/lib/questions/ask";
 
@@ -27,6 +27,7 @@ const reply = (over: Partial<WireCardReply> = {}): WireCardReply => ({
     ],
     limitations: [],
   },
+  left_out: [],
   sources: [],
   papers: [],
   removed: 0,
@@ -97,7 +98,27 @@ test("the five fields, in order, and the sentence for an empty one", () => {
   ]);
   expect(Object.keys(emptyFields())).toEqual(CARD_FIELDS.map((f) => f.key));
   expect(NOT_FOUND).toBe("Not found in the passages LitLens read.");
-  expect(hasText({ paperId: "p", fields: emptyFields() })).toBe(false);
+  expect(LEFT_OUT).toBe("Left out: LitLens could not confirm it in the passages.");
+  expect(hasText({ paperId: "p", fields: emptyFields(), leftOut: [] })).toBe(false);
+});
+
+test.describe("fields that were left out", () => {
+  test("a reply names them, only if the field really is empty and is a real field", () => {
+    const card = cardFromReply(
+      reply({ left_out: ["data", "findings", "nonsense" as never, "limitations"] }),
+    );
+    // findings has sentences, so it was not left out; "nonsense" is not a field.
+    expect(card.leftOut).toEqual(["data", "limitations"]);
+  });
+
+  test("a saved row names them the same way, and an old row without the column has none", () => {
+    const citations = { question: [{ text: "Why?", chunks: ["c1"] }] };
+    expect(
+      cardFromRow({ paper_id: "p", citations, left_out: ["method", "question"] }).leftOut,
+    ).toEqual(["method"]);
+    expect(cardFromRow({ paper_id: "p", citations }).leftOut).toEqual([]);
+    expect(cardFromRow({ paper_id: "p", citations, left_out: "data" }).leftOut).toEqual([]);
+  });
 });
 
 test.describe("asking the API for a card", () => {

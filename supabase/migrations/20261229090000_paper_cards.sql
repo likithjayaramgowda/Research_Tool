@@ -12,6 +12,13 @@
 alter table public.usage_daily
   add column paper_cards integer not null default 0 check (paper_cards >= 0);
 
+-- Fields the model wrote something for but no sentence could be confirmed (a check took it out).
+-- The page says "Left out: LitLens could not confirm it", not "Not found", for these: the paper
+-- is not necessarily silent. A field the model left empty is not listed.
+alter table public.paper_cards
+  add column left_out text[] not null default '{}'
+  check (left_out <@ array['question', 'method', 'data', 'findings', 'limitations']);
+
 alter table private.quota_settings
   add column paper_card_weight integer not null default 2 check (paper_card_weight >= 1);
 

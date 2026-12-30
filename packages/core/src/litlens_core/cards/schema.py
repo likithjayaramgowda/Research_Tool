@@ -13,6 +13,10 @@ FIELDS: tuple[Field, ...] = ("question", "method", "data", "findings", "limitati
 #: What a field says when the passages did not support one.
 NOT_FOUND = "Not found in the passages LitLens read."
 
+#: What a field says when the model wrote something for it and no sentence could be confirmed (a
+#: check removed it). Not the same as NOT_FOUND: this does not say the paper is silent.
+LEFT_OUT = "Left out: LitLens could not confirm it in the passages."
+
 
 class CardSentence(BaseModel):
     """One sentence of a field and the numbers of the passages it rests on."""

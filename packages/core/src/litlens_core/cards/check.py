@@ -72,6 +72,10 @@ class CheckedCard:
     fields: dict[str, tuple[KeptSentence, ...]]
     #: How many sentences were removed, and why (one entry each).
     removed: tuple[CardProblem, ...]
+    #: Fields the model wrote something for that no sentence survived the checks (a code check, or
+    #: later the second reader). Not the same as a field the model left empty: a reader should
+    #: not be told the paper is silent when LitLens only could not confirm what was written.
+    left_out: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -82,6 +86,7 @@ def check_card(card: CardFields, sources: Mapping[int, str]) -> CheckedCard:
     """Check every sentence of every field against the passages that were sent."""
     kept: dict[str, tuple[KeptSentence, ...]] = {}
     removed: list[CardProblem] = []
+    left_out: list[str] = []
     for name in FIELDS:
         passed: list[KeptSentence] = []
         for index, sentence in enumerate(card.sentences(name), start=1):
@@ -91,7 +96,9 @@ def check_card(card: CardFields, sources: Mapping[int, str]) -> CheckedCard:
             elif problem is not None:
                 removed.append(problem)
         kept[name] = tuple(passed)
-    return CheckedCard(kept, tuple(removed))
+        if card.sentences(name) and not passed:
+            left_out.append(name)
+    return CheckedCard(kept, tuple(removed), tuple(left_out))
 
 
 def _check(

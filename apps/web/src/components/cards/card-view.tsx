@@ -31,7 +31,12 @@ export function CardView({ paper, card, number, action, prefix, className }: Car
           <div key={key} className="flex flex-col gap-1" data-field={key}>
             <dt className="text-graphite text-sm font-semibold">{label}</dt>
             <dd className="reading m-0">
-              <CardText sentences={card.fields[key]} number={number} prefix={prefix} />
+              <CardText
+                sentences={card.fields[key]}
+                number={number}
+                prefix={prefix}
+                leftOut={card.leftOut.includes(key)}
+              />
             </dd>
           </div>
         ))}

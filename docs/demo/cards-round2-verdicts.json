@@ -1,0 +1,101 @@
+{
+ "a867f203-3dc5-5c47-8b99-f314bf39da27": {
+  "question.1": "supported. The abstract states the three dimensions.",
+  "method.1": "supported. Who: the judges are trained on the synthetic triples; the human set is only for PPI, as the passage says.",
+  "data.1": "partly. The datasets are right. '150-300 per system' is not in the cited passages: they give 150 per mock system for the sampled-annotation baseline and 300 (Table 1) or 200 (AIS) for PPI, and the 150-300 range is in the Limitations passage.",
+  "findings.1": "partly. The two Kendall's tau gaps are against RAGAS only, but the sentence puts them next to GPT-3.5 as well. The paper says ARES ranked better than both; it gives the numbers for RAGAS.",
+  "findings.2": "partly. True for the two AIS datasets the authors chose (Wizards of Wikipedia and CNN/DM), not for AIS as a whole; the sentence drops that scope.",
+  "limitations.1": "supported. Both quotes are in the Limitations section, which presents annotations and GPU cost as limits."
+ },
+ "63617363-2e2a-52c3-9417-1d6409f083bf": {
+  "question.1": "supported.",
+  "method.1": "supported. Who: GPT-4 writes the seed set, the authors finetune Flan-T5-large as the Propositionizer; the sentence leaves GPT-4 out but nothing in it is wrong.",
+  "findings.1": "partly. The abstract says propositions beat passages in retrieval, and improve downstream QA 'given a specific computation budget'. The sentence drops that condition and says 'recall', which the passages do not name. The QA gains cited are EM@500 token budget, a few points.",
+  "limitations.1": "supported. Passage lists Wikipedia only, six retrievers (more promised) and English only, all as scope limits."
+ },
+ "b80fc1ac-cd50-5b11-97f0-7ac4fd27805e": {
+  "question.1": "supported.",
+  "method.1": "supported. Both methods are the authors' own proposals, the NLI filter being the simple baseline.",
+  "data.1": "supported. Five datasets are in Table 1; the 1,000 and 500 caps are in the training passage.",
+  "findings.1": "supported. Scope kept: top-1 Google results. The Figure 4 caption says retrieval never hurts with NLI, 'at a cost to gains'."
+ },
+ "b74097ad-2057-5a4d-ab82-e793b51605d6": {
+  "question.1": "supported.",
+  "method.1": "supported. Faithfulness F = |V|/|S| and the statement-extraction prompt are in the passage.",
+  "method.2": "partly. The abstract says the metrics need no human annotations; it does not mention prompts for answer relevance and context relevance. Those prompts are in the paper but not in the cited passage.",
+  "data.1": "supported.",
+  "findings.1": "supported. The qualifiers (lower agreement for answer relevance, context relevance hardest) are in Findings 2.",
+  "findings.2": "supported.",
+  "limitations.1": "partly. The quote is a remark about ChatGPT struggling with context relevance in the experiments. The paper does not present it as its own weakness, restriction or future work, so I would not publish it as a limitation."
+ },
+ "7ac8369c-3938-5e1e-8d46-39b35b52a121": {
+  "question.1": "supported.",
+  "method.1": "partly. Twelve datasets in a standard format and two generated responses per input (GPT-3.5, Claude 3 Haiku) are supported. Dropped: for HAGRID and ExpertQA the existing responses are kept and CUAD gets one response. The annotation types (relevance, utilisation, hallucination) are not in the cited passages.",
+  "method.2": "partly. TRACe is in the abstract. The second passage is a table of RAG case-study results, not a training description, so it does not support 'train a finetuned RoBERTa'; the abstract only says it was a baseline that beat LLM methods, and the appendix heading says DeBERTa.",
+  "data.1": "supported. Table 1 lists twelve datasets with splits.",
+  "findings.1": "supported. The abstract says LLM-based methods 'struggle to compete' with a finetuned RoBERTa on the evaluation task.",
+  "findings.2": "supported. Scope kept: the DelucionQA test split."
+ },
+ "d97be721-53ff-5bfe-8882-6e7510815177": {
+  "question.1": "supported.",
+  "method.1": "supported.",
+  "data.1": "partly. 4,162 questions and ten domains are in Table 1, and eight systems in the abstract. 'They build a benchmark' overstates: the caption says it is repurposed from public datasets, with GPT-4 extending short answers in six domains.",
+  "findings.1": "supported. Table 2 shows the higher correlations on correctness, completeness and overall; 'significantly' is the abstract's word.",
+  "limitations.1": "supported. It is the first limitation in the paper's own Limitations section (appendix H)."
+ },
+ "b2ebad44-cda5-548c-98c6-084d317748ee": {
+  "question.1": "supported.",
+  "method.1": "partly. The critic is trained from GPT-4 labels and used offline to insert reflection tokens into the training data; the passage does not say it gives 'token-level feedback during training'.",
+  "method.2": "partly. Reflection tokens as soft constraints or hard control are in the passage. 'How many passages to use' is not: the passage says the model processes multiple passages in parallel and picks among them.",
+  "data.1": "supported.",
+  "data.2": "unsupported. '150k' is the end of the previous sentence (the training set size). Human evaluations were on 50 samples from PopQA and Bio, not on 150,000. The sentence joins a number to the wrong thing.",
+  "findings.1": "partly. The abstract's claim is 'significantly outperforms state-of-the-art LLMs and retrieval-augmented models on a diverse set of tasks', and the three named tasks are the comparison with ChatGPT and retrieval-augmented Llama2-chat. The sentence merges the two.",
+  "findings.2": "supported. Citation precision above ChatGPT is in the 5.1 passage; the factuality and long-form claim is the abstract's.",
+  "findings.3": "supported. 'All components play important roles'; note the ablations used 50k training examples.",
+  "limitations.1": "supported. Presented as future work: expanding the data may help, 'although in this work we limit our training data size to 150k'."
+ },
+ "65702bf2-3e50-54e3-ab1e-c368e45974b4": {
+  "question.1": "supported.",
+  "method.1": "supported.",
+  "method.2": "supported. Who: GPT-3 writes the passages, LLaMA is the proxy model, ChatGPT is one prompt-checker.",
+  "data.1": "partly. The Limitations passage says the 238 texts were 'predominantly' about individuals; the sentence drops 'predominantly'.",
+  "findings.1": "supported. Scope kept: against grey-box methods, as the abstract says.",
+  "findings.2": "supported.",
+  "findings.3": "supported. Scope kept: the reference passage is the first WikiBio paragraph; the paper notes this is no longer zero-resource.",
+  "limitations.1": "supported.",
+  "limitations.2": "supported."
+ },
+ "2455f87d-a138-5bb0-b19c-69095eabfbb6": {
+  "question.1": "supported.",
+  "method.1": "partly. Failure points drawn from case studies are in the passage. 'Experience report' and 'three' case studies are not in the cited passages (Cognitive Reviewer is described; the other two are only in the table).",
+  "data.1": "supported. Table 1 lists the three case studies as written.",
+  "findings.1": "supported. All seven are named in the passage.",
+  "findings.2": "partly. The lessons table ties 'larger context' (8K vs 4K) and 'semantic caching' to the AI Tutor case study only. The sentence states them as general lessons.",
+  "limitations.1": "partly. The threat applies to one finding: that the automated evaluation was more pessimistic than a human rater on BioASQ. The sentence presents it as a threat to the paper in general."
+ },
+ "89be34bb-855d-5ea2-b856-44fdc04b0618": {
+  "question.1": "supported.",
+  "method.1": "supported. Who: the interface is the authors'; the criteria and assertions are LLM-generated.",
+  "data.1": "partly. Nine participants and 100 tweets are right. Three changed the prompt and one switched the task to sentiment analysis, which the sentence leaves out.",
+  "data.2": "partly. 5-10 outputs and 2-4 thumbs-down is what the two participants who chose to grade first did. Others graded for up to 10 minutes or stopped after 10 grades. The sentence applies it to all.",
+  "findings.1": "supported. Highest coverage within a 20% false failure rate is the passage's wording.",
+  "findings.2": "supported. 'Harder to trust' is stated for LLM-based assertions; 'easier to trust' for code is the contrast, not stated outright.",
+  "limitations.1": "supported.",
+  "limitations.2": "supported. The passage also names limited time to iterate."
+ },
+ "9a9c4f34-611e-58cd-ba78-fb5fc1085479": {
+  "question.1": "supported. A review paper, so 'asks' is loose but fair.",
+  "method.1": "partly. 'Previously published measurements' and binning for display are in the passage. The Earth spectrum in Figure 2 is an illustration, not something the data were compared to, and the pure-CO2 models are used for the thermal-emission comparison, not the transmission spectra.",
+  "data.1": "supported. The passage says 'in the first two cycles' for the 60 transit observations; the sentence drops that.",
+  "findings.1": "partly. 'No atmosphere definitively detected' is right. Bare rock or low-pressure atmospheres is what the thermal emission spectra are consistent with; the transmission spectra show only tentative features at the noise level.",
+  "findings.2": "partly. The 'dominant source of uncertainty' statement is for TRAPPIST-1, the most extreme case; for the others the passage says stellar contamination 'may be the limiting factor'. The sentence turns one case into a general statement.",
+  "limitations.1": "partly. The quote is accurate. It is a barrier for the whole technique that the review points to, not a weakness or restriction of this paper, so I would not publish it as a limitation."
+ },
+ "00168dff-f78a-5267-be9b-912acd41f0b8": {
+  "question.1": "supported.",
+  "method.1": "supported. State-by-occupation fixed effects are in the passage.",
+  "data.1": "supported. 'About 63%' is of the sample (observations), not strictly of the people; minor.",
+  "findings.1": "supported. 43% and 0.5 days are the abstract's pooled number; the passage shows the gradient (ACT no lasting effect, NSW 8.9 pp, Victoria 12.3 pp).",
+  "findings.2": "partly. The passage says adjustments by both sides 'have contributed', not 'driven'. The employee evidence is Google search interest in home-office items, not measured investment."
+ }
+}

@@ -74,7 +74,12 @@ export function CardsTable({ papers, cards, missing }: CardsTableProps) {
                 {card ? (
                   CARD_FIELDS.map(({ key }) => (
                     <td key={key} className="border-rule border-b px-4 py-4">
-                      <CardText sentences={card.fields[key]} number={index + 1} prefix="table-" />
+                      <CardText
+                        sentences={card.fields[key]}
+                        number={index + 1}
+                        prefix="table-"
+                        leftOut={card.leftOut.includes(key)}
+                      />
                     </td>
                   ))
                 ) : (

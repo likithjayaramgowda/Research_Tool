@@ -17,6 +17,8 @@ export interface WireCardReply {
   message: string | null;
   paper_id: string;
   fields: Record<CardFieldName, WireCardSentence[]>;
+  /** Empty fields that something was written for and no sentence could be confirmed. */
+  left_out: CardFieldName[];
   sources: WireSource[];
   papers: WirePaper[];
   /** Sentences left out because they failed a check. */
@@ -37,7 +39,21 @@ export function cardFromReply(reply: WireCardReply): CardData {
       citations: s.citations,
     }));
   }
-  return { paperId: reply.paper_id, fields };
+  return { paperId: reply.paper_id, fields, leftOut: leftOutOf(reply.left_out, fields) };
+}
+
+const FIELD_KEYS: readonly string[] = CARD_FIELDS.map((f) => f.key);
+
+/** The saved list of left-out fields, kept only for real field names that really are empty. */
+function leftOutOf(
+  raw: unknown,
+  fields: Record<CardFieldName, { text: string }[]>,
+): CardFieldName[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (k): k is CardFieldName =>
+      typeof k === "string" && FIELD_KEYS.includes(k) && fields[k as CardFieldName].length === 0,
+  );
 }
 
 /** What a `paper_cards` row's `citations` column holds: each sentence and where it came from. */
@@ -47,7 +63,11 @@ type StoredCitations = Partial<Record<CardFieldName, { text: string; chunks: str
  * A card from its saved row. A sentence with no passage to point at is not shown: whatever wrote
  * the row, nothing uncited reaches the page.
  */
-export function cardFromRow(row: { paper_id: string; citations: unknown }): CardData {
+export function cardFromRow(row: {
+  paper_id: string;
+  citations: unknown;
+  left_out?: unknown;
+}): CardData {
   const stored = (
     typeof row.citations === "object" && row.citations !== null ? row.citations : {}
   ) as StoredCitations;
@@ -63,5 +83,5 @@ export function cardFromRow(row: { paper_id: string; citations: unknown }): Card
         : [],
     );
   }
-  return { paperId: row.paper_id, fields };
+  return { paperId: row.paper_id, fields, leftOut: leftOutOf(row.left_out, fields) };
 }

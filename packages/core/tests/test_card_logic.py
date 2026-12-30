@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from litlens_core.cards import (
     CARD,
+    CARD_V2,
     FIELDS,
     CardFields,
     CardSentence,
@@ -72,8 +73,8 @@ def test_the_json_schema_is_strict_enough_for_the_provider() -> None:
 
 
 # ── the prompt ──────────────────────────────────────────────────────────────────────────────
-def test_the_prompt_is_registered_as_card_two_and_names_the_rules() -> None:
-    assert CARD.stamp == "card@2" and get("card@2") is CARD
+def test_the_prompt_is_registered_as_card_three_and_names_the_rules() -> None:
+    assert CARD.stamp == "card@3" and get("card@3") is CARD
     for must in ("ONLY", "null", "number you write", "future work", "robustness check"):
         assert must in CARD.system
     assert "MUST contain a short exact quote" in CARD.system
@@ -84,8 +85,27 @@ def test_the_prompt_is_registered_as_card_two_and_names_the_rules() -> None:
     ):
         assert rule in CARD.system
     assert "one planet" in CARD.system and "never turn it into a general statement" in CARD.system
+    # card@3's own rules: the number joined to the wrong thing, the part no passage states, the
+    # comparison claimed for every measure, the main result first, the paper's own limitation.
+    for rule in (
+        "Never join a number or a name to a thing from another sentence",
+        "leave that part out of the sentence",
+        "says what it is against",
+        "begin with the paper's main result",
+        "only a limitation of this paper's own work",
+    ):
+        assert rule in CARD.system
     system, user = CARD.render(title="A Paper", sources="[1] text")
     assert system.role == "system" and "A Paper" in user.content and "[1] text" in user.content
+
+
+def test_card_two_is_kept_exactly_as_it_made_the_cards_of_the_29th() -> None:
+    old = get("card@2")
+    assert old is CARD_V2 and old is not CARD
+    assert "Keep the scope and the conditions" in old.system
+    assert "Never join a number or a name" not in old.system
+    # card@3 is card@2's rules plus more, never fewer.
+    assert old.system.split("Rules:\n", 1)[1] in CARD.system
 
 
 def test_card_one_is_kept_exactly_as_it_made_the_sample_cards() -> None:

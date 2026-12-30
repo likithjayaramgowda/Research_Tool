@@ -154,7 +154,7 @@ def test_a_card_is_made_checked_and_saved_with_the_students_own_token(rig: Rig) 
     assert body["fields"]["method"] == []
     assert {s["chunk_id"] for s in body["sources"]} == {C1, C2}
     (row,) = saved(rig.supabase)
-    assert row["paper_id"] == P1 and row["prompt_version"] == "card@2" and row["model"] == MODEL
+    assert row["paper_id"] == P1 and row["prompt_version"] == "card@3" and row["model"] == MODEL
     assert row["question"] == "Does irregular sleep hurt attention?"
     assert row["method"] is None
     assert row["citations"]["findings"][0] == {
@@ -234,6 +234,15 @@ def test_a_field_with_nothing_left_is_empty_but_the_card_is_kept(rig: Rig) -> No
     assert body["status"] == "made" and body["fields"]["method"] == []
     (row,) = saved(rig.supabase)
     assert row["method"] is None and "method" not in row["citations"]
+    # The model wrote something for method and a check took it out: "left out", not "not found".
+    assert body["left_out"] == ["method"] and row["left_out"] == ["method"]
+
+
+def test_a_field_the_model_left_empty_is_not_left_out(rig: Rig) -> None:
+    rig.says(model_card(findings=[sentence("Timed light reduced drift.", 2)]))
+    body = rig.make().json()
+    (row,) = saved(rig.supabase)
+    assert body["left_out"] == [] and row["left_out"] == []
 
 
 def test_when_every_field_is_empty_nothing_is_saved_and_it_says_so(rig: Rig) -> None:

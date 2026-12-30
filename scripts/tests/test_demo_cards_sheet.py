@@ -100,6 +100,29 @@ def test_a_verdict_is_shown_under_its_sentence_else_it_says_not_yet_read() -> No
     assert "  - Verdict: _not yet read_" in text  # the limitation has none
 
 
+def test_a_field_a_check_took_out_is_marked_left_out_not_empty() -> None:
+    reply = {**REPLY, "left_out": ["method"]}
+    text = sheet.render_card("Topic", PAPER, reply)
+    assert (
+        text.count("**LEFT OUT:** _Left out: LitLens could not confirm it in the passages._") == 1
+    )
+    assert text.count("**EMPTY:** _Not found in the passages LitLens read._") == 2
+    assert "method (left out), data, findings" in sheet.render_overview([("T", PAPER, reply)])
+
+
+def test_notes_are_shown_under_their_sentence_before_the_verdict() -> None:
+    text = sheet.render_card(
+        "Topic", PAPER, REPLY, {"question.1": "ok"}, {"question.1": ["Check: would remove"]}
+    )
+    assert text.index("  - Check: would remove") < text.index("  - Verdict: ok")
+    assert text.count("Check: would remove") == 1
+
+
+def test_the_sheet_names_the_prompt_version_its_cards_were_made_with() -> None:
+    three = {**REPLY, "prompt_version": "card@3"}
+    assert sheet.draw([("T", PAPER, three)], {}, "now").startswith("# Paper cards (card@3)")
+
+
 def test_the_overview_has_a_row_per_paper_with_its_empty_fields_and_tokens() -> None:
     table = sheet.render_overview([("Topic", PAPER, REPLY)])
     assert "| A paper | made | 7 | 1 | method, data, findings | 120 |" in table

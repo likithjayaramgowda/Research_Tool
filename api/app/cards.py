@@ -16,9 +16,12 @@ order, and why:
                  passage that is mostly bibliography entries is never sent). The five search
                  phrases are fixed and their vectors are constants, so no embedding call is made.
                  Duplicates go; the text is cut to the source cap in rank order.
- 5. write        one structured call (prompt card@2), validated against a schema.
+ 5. write        one structured call (prompt card@3), validated against a schema.
  6. check        the answer's checks plus one: every number must be in a passage the sentence
-                 cites. A sentence that fails is removed; a field with none left is empty.
+                 cites. A sentence that fails is removed; a field with none left is empty. If
+                 the model had written something for it the field is "left out" (LitLens could
+                 not confirm it), which the page words differently from a field the model
+                 left empty.
  7. save         with the student's own token, replacing the old card only now. If every field is
                  empty, nothing is saved and the reply says so (the card was still charged).
 """
@@ -189,6 +192,7 @@ def stored(checked: CheckedCard, by_number: Mapping[int, Source]) -> tuple[Row, 
             for i, p in enumerate(parts, start=1)
         ]
     columns["citations"] = citations
+    columns["left_out"] = list(checked.left_out)
     return columns, fields
 
 
@@ -280,6 +284,7 @@ def make_card(user: SignedIn, raw_id: str, svc: Services) -> Row:
         "message": None,
         "paper_id": paper_id,
         "fields": fields,
+        "left_out": list(checked.left_out),
         "sources": [_passage(rows[by_number[n].chunk_id]) for n in cited],
         "papers": _papers(rows),
         "removed": len(checked.removed),
@@ -306,6 +311,7 @@ def empty_reply(paper_id: str, remaining: int, removed: int) -> Row:
         "message": EMPTY_MESSAGE,
         "paper_id": paper_id,
         "fields": {name: [] for name in FIELDS},
+        "left_out": [],
         "sources": [],
         "papers": [],
         "removed": removed,
