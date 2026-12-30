@@ -37,6 +37,8 @@ async function accessToken(): Promise<string | null> {
 
 const api: FindApi = findApi(accessToken);
 
+type Check = { kind: "checking" } | { kind: "yes"; licence: string | null } | { kind: "no" };
+
 type State =
   | { kind: "idle" }
   | { kind: "loading" }
@@ -69,12 +71,15 @@ function Attribution({ found }: { found: Found }) {
 function ResultCard({
   paper,
   canAddHere,
+  check,
   added,
   busy,
   error,
   onAdd,
 }: {
   paper: FoundPaper;
+  /** The state of arXiv's licence check, for a paper on arXiv. */
+  check: Check | undefined;
   /** False for a demo session: it can search but not add. */
   canAddHere: boolean;
   added: boolean;
@@ -89,7 +94,10 @@ function ResultCard({
   ]
     .filter((part) => part !== "" && part !== null)
     .join(" · ");
-  const licence = licenceLabel(paper.licence);
+  const confirmed = paper.checkLicence && check?.kind === "yes";
+  const canAdd = paper.canAdd || confirmed;
+  const checking = paper.checkLicence && (check === undefined || check.kind === "checking");
+  const licence = licenceLabel(confirmed ? check.licence : paper.licence);
   const title = paper.title ?? draft("Untitled");
   return (
     <li
@@ -104,17 +112,21 @@ function ResultCard({
           <span className="text-sm font-semibold" data-testid="find-in-topic">
             {added ? draft("Added. It is being processed.") : draft("Already in this topic")}
           </span>
-        ) : paper.canAdd && canAddHere ? (
+        ) : canAdd && canAddHere ? (
           <Button size="sm" onClick={onAdd} disabled={busy} data-testid="find-add">
             {busy && <LoaderCircleIcon className="animate-spin" aria-hidden />}
             {busy ? draft("Adding") : draft("Add to this topic")}
           </Button>
-        ) : paper.canAdd ? (
+        ) : canAdd ? (
           <span className="text-graphite text-xs" data-testid="find-add-needs-account">
             {draft("Adding a paper needs a Google account.")}{" "}
             <Link className="underline" href={signInPathFor(LIBRARY_PATH)}>
               {draft("Sign in")}
             </Link>
+          </span>
+        ) : checking && canAddHere ? (
+          <span className="text-graphite text-xs" role="status" data-testid="find-checking">
+            {draft("Checking the licence with arXiv")}
           </span>
         ) : null}
         {paper.sourceLink && (
@@ -136,7 +148,7 @@ function ResultCard({
           </span>
         )}
       </div>
-      {!paper.canAdd && !paper.inTopic && (
+      {!canAdd && !checking && !paper.inTopic && (
         <p className="text-graphite text-xs" data-testid="find-cannot-add">
           {draft(
             "LitLens can only keep papers with an open licence. You can download this one at its source and upload it yourself.",
@@ -175,6 +187,7 @@ function FindBody({ target }: { target: FindTarget }) {
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<string | null>(null);
   const [addErrors, setAddErrors] = useState<Record<string, string>>({});
+  const [checks, setChecks] = useState<Record<string, Check>>({});
   const latest = useRef(0);
 
   const settle = (mine: number, call: () => Promise<Found>) =>
@@ -207,6 +220,33 @@ function FindBody({ target }: { target: FindTarget }) {
       live = false;
     };
   }, [similarId]);
+
+  // Papers on arXiv are checked against arXiv's own record, one at a time (it allows one request
+  // every few seconds for the whole site). A paper that cannot be checked is only opened at its
+  // source. A demo session cannot add, so it asks for nothing.
+  const found = state.kind === "done" ? state.found : null;
+  useEffect(() => {
+    if (!found || demoSession) return;
+    let live = true;
+    const wanted = found.results.filter((p) => p.checkLicence && p.arxivId).slice(0, 8);
+    void (async () => {
+      for (const paper of wanted) {
+        if (!live || !paper.arxivId) return;
+        setChecks((now) => ({ ...now, [paper.id]: { kind: "checking" } }));
+        let outcome: Check = { kind: "no" };
+        try {
+          const answer = await api.checkLicence(paper.arxivId);
+          if (answer.canAdd) outcome = { kind: "yes", licence: answer.licence };
+        } catch {
+          // Not checked: the paper stays "Open at source".
+        }
+        if (live) setChecks((now) => ({ ...now, [paper.id]: outcome }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [found, demoSession]);
 
   const add = async (paper: FoundPaper) => {
     setAdding(paper.id);
@@ -293,6 +333,7 @@ function FindBody({ target }: { target: FindTarget }) {
                     key={paper.id + (paper.title ?? "")}
                     paper={paper}
                     canAddHere={!demoSession}
+                    check={checks[paper.id]}
                     added={added.has(paper.id)}
                     busy={adding === paper.id}
                     error={addErrors[paper.id] ?? null}

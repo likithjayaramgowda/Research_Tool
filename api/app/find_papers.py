@@ -131,6 +131,9 @@ class ResultOut(BaseModel):
     #: True only if a copy may be kept: the "Add to this topic" button shows. The licence is
     #: confirmed again, at the source, when the paper is added.
     can_add: bool
+    #: True when the paper is on arXiv and the source calls it open: the browser then asks for
+    #: arXiv's own record (POST /papers/check-licence) before showing the button.
+    check_licence: bool
     licence: str | None
     found_at: list[str]
 
@@ -146,20 +149,28 @@ class SearchOut(BaseModel):
 
 def _addable(result: PaperResult, settings: Settings) -> Route | None:
     """The route this paper could be added by, if any: a licence that allows a copy, and a way to
-    fetch it (OpenAlex's content service needs a key; arXiv needs an arXiv id)."""
+    fetch it. A work that is also on arXiv is NOT addable on OpenAlex's word: OpenAlex's licence
+    for an arXiv copy often differs from arXiv's own record (checked 2026-12-30: 6 of 10), so
+    arXiv's record decides, and the browser asks for it (`check_licence`)."""
+    if result.arxiv_id:
+        return None
     for route in result.routes:
-        if not can_add(route.licence):
-            continue
-        if route.source == "openalex" and (
-            result.arxiv_id or (result.has_pdf and settings.openalex_key)
-        ):
-            return route
+        if route.source == "openalex" and can_add(route.licence) and result.has_pdf:
+            return route if settings.openalex_key else None
     return None
+
+
+def _needs_check(result: PaperResult) -> Route | None:
+    """The route to check at arXiv: the paper is on arXiv and the source says it is open."""
+    if not result.arxiv_id:
+        return None
+    return next((r for r in result.routes if can_add(r.licence)), None)
 
 
 def to_out(result: PaperResult, settings: Settings) -> ResultOut:
     route = _addable(result, settings)
-    shown = route or result.first
+    checking = _needs_check(result)
+    shown = route or checking or result.first
     abstract = (result.abstract or "")[:ABSTRACT_CHARS] or None
     return ResultOut(
         id=result_id(shown.source, shown.source_id) if shown else "",
@@ -173,6 +184,7 @@ def to_out(result: PaperResult, settings: Settings) -> ResultOut:
         source_link=result.source_link,
         in_topic=result.in_topic,
         can_add=route is not None and not result.in_topic,
+        check_licence=checking is not None and not result.in_topic,
         licence=route.licence if route else None,
         found_at=sorted({r.source for r in result.routes}),
     )
@@ -326,31 +338,35 @@ class Copy:
 def find_copy(
     source: SourceName, source_id: str, settings: Settings, fetch: Fetch, turn: src.Turn
 ) -> Copy:
-    """Look the paper up again at its source and decide which copy, if any, may be kept."""
+    """Look the paper up again at its source and decide which copy, if any, may be kept.
+
+    A paper that is on arXiv is kept only on arXiv's own record of the licence, and the copy is
+    arXiv's. There is no fall back to OpenAlex's copy when arXiv says no: OpenAlex's licence for
+    the same paper would be a claim arXiv contradicts.
+    """
     try:
         if source == "arxiv":
             record = src.lookup_arxiv(source_id, fetch, turn)
-            arxiv_id = source_id
-            openalex_licence = None
+            arxiv_id: str | None = source_id
         elif source == "openalex":
             record = src.lookup_openalex(source_id, fetch, settings.openalex_key, turn)
             arxiv_id = record.arxiv_id if record else None
-            openalex_licence = record.routes[0].licence if record and record.routes else None
         else:
             raise api_error("result_unknown")
         if record is None:
             raise api_error("result_unknown")
         if arxiv_id:
-            # An arXiv copy: arXiv's own record of the licence decides, not a third party's.
             licence = src.arxiv_licence_of(arxiv_id, fetch, turn)
             url = src.arxiv_pdf_url(arxiv_id)
-            if can_add(licence) and url and licence:
+            if licence and can_add(licence) and url:
                 return Copy(url, licence, record, "arxiv")
-        if source == "openalex" and can_add(openalex_licence) and record.has_pdf:
-            key = settings.openalex_key
-            url = src.openalex_pdf_url(source_id, key) if key else None
-            if url and openalex_licence:
-                return Copy(url, openalex_licence, record, "openalex")
+            raise api_error("cannot_add_licence")
+        route = record.routes[0]
+        key = settings.openalex_key
+        if can_add(route.licence) and route.licence and record.has_pdf and key:
+            url = src.openalex_pdf_url(source_id, key)
+            if url:
+                return Copy(url, route.licence, record, "openalex")
     except src.SourceFailedError:
         raise api_error("sources_unavailable") from None
     raise api_error("cannot_add_licence")
@@ -464,6 +480,31 @@ def add(
 
 
 # ── routes ──────────────────────────────────────────────────────────────────────────────────
+class LicenceAnswer(BaseModel):
+    can_add: bool
+    licence: str | None
+
+
+def check_licence(caller: SignedIn, raw_id: str, settings: Settings, fetch: Fetch) -> LicenceAnswer:
+    """arXiv's own record of a paper's licence (cached for a day, signed like a search)."""
+    parsed = parse_result_id(raw_id)
+    if parsed is None or parsed[0] != "arxiv":
+        raise api_error("result_unknown")
+    arxiv_id = parsed[1]
+    db = caller.db
+    key = f"licence:{arxiv_id}"
+    hit = cached(db, settings, "arxiv", key)
+    if hit and hit[0].routes:
+        licence = hit[0].routes[0].licence
+        return LicenceAnswer(can_add=can_add(licence), licence=licence)
+    try:
+        licence = src.arxiv_licence_of(arxiv_id, fetch, Wait(db))
+    except src.SourceFailedError:
+        raise api_error("sources_unavailable") from None
+    keep(db, settings, "arxiv", key, [PaperResult(routes=(Route("arxiv", arxiv_id, licence),))])
+    return LicenceAnswer(can_add=can_add(licence), licence=licence)
+
+
 class AddRequest(BaseModel):
     result_id: str
     topic_id: uuid.UUID | None = None
@@ -495,6 +536,15 @@ def similar_available(caller: AnyCaller) -> dict[str, bool]:
         "available": bool(settings_from(os.environ).semantic_scholar_key)
         and not caller.is_anonymous
     }
+
+
+@router.get("/papers/check-licence")
+def papers_check_licence(result: str, caller: CurrentUser) -> LicenceAnswer:
+    """arXiv's own licence for a paper on arXiv; the add button waits for it."""
+    try:
+        return check_licence(caller, result, settings_from(os.environ), http_fetch)
+    except SupabaseError as error:
+        raise api_error("supabase_unavailable") from error
 
 
 @router.post("/papers/add", status_code=201)

@@ -462,18 +462,77 @@ def test_an_arxiv_copy_is_added_only_when_arxivs_own_record_allows_it(
         "",
     ],
 )
-def test_arxivs_own_record_beats_openalexs_claim(
-    supabase: FakeSupabase, net: Net, arxiv_says: str, monkeypatch: pytest.MonkeyPatch
+def test_arxivs_own_record_beats_openalexs_claim_even_with_the_content_key(
+    supabase: FakeSupabase, net: Net, arxiv_says: str
 ) -> None:
-    """OpenAlex says CC BY, arXiv says otherwise: no arXiv copy. OpenAlex's own copy is the only
-    other way, and without a key for its content service there is none."""
+    """OpenAlex says CC BY, arXiv says otherwise: no copy at all, not even OpenAlex's own (its
+    claim for the same paper is the one arXiv contradicts). Seen for real on 2026-12-30: six of
+    ten arXiv papers OpenAlex called CC BY were not."""
     net.work = Fetched(200, json.dumps(ARXIV_WORK).encode())
     net.oai = Fetched(200, oai(arxiv_says))
     net.requests.clear()
-    # drop the key so that the content service is not an alternative
-    monkeypatch.delenv(find_papers.OPENALEX_KEY_ENV)
     assert _code(add("openalex:W8")) == "cannot_add_licence"
     assert not any("arxiv.org/pdf" in u for u in net.requests)
+    assert net.asked("content.openalex.org") == []
+
+
+def test_a_search_result_on_arxiv_waits_for_arxivs_own_licence_before_it_can_be_added(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.openalex = Fetched(200, json.dumps({"results": [ARXIV_WORK, WORK]}).encode())
+    by_id = {r["id"]: r for r in search().json()["results"]}
+    on_arxiv = by_id["openalex:W8"]
+    assert (on_arxiv["can_add"], on_arxiv["check_licence"]) == (False, True)
+    assert on_arxiv["arxiv_id"] == "2001.00001"
+    plain = by_id["openalex:W2741809807"]
+    assert (plain["can_add"], plain["check_licence"]) == (True, False)
+
+
+def check(result: str) -> Any:
+    return client.get("/api/v1/papers/check-licence", params={"result": result}, headers=AUTH)
+
+
+@pytest.mark.parametrize(
+    ("says", "licence", "allowed"),
+    [
+        ("http://creativecommons.org/licenses/by/4.0/", "cc-by", True),
+        ("http://creativecommons.org/publicdomain/zero/1.0/", "cc0", True),
+        ("http://creativecommons.org/licenses/by-nc/4.0/", "cc-by-nc", False),
+        ("http://arxiv.org/licenses/nonexclusive-distrib/1.0/", "arxiv-nonexclusive", False),
+        ("", None, False),
+    ],
+)
+def test_the_licence_check_reports_arxivs_own_record(
+    supabase: FakeSupabase, net: Net, says: str, licence: str | None, allowed: bool
+) -> None:
+    net.oai = Fetched(200, oai(says))
+    response = check("arxiv:2001.00001")
+    assert response.status_code == 200, response.text
+    assert response.json() == {"can_add": allowed, "licence": licence}
+
+
+def test_a_licence_is_asked_of_arxiv_once_a_day(supabase: FakeSupabase, net: Net) -> None:
+    check("arxiv:2001.00001")
+    first = len(net.asked("oaipmh.arxiv.org"))
+    assert check("arxiv:2001.00001").json()["can_add"] is True
+    assert len(net.asked("oaipmh.arxiv.org")) == first == 1
+
+
+@pytest.mark.parametrize("bad", ["openalex:W1", "arxiv:../x", "", "arxiv:"])
+def test_the_licence_check_takes_only_an_arxiv_id(
+    supabase: FakeSupabase, net: Net, bad: str
+) -> None:
+    assert _code(check(bad)) == "result_unknown"
+    assert net.requests == []
+
+
+def test_the_licence_check_is_for_signed_in_users_and_says_when_arxiv_is_down(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.oai = FetchError("down")
+    assert _code(check("arxiv:2001.00001")) == "sources_unavailable"
+    supabase.user = Reply(200, {"id": USER, "is_anonymous": True})
+    assert _code(check("arxiv:2001.00001")) == "anonymous_not_allowed"
 
 
 @pytest.mark.parametrize(

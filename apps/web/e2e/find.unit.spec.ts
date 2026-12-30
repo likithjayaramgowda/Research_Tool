@@ -157,4 +157,29 @@ test.describe("find papers: the calls", () => {
     globalThis.fetch = answering(500, null, {}) as typeof fetch;
     expect(await findApi(async () => "t").similarAvailable()).toBe(false);
   });
+
+  test("arXiv's own licence is asked for by arXiv id and read strictly", async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    globalThis.fetch = answering(200, { can_add: true, licence: "cc-by" }, seen) as typeof fetch;
+    expect(await findApi(async () => "t").checkLicence("2001.00001")).toEqual({
+      canAdd: true,
+      licence: "cc-by",
+    });
+    expect(seen.url).toBe("/api/v1/papers/check-licence?result=arxiv%3A2001.00001");
+    globalThis.fetch = answering(
+      200,
+      { can_add: true, licence: "arxiv-nonexclusive" },
+      {},
+    ) as typeof fetch;
+    expect((await findApi(async () => "t").checkLicence("2001.00001")).canAdd).toBe(false);
+    globalThis.fetch = answering(200, { can_add: false, licence: "cc-by" }, {}) as typeof fetch;
+    expect((await findApi(async () => "t").checkLicence("2001.00001")).canAdd).toBe(false);
+  });
+
+  test("a paper is checked only if it is on arXiv", () => {
+    const body = { ...RESULT, check_licence: true, arxiv_id: "2001.00001", can_add: false };
+    expect(foundPaper(body)?.checkLicence).toBe(true);
+    expect(foundPaper({ ...body, arxiv_id: null })?.checkLicence).toBe(false);
+    expect(foundPaper({ ...body, check_licence: "yes" })?.checkLicence).toBe(false);
+  });
 });

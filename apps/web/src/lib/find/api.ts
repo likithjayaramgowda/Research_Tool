@@ -22,6 +22,8 @@ export interface FoundPaper {
   inTopic: boolean;
   /** True only if a copy may be kept (CC BY, CC BY-SA or CC0): the "Add to this topic" button. */
   canAdd: boolean;
+  /** On arXiv and called open by the source: arXiv's own record is asked before the button. */
+  checkLicence: boolean;
   licence: string | null;
   foundAt: SourceName[];
 }
@@ -93,6 +95,7 @@ export function foundPaper(raw: unknown): FoundPaper | null {
     sourceLink: safeSourceLink(r.source_link),
     inTopic: r.in_topic === true,
     canAdd: r.can_add === true && licenceLabel(text(r.licence)) !== null,
+    checkLicence: r.check_licence === true && text(r.arxiv_id) !== null,
     licence: text(r.licence),
     foundAt,
   };
@@ -174,6 +177,8 @@ export interface FindApi {
   search(query: string, topicId?: string): Promise<Found>;
   similar(paperId: string): Promise<Found>;
   similarAvailable(): Promise<boolean>;
+  /** arXiv's own record of a paper's licence ("arxiv:2001.00001" is sent, not an address). */
+  checkLicence(arxivId: string): Promise<{ canAdd: boolean; licence: string | null }>;
   /** Adds the result to the topic; the paper then goes through the upload path. */
   add(resultId: string, topicId?: string): Promise<void>;
 }
@@ -222,6 +227,15 @@ export function findApi(accessToken: () => Promise<string | null>): FindApi {
       } catch {
         return false;
       }
+    },
+    async checkLicence(arxivId) {
+      const params = new URLSearchParams({ result: `arxiv:${arxivId}` });
+      const answer = (await call("GET", `/papers/check-licence?${params.toString()}`)) as {
+        can_add?: unknown;
+        licence?: unknown;
+      } | null;
+      const licence = typeof answer?.licence === "string" ? answer.licence : null;
+      return { canAdd: answer?.can_add === true && licenceLabel(licence) !== null, licence };
     },
     async add(resultId, topicId) {
       await call("POST", "/papers/add", {
