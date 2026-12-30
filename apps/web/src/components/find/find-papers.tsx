@@ -1,0 +1,364 @@
+"use client";
+
+import { ExternalLinkIcon, LoaderCircleIcon, SearchIcon } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+import { useSession } from "@/components/auth/session-provider";
+import { useLibrary } from "@/components/library/library-provider";
+import { useTopics } from "@/components/topics/topics-provider";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { LIBRARY_PATH, signInPathFor } from "@/lib/auth/paths";
+import { draft } from "@/lib/copy";
+import {
+  type FindApi,
+  type Found,
+  type FoundPaper,
+  findApi,
+  findMessage,
+  licenceLabel,
+  SOURCE_LABEL,
+  toFindError,
+} from "@/lib/find/api";
+import { browserClient } from "@/lib/supabase/client";
+
+async function accessToken(): Promise<string | null> {
+  const { data } = await browserClient().auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+const api: FindApi = findApi(accessToken);
+
+type State =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "done"; found: Found }
+  | { kind: "failed"; message: string };
+
+/** What a search is about: words typed in, or a paper already in the library. */
+export type FindTarget = { kind: "words" } | { kind: "similar"; paperId: string; name: string };
+
+interface FindPapersDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  target: FindTarget;
+}
+
+/** The attribution each source's terms ask for, shown with the answer that came from it. */
+function Attribution({ found }: { found: Found }) {
+  const by = found.answeredBy;
+  return (
+    <p className="text-graphite text-xs" data-testid="find-attribution">
+      {by === "arxiv"
+        ? draft("Thank you to arXiv for use of its open access interoperability.")
+        : by === "semanticscholar"
+          ? draft("Similar papers by Semantic Scholar.")
+          : draft("Results from OpenAlex.")}
+    </p>
+  );
+}
+
+function ResultCard({
+  paper,
+  canAddHere,
+  added,
+  busy,
+  error,
+  onAdd,
+}: {
+  paper: FoundPaper;
+  /** False for a demo session: it can search but not add. */
+  canAddHere: boolean;
+  added: boolean;
+  busy: boolean;
+  error: string | null;
+  onAdd: () => void;
+}) {
+  const byline = [
+    paper.authors.slice(0, 4).join(", ") + (paper.authors.length > 4 ? ", et al." : ""),
+    paper.year,
+    paper.venue,
+  ]
+    .filter((part) => part !== "" && part !== null)
+    .join(" · ");
+  const licence = licenceLabel(paper.licence);
+  const title = paper.title ?? draft("Untitled");
+  return (
+    <li
+      className="border-rule flex flex-col gap-2 border-b py-4 last:border-b-0"
+      data-testid="find-result"
+    >
+      <h3 className="font-heading text-sm leading-snug font-semibold">{title}</h3>
+      {byline && <p className="text-graphite text-xs">{byline}</p>}
+      {paper.abstract && <p className="line-clamp-3 text-sm">{paper.abstract}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {paper.inTopic || added ? (
+          <span className="text-sm font-semibold" data-testid="find-in-topic">
+            {added ? draft("Added. It is being processed.") : draft("Already in this topic")}
+          </span>
+        ) : paper.canAdd && canAddHere ? (
+          <Button size="sm" onClick={onAdd} disabled={busy} data-testid="find-add">
+            {busy && <LoaderCircleIcon className="animate-spin" aria-hidden />}
+            {busy ? draft("Adding") : draft("Add to this topic")}
+          </Button>
+        ) : paper.canAdd ? (
+          <span className="text-graphite text-xs" data-testid="find-add-needs-account">
+            {draft("Adding a paper needs a Google account.")}{" "}
+            <Link className="underline" href={signInPathFor(LIBRARY_PATH)}>
+              {draft("Sign in")}
+            </Link>
+          </span>
+        ) : null}
+        {paper.sourceLink && (
+          <a
+            href={paper.sourceLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+            data-testid="find-open-source"
+          >
+            {draft("Open at source")}
+            <ExternalLinkIcon aria-hidden />
+          </a>
+        )}
+        {licence && <span className="text-graphite text-xs">{licence}</span>}
+        {paper.foundAt.length > 0 && (
+          <span className="text-graphite text-xs">
+            {paper.foundAt.map((name) => SOURCE_LABEL[name]).join(", ")}
+          </span>
+        )}
+      </div>
+      {!paper.canAdd && !paper.inTopic && (
+        <p className="text-graphite text-xs" data-testid="find-cannot-add">
+          {draft(
+            "LitLens can only keep papers with an open licence. You can download this one at its source and upload it yourself.",
+          )}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-alert text-sm">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export function FindPapersDialog({ open, onOpenChange, target }: FindPapersDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        {/* Mounted only while open, so every opening starts from a clean state. */}
+        <FindBody target={target} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FindBody({ target }: { target: FindTarget }) {
+  const session = useSession();
+  const topics = useTopics();
+  const library = useLibrary();
+  const topicId = topics?.current?.id;
+  const demoSession = session?.viewer.isAnonymous ?? false;
+  const similarId = target.kind === "similar" ? target.paperId : null;
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState<State>(similarId ? { kind: "loading" } : { kind: "idle" });
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addErrors, setAddErrors] = useState<Record<string, string>>({});
+  const latest = useRef(0);
+
+  const settle = (mine: number, call: () => Promise<Found>) =>
+    call().then(
+      (found) => {
+        if (mine === latest.current) setState({ kind: "done", found });
+      },
+      (failure: unknown) => {
+        if (mine === latest.current) {
+          setState({ kind: "failed", message: findMessage(toFindError(failure).code) });
+        }
+      },
+    );
+
+  const search = () => {
+    setState({ kind: "loading" });
+    void settle(++latest.current, () => api.search(query, topicId));
+  };
+
+  // "Similar papers" searches at once, when the dialog opens.
+  useEffect(() => {
+    if (!similarId) return;
+    let live = true;
+    api.similar(similarId).then(
+      (found) => live && setState({ kind: "done", found }),
+      (failure: unknown) =>
+        live && setState({ kind: "failed", message: findMessage(toFindError(failure).code) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [similarId]);
+
+  const add = async (paper: FoundPaper) => {
+    setAdding(paper.id);
+    setAddErrors((now) =>
+      Object.fromEntries(Object.entries(now).filter(([id]) => id !== paper.id)),
+    );
+    try {
+      await api.add(paper.id, topicId);
+      setAdded((now) => new Set(now).add(paper.id));
+      void library?.reload();
+    } catch (failure) {
+      const message = findMessage(toFindError(failure).code);
+      setAddErrors((now) => ({ ...now, [paper.id]: message }));
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  const words = target.kind === "words";
+  const heading =
+    target.kind === "words" ? draft("Find papers") : `${draft("Papers similar to")} ${target.name}`;
+  const results = state.kind === "done" ? state.found.results : [];
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{heading}</DialogTitle>
+        <DialogDescription>
+          {draft(
+            "Search open sources for papers to read. Results are never used to answer your questions: a paper only counts once it is in your library.",
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      {words && (
+        <form
+          className="flex gap-2"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (query.trim().length > 0) search();
+          }}
+        >
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            aria-label={draft("What are you looking for?")}
+            placeholder={draft("A subject, a method or a title")}
+            maxLength={200}
+            data-testid="find-input"
+          />
+          <Button type="submit" disabled={state.kind === "loading"} data-testid="find-submit">
+            <SearchIcon aria-hidden />
+            {draft("Search")}
+          </Button>
+        </form>
+      )}
+      <div aria-live="polite" className="flex flex-col gap-2">
+        {state.kind === "loading" && (
+          <p role="status" className="text-graphite text-sm" data-testid="find-loading">
+            {draft("Searching")}
+          </p>
+        )}
+        {state.kind === "failed" && (
+          <p role="alert" className="text-alert text-sm" data-testid="find-failed">
+            {state.message}
+          </p>
+        )}
+        {state.kind === "done" && (
+          <>
+            {state.found.fellBack && (
+              <p className="text-graphite text-xs" data-testid="find-fell-back">
+                {draft(
+                  "OpenAlex did not answer, so these results are from arXiv, which has no licence information. Papers can be opened at their source.",
+                )}
+              </p>
+            )}
+            {results.length === 0 ? (
+              <p className="text-sm" data-testid="find-empty">
+                {draft("No papers found. Try other words.")}
+              </p>
+            ) : (
+              <ul className="flex flex-col" data-testid="find-results">
+                {results.map((paper) => (
+                  <ResultCard
+                    key={paper.id + (paper.title ?? "")}
+                    paper={paper}
+                    canAddHere={!demoSession}
+                    added={added.has(paper.id)}
+                    busy={adding === paper.id}
+                    error={addErrors[paper.id] ?? null}
+                    onAdd={() => void add(paper)}
+                  />
+                ))}
+              </ul>
+            )}
+            <Attribution found={state.found} />
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** "Find papers": opens the search. Demo sessions may search; adding needs a Google account. */
+export function FindPapersButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)} data-testid="find-papers-open">
+        <SearchIcon aria-hidden />
+        {draft("Find papers")}
+      </Button>
+      <FindPapersDialog open={open} onOpenChange={setOpen} target={{ kind: "words" }} />
+    </>
+  );
+}
+
+let similarKnown: Promise<boolean> | null = null;
+
+/** Whether "Similar papers" works on this site: it needs a Semantic Scholar key on the server. */
+function useSimilarAvailable(): boolean {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    similarKnown ??= api.similarAvailable();
+    let alive = true;
+    void similarKnown.then((value) => alive && setAvailable(value));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return available;
+}
+
+/** "Similar papers" on one library paper. Not shown at all without the key. */
+export function SimilarPapersButton({ paperId, name }: { paperId: string; name: string }) {
+  const available = useSimilarAvailable();
+  const [open, setOpen] = useState(false);
+  if (!available) return null;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="xs"
+        onClick={() => setOpen(true)}
+        data-testid="similar-papers-open"
+      >
+        {draft("Similar papers")}
+      </Button>
+      <FindPapersDialog
+        open={open}
+        onOpenChange={setOpen}
+        target={{ kind: "similar", paperId, name }}
+      />
+    </>
+  );
+}

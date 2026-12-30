@@ -3,6 +3,7 @@
 import { CheckIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
+import { SimilarPapersButton } from "@/components/find/find-papers";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -93,6 +94,7 @@ export function LibraryPaperRow({
             className="w-full **:data-[slot=progress-indicator]:transition-none"
           />
         )}
+        {paper.status === "ready" && <SimilarPapersButton paperId={paper.id} name={name} />}
       </div>
       <DeleteButton name={name} onDelete={() => onDelete(paper.id)} />
     </li>

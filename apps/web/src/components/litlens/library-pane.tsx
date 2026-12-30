@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
 import { DemoPapers } from "@/components/demo/demo-papers";
+import { FindPapersButton } from "@/components/find/find-papers";
 import { useLibrary } from "@/components/library/library-provider";
 import { OwnLibrary } from "@/components/library/own-library";
 import { TopicManager } from "@/components/topics/topic-manager";
@@ -91,6 +92,7 @@ export function LibraryPane({
           </ul>
         )}
       </section>
+      {(library || demoSession) && <FindPapersButton />}
       <UploadDropzone
         // D8: uploading needs a Google account. A demo session sees the upload area, so it is
         // clear the feature exists, but it is switched off with the reason and the way in.
