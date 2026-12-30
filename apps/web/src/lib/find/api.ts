@@ -174,7 +174,8 @@ export function errorCodeOf(status: number, body: unknown): FindErrorCode {
 }
 
 export interface FindApi {
-  search(query: string, topicId?: string): Promise<Found>;
+  /** onlyOpen asks OpenAlex for the open licences we accept (arXiv papers still need arXiv). */
+  search(query: string, topicId?: string, onlyOpen?: boolean): Promise<Found>;
   similar(paperId: string): Promise<Found>;
   similarAvailable(): Promise<boolean>;
   /** arXiv's own record of a paper's licence ("arxiv:2001.00001" is sent, not an address). */
@@ -210,9 +211,10 @@ export function findApi(accessToken: () => Promise<string | null>): FindApi {
     return parsed;
   };
   return {
-    async search(query, topicId) {
+    async search(query, topicId, onlyOpen) {
       const params = new URLSearchParams({ q: query });
       if (topicId) params.set("topic", topicId);
+      if (onlyOpen) params.set("only_open", "true");
       return found(await call("GET", `/papers/search?${params.toString()}`));
     },
     async similar(paperId) {

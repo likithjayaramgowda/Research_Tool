@@ -82,8 +82,18 @@ def _auth(key: str | None) -> dict[str, str]:
 
 
 # ── OpenAlex ────────────────────────────────────────────────────────────────────────────────
-def search_openalex(query: str, fetch: Fetch, key: str | None, turn: Turn) -> list[PaperResult]:
-    params = urlencode({"search": query, "per_page": RESULTS, "select": _OPENALEX_FIELDS})
+# The filter for "Only papers I can add here": the licence on the copy the content service holds
+# (best_oa_location, the one the parser reads) is one of the three we accept.
+OPEN_FILTER = "best_oa_location.license:cc-by|cc-by-sa|cc0"
+
+
+def search_openalex(
+    query: str, fetch: Fetch, key: str | None, turn: Turn, only_open: bool = False
+) -> list[PaperResult]:
+    wanted = {"search": query, "per_page": RESULTS, "select": _OPENALEX_FIELDS}
+    if only_open:
+        wanted["filter"] = OPEN_FILTER
+    params = urlencode(wanted)
     body = _get(fetch, f"{OPENALEX}/works?{params}", _auth(key), "openalex", turn)
     return parse_openalex(_json(body))
 

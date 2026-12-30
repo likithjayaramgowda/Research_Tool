@@ -241,12 +241,22 @@ def clean_query(raw: str) -> str:
 
 
 def run_search(
-    query: str, db: UserSupabase, settings: Settings, fetch: Fetch, turn: src.Turn
+    query: str,
+    db: UserSupabase,
+    settings: Settings,
+    fetch: Fetch,
+    turn: src.Turn,
+    only_open: bool = False,
 ) -> tuple[list[PaperResult], SourceName, bool, bool]:
-    """(results, the source that answered, from the cache, fell back). Raises when none answered."""
-    key = query_key(query)
+    """(results, the source that answered, from the cache, fell back). Raises when none answered.
+    With only_open, OpenAlex is asked for open licences; arXiv cannot be asked, so its fallback
+    answer is the same as ever (every arXiv paper still waits for arXiv's own record)."""
+    key = query_key(query, only_open)
     plans: list[tuple[SourceName, Callable[[], list[PaperResult]]]] = [
-        ("openalex", lambda: src.search_openalex(query, fetch, settings.openalex_key, turn)),
+        (
+            "openalex",
+            lambda: src.search_openalex(query, fetch, settings.openalex_key, turn, only_open),
+        ),
         ("arxiv", lambda: src.search_arxiv(query, fetch, turn)),
     ]
     for position, (name, live) in enumerate(plans):
@@ -264,12 +274,19 @@ def run_search(
 
 
 def search(
-    caller: Caller, raw_query: str, topic: str | None, settings: Settings, fetch: Fetch
+    caller: Caller,
+    raw_query: str,
+    topic: str | None,
+    settings: Settings,
+    fetch: Fetch,
+    only_open: bool = False,
 ) -> SearchOut:
     query = clean_query(raw_query)
     db = caller.db
     left = charge_search(db)
-    results, answered, was_cached, fell_back = run_search(query, db, settings, fetch, Wait(db))
+    results, answered, was_cached, fell_back = run_search(
+        query, db, settings, fetch, Wait(db), only_open
+    )
     results = mark_in_topic(results, _held(db, caller.user_id, topic))
     return SearchOut(
         results=[to_out(r, settings) for r in results],
@@ -512,11 +529,18 @@ class AddRequest(BaseModel):
 
 
 @router.get("/papers/search")
-def papers_search(q: str, caller: AnyCaller, topic: uuid.UUID | None = None) -> SearchOut:
+def papers_search(
+    q: str, caller: AnyCaller, topic: uuid.UUID | None = None, only_open: bool = False
+) -> SearchOut:
     """Search for papers. Open to demo sessions too (a smaller daily allowance)."""
     try:
         return search(
-            caller, q, str(topic) if topic else None, settings_from(os.environ), http_fetch
+            caller,
+            q,
+            str(topic) if topic else None,
+            settings_from(os.environ),
+            http_fetch,
+            only_open,
         )
     except SupabaseError as error:
         raise api_error("supabase_unavailable") from error

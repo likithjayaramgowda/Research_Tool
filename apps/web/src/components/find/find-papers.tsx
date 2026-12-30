@@ -183,6 +183,8 @@ function FindBody({ target }: { target: FindTarget }) {
   const demoSession = session?.viewer.isAnonymous ?? false;
   const similarId = target.kind === "similar" ? target.paperId : null;
   const [query, setQuery] = useState("");
+  // On from the start: the point of the dialog is to add papers, so show those first.
+  const [onlyOpen, setOnlyOpen] = useState(true);
   const [state, setState] = useState<State>(similarId ? { kind: "loading" } : { kind: "idle" });
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<string | null>(null);
@@ -204,7 +206,7 @@ function FindBody({ target }: { target: FindTarget }) {
 
   const search = () => {
     setState({ kind: "loading" });
-    void settle(++latest.current, () => api.search(query, topicId));
+    void settle(++latest.current, () => api.search(query, topicId, onlyOpen));
   };
 
   // "Similar papers" searches at once, when the dialog opens.
@@ -301,6 +303,17 @@ function FindBody({ target }: { target: FindTarget }) {
             {draft("Search")}
           </Button>
         </form>
+      )}
+      {words && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={onlyOpen}
+            onChange={(event) => setOnlyOpen(event.target.checked)}
+            data-testid="find-only-open"
+          />
+          {draft("Only papers I can add here")}
+        </label>
       )}
       <div aria-live="polite" className="flex flex-col gap-2">
         {state.kind === "loading" && (

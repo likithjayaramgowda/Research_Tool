@@ -111,6 +111,19 @@ test.describe("find papers: the calls", () => {
     expect(found.searchesLeft).toBe(4);
   });
 
+  test("the open-licence switch adds only_open to the search address, and only when on", async () => {
+    const seen: { url?: string; init?: RequestInit } = {};
+    globalThis.fetch = answering(
+      200,
+      { results: [], answered_by: "openalex", searches_left: 4 },
+      seen,
+    ) as typeof fetch;
+    await findApi(async () => "tok").search("rag", "t1", true);
+    expect(seen.url).toBe("/api/v1/papers/search?q=rag&topic=t1&only_open=true");
+    await findApi(async () => "tok").search("rag", undefined, false);
+    expect(seen.url).toBe("/api/v1/papers/search?q=rag");
+  });
+
   test("adding sends only the result id and the topic, never an address", async () => {
     const seen: { url?: string; init?: RequestInit } = {};
     globalThis.fetch = answering(201, {}, seen) as typeof fetch;

@@ -32,3 +32,33 @@ record decides (ADR 0030, decision 3) and why the button waits for it.
 
 arXiv search (fallback) for the same first words: 10 results in 578 ms. Its answer has no licence, so
 none can be added from it.
+
+## 2026-12-30 (evening): with an OpenAlex key, and the "Only papers I can add here" filter
+
+Real calls with a free OpenAlex key. The filter is `best_oa_location.license:cc-by|cc-by-sa|cc0`
+(the licence on the copy the content service holds). arXiv papers still wait for arXiv's own
+record, one at a time, 3 seconds apart; the last column is what arXiv said for every one of them.
+
+| Search | Filter | Results | One click | Waiting for arXiv | arXiv allowed | Addable | Time |
+|---|---|---|---|---|---|---|---|
+| retrieval augmented generation | off | 10 | 1 | 6 | not asked | n/a | 965 ms |
+| retrieval augmented generation | on | 10 | 1 | 9 | 5 | **6** | 683 ms |
+| graph neural networks | off | 10 | 0 | 1 | not asked | n/a | 607 ms |
+| graph neural networks | on | 10 | 1 | 9 | 6 | **7** | 718 ms |
+| remote work productivity | off | 8 | 2 | 0 | not asked | n/a | 594 ms |
+| remote work productivity | on | 10 | 9 | 0 | 0 | **9** | 620 ms |
+
+### Is the licence about the file we download? (10 papers that are not on arXiv)
+
+Spent about $0.12 of the day's OpenAlex budget (ten content downloads at $0.01, a few searches).
+For each paper: OpenAlex's licence on `best_oa_location`, the publisher's own page, and a byte
+comparison of the content service's PDF with the PDF at `best_oa_location.pdf_url`.
+
+- Licence on the publisher's page agrees with OpenAlex (CC BY 4.0): **10 of 10** (ACL Anthology 2,
+  five small open-access journals, a DOI-redirected journal 3). One journal page states it in a footer
+  sentence, not as a link.
+- Content copy is the `best_oa_location` copy: **9 of 10 byte-for-byte identical**. The tenth is
+  the same length and differs in 74 bytes, all inside the PDF's creation and modification dates
+  (the publisher regenerated the file). Same text.
+- Limits of this: ten papers, mostly small journals and the ACL Anthology, none from the big
+  publishers. It shows the two agree for these ten, not that they always do.

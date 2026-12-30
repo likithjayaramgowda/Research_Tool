@@ -216,6 +216,29 @@ test.describe("finding papers, signed in", { tag: "@ci" }, () => {
     expect(parsed.searchParams.get("q")).toBe("graph neural networks");
     expect(parsed.searchParams.get("topic")).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  test('"Only papers I can add here" is on at first, and turning it off is sent', async ({
+    page,
+  }) => {
+    const urls: string[] = [];
+    await page.route("**/api/v1/papers/search**", (route) => {
+      urls.push(route.request().url());
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(answer([])),
+      });
+    });
+    await openFinder(page, "/app");
+    await expect(page.getByTestId("find-only-open")).toBeChecked();
+    await search(page);
+    await expect(page.getByTestId("find-empty")).toBeVisible();
+    await page.getByTestId("find-only-open").uncheck();
+    await page.getByTestId("find-submit").click();
+    await expect.poll(() => urls.length).toBe(2);
+    expect(new URL(urls[0]).searchParams.get("only_open")).toBe("true");
+    expect(new URL(urls[1]).searchParams.has("only_open")).toBe(false);
+  });
 });
 
 test.describe("similar papers", { tag: "@ci" }, () => {

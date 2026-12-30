@@ -38,6 +38,12 @@ def test_query_key_ignores_case_and_spacing_and_is_cut() -> None:
     assert len(query_key("a" * 500)) == MAX_QUERY_KEY
 
 
+def test_the_open_filter_makes_a_different_key_that_still_fits() -> None:
+    assert query_key("RAG  eval", only_open=True) == "rag eval |open"
+    assert query_key("rag eval", only_open=True) != query_key("rag eval")
+    assert len(query_key("a" * 500, only_open=True)) <= 300  # the table's limit
+
+
 def test_source_link_is_built_from_a_valid_id_only() -> None:
     assert source_link("openalex", "W12") == "https://openalex.org/W12"
     assert source_link("arxiv", "2001.00001") == "https://arxiv.org/abs/2001.00001"

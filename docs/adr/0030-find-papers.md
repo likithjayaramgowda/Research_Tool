@@ -68,3 +68,12 @@ its key; nothing else changes.
 OpenAlex's terms of service PDF could not be read; arXiv's OAI `license` element name and values;
 Semantic Scholar's single-paper recommendations endpoint and identifier forms; whether OpenAlex's
 content-service copy is the `best_oa_location` copy. Each is stated in the report for this slice.
+
+## Addendum, 2026-12-30: "Only papers I can add here"
+
+The dialog has a switch, on at first. On, OpenAlex is asked for `best_oa_location.license` of
+cc-by, cc-by-sa or cc0, the same field the parser reads, so a result is only ever dropped, never
+promoted. arXiv papers in the answer still wait for arXiv's own record. The switch has its own
+cache key. Checked on ten non-arXiv papers: OpenAlex's licence matched the publisher's page ten
+times and the content-service PDF matched the `best_oa_location` PDF nine times byte for byte
+(the tenth differs only in date stamps). One-click OpenAlex adds therefore stay on.

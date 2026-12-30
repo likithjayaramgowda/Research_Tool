@@ -27,9 +27,12 @@ _LINKS = {
 }
 
 
-def query_key(query: str) -> str:
-    """The search text in one form: lower case, words separated by single spaces, cut at 200."""
-    return re.sub(r"\s+", " ", query.casefold()).strip()[:MAX_QUERY_KEY]
+def query_key(query: str, only_open: bool = False) -> str:
+    """The search text in one form: lower case, words separated by single spaces, cut at 200.
+    The same words with the open-licence filter on are a different search, so they get their own
+    key (a space and a bar cannot end a normal key: the words are trimmed)."""
+    key = re.sub(r"\s+", " ", query.casefold()).strip()[:MAX_QUERY_KEY]
+    return f"{key} |open" if only_open else key
 
 
 def source_link(source: str, source_id: str) -> str | None:

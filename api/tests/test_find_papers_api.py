@@ -236,6 +236,49 @@ def test_the_turn_is_waited_for_before_the_call(
     assert waits == [0.25]
 
 
+# ── only papers I can add here ──────────────────────────────────────────────────────────────
+def _openalex_filters(net: Net) -> list[str]:
+    from urllib.parse import parse_qs, urlparse
+
+    return [
+        f
+        for u in net.asked("api.openalex.org")
+        for f in parse_qs(urlparse(u).query).get("filter", [])
+    ]
+
+
+def test_without_the_switch_openalex_gets_no_licence_filter(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    assert search().status_code == 200
+    assert _openalex_filters(net) == []
+
+
+def test_the_switch_asks_openalex_for_the_three_licences_on_the_content_copy(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    assert search(only_open="true").status_code == 200
+    assert _openalex_filters(net) == ["best_oa_location.license:cc-by|cc-by-sa|cc0"]
+
+
+def test_the_switch_has_its_own_cache_row_and_does_not_reuse_the_other(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    search("open access")
+    again = search("open access", only_open="true").json()
+    assert again["cached"] is False  # a different search
+    assert len(supabase.cache) == 2
+    assert search("open access", only_open="true").json()["cached"] is True
+
+
+def test_the_switch_still_leaves_arxiv_papers_to_arxivs_own_record(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.openalex = Fetched(200, json.dumps({"results": [ARXIV_WORK]}).encode())
+    (result,) = search(only_open="true").json()["results"]
+    assert result["can_add"] is False and result["check_licence"] is True
+
+
 # ── cache ───────────────────────────────────────────────────────────────────────────────────
 def test_the_second_search_for_the_same_words_comes_from_the_cache_and_still_counts(
     supabase: FakeSupabase, net: Net
