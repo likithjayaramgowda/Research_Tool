@@ -2,7 +2,7 @@
 -- transaction. Covers the paper_search allowance, the sources' turns and the signed cache.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(23);
+select plan(24);
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-0000-0000-2000000000a1', false),
@@ -65,10 +65,13 @@ set local role authenticated;
 insert into public.paper_search_cache (source, query_key, results, signature)
 values ('openalex', 'rag', '[]', repeat('a', 64));
 select is((select count(*)::integer from public.paper_search_cache), 1, 'a fresh row can be read');
-update public.paper_search_cache set results = '[1]';
+select throws_ok(
+  $$ update public.paper_search_cache set results = '[1]' $$,
+  '42501', null, 'a row cannot be changed (no one has the right to update the cache)'
+);
 select is(
   (select results from public.paper_search_cache where query_key = 'rag'), '[]'::jsonb,
-  'a row cannot be changed (there is no update policy)'
+  'and it still holds what was first written'
 );
 select throws_ok(
   $$ insert into public.paper_search_cache (source, query_key, results, signature, fetched_at)
