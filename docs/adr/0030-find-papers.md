@@ -77,3 +77,22 @@ promoted. arXiv papers in the answer still wait for arXiv's own record. The swit
 cache key. Checked on ten non-arXiv papers: OpenAlex's licence matched the publisher's page ten
 times and the content-service PDF matched the `best_oa_location` PDF nine times byte for byte
 (the tenth differs only in date stamps). One-click OpenAlex adds therefore stay on.
+
+## Addendum, 2026-12-31: the one-click rule follows the best copy
+
+The first rule refused every paper that has an arXiv id, which refused ACL Anthology papers whose
+CC BY copy we would download from OpenAlex's content service. The rule is now the owner's:
+
+* One click when the file we download is OpenAlex's best open copy, that copy is **not hosted on
+  arXiv**, and its licence is CC BY, CC BY-SA or CC0. OpenAlex's licence is the licence of that copy,
+  and the content service serves that copy (ten papers checked 2026-12-30).
+* For a copy hosted on arXiv, and for a copy whose host OpenAlex does not give (a DOI resolver says
+  nothing about where the file is), arXiv's own record still decides, one paper at a time.
+* The host of the best copy comes from the pdf address, else the landing page, kept as plain host
+  text (`Route.copy_host`, `core/papers/hosts.py: clean_host`). Anything under arxiv.org is arXiv.
+* `papers.copy_host` records which host served the added copy ("aclanthology.org", "arxiv.org"), and
+  `papers.source` is now the source of the **copy** (an OpenAlex result added from arXiv's copy says
+  `arxiv`, with arXiv's link), so what was added is on record.
+* Rejected: trusting OpenAlex's licence when its best copy is on arXiv (it disagreed with arXiv's own
+  record for four of six); using the arXiv record for a paper whose copy is elsewhere (it describes
+  the preprint, not the file we hold).

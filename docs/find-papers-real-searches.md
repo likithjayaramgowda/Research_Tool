@@ -62,3 +62,26 @@ comparison of the content service's PDF with the PDF at `best_oa_location.pdf_ur
   (the publisher regenerated the file). Same text.
 - Limits of this: ten papers, mostly small journals and the ACL Anthology, none from the big
   publishers. It shows the two agree for these ten, not that they always do.
+
+## 2026-12-31: the one-click rule follows the best copy, not the preprint
+
+Owner's rule: one click when the file we download is OpenAlex's best open copy, that copy is not
+hosted on arXiv, and its licence is CC BY, CC BY-SA or CC0. For a copy hosted on arXiv (or one whose
+host OpenAlex does not give), arXiv's own record still decides, asked one paper at a time.
+
+| Search | Filter | Results | One click | Waiting for arXiv | arXiv allows | Addable | Before this rule |
+|---|---|---|---|---|---|---|---|
+| retrieval augmented generation | on | 10 | 9 | 1 | 1 | **10** | 6 |
+| graph neural networks | on | 10 | 4 | 6 | 4 | **8** | 7 |
+| remote work productivity | on | 10 | 9 | 0 | 0 | **9** | 9 |
+
+Real adds with the OpenAlex key, into a scratch student's local topic (rows read back, then deleted):
+
+| Paper | Best open copy | Added as | Stored row |
+|---|---|---|---|
+| Active Retrieval Augmented Generation (arXiv 2305.06983; arXiv's record: non-exclusive) | ACL Anthology | one click, OpenAlex content service | cc-by, source openalex, copy_host aclanthology.org, 702,939 bytes, 2023, 9 authors |
+| Corrective Retrieval Augmented Generation (arXiv 2401.15884; arXiv's record: non-exclusive) | ACL Anthology | one click | cc-by, openalex, aclanthology.org, 413,938 bytes, 2026, 4 authors |
+| Evaluating Retrieval Quality in RAG (arXiv 2404.13781) | not stated by OpenAlex | arXiv's record said CC BY, so added from arXiv | cc-by, source arxiv, copy_host arxiv.org, link arxiv.org/abs/2404.13781, 750,644 bytes, 2024, 2 authors |
+
+The two ACL papers are the ones the first rule refused. The content-service file for the first is
+the same size (702,939 bytes) as in the ten-paper check on 2026-12-30.

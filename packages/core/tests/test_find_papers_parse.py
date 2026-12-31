@@ -189,6 +189,11 @@ def test_the_host_of_the_best_copy_is_kept_pdf_address_first() -> None:
         "landing_page_url": "https://doi.org/10.1/x",
     }
     assert host_of(both) == "aclanthology.org"
+    other: dict[str, object] = {
+        "pdf_url": "https://aclanthology.org/x.pdf",
+        "landing_page_url": "https://publisher.example.org/a",
+    }
+    assert host_of(other) == "aclanthology.org"  # the file's own address, not the page about it
     assert host_of({"landing_page_url": "https://peerj.com/articles/4375/"}) == "peerj.com"
     assert host_of({"pdf_url": None, "landing_page_url": "https://Journal.Example.ORG/a"}) == (
         "journal.example.org"
