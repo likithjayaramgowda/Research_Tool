@@ -545,8 +545,16 @@ def similar() -> Any:
 SIMILAR_HITS = {
     "results": [
         {**WORK, "id": "https://openalex.org/W9", "title": "A neighbour", "doi": None},
-        {**WORK, "id": "https://openalex.org/W2741809807"},  # the paper itself, same record
-        {**WORK, "id": "https://openalex.org/W10", "title": "THE STATE of OA!", "doi": None},
+        # The paper itself, found again: once under its own id with another title and year ...
+        {**WORK, "title": "The preprint of it", "publication_year": 2017},
+        # ... and once as a second record, whose title differs only in case and punctuation.
+        {
+            **WORK,
+            "id": "https://openalex.org/W10",
+            "title": "THE STATE of OA!",
+            "publication_year": 2019,
+            "doi": None,
+        },
         {**WORK, "id": "https://openalex.org/W11", "title": "Another neighbour", "doi": None},
     ]
 }
@@ -655,7 +663,8 @@ def test_the_search_text_is_cut_to_what_openalex_takes() -> None:
     from litlens_core.papers import PaperResult
 
     long = PaperResult(title="T", abstract="word " * 1000)
-    assert semantic_query(long) is not None and len(semantic_query(long) or "") == SEMANTIC_CHARS
+    assert SEMANTIC_CHARS == 1_400  # OpenAlex refuses more than 1,500 without a paid plan
+    assert len(semantic_query(long) or "") == 1_400
     assert semantic_query(PaperResult(title=None, abstract="x")) is None
     assert semantic_query(PaperResult(title="Only a title")) == "Only a title."
 
