@@ -5,7 +5,7 @@
  */
 import { draft } from "@/lib/copy";
 
-export type SourceName = "openalex" | "arxiv" | "semanticscholar";
+export type SourceName = "openalex" | "arxiv";
 
 export interface FoundPaper {
   /** What to send back to add it: "openalex:W123". */
@@ -39,7 +39,6 @@ export interface Found {
 export const SOURCE_LABEL: Record<SourceName, string> = {
   openalex: "OpenAlex",
   arxiv: "arXiv",
-  semanticscholar: "Semantic Scholar",
 };
 
 const LICENCE_LABEL: Record<string, string> = {
@@ -52,12 +51,8 @@ export function licenceLabel(licence: string | null): string | null {
   return licence ? (LICENCE_LABEL[licence] ?? null) : null;
 }
 
-/** Only pages on the three sources are ever linked to, whatever the server says. */
-const LINK_PREFIXES = [
-  "https://openalex.org/",
-  "https://arxiv.org/abs/",
-  "https://www.semanticscholar.org/paper/",
-];
+/** Only pages on the two sources are ever linked to, whatever the server says. */
+const LINK_PREFIXES = ["https://openalex.org/", "https://arxiv.org/abs/"];
 
 export function safeSourceLink(link: unknown): string | null {
   if (typeof link !== "string") return null;
@@ -66,7 +61,7 @@ export function safeSourceLink(link: unknown): string | null {
     : null;
 }
 
-const SOURCES: readonly string[] = ["openalex", "arxiv", "semanticscholar"];
+const SOURCES: readonly string[] = ["openalex", "arxiv"];
 
 function text(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
@@ -177,7 +172,6 @@ export interface FindApi {
   /** onlyOpen asks OpenAlex for the open licences we accept (arXiv papers still need arXiv). */
   search(query: string, topicId?: string, onlyOpen?: boolean): Promise<Found>;
   similar(paperId: string): Promise<Found>;
-  similarAvailable(): Promise<boolean>;
   /** arXiv's own record of a paper's licence ("arxiv:2001.00001" is sent, not an address). */
   checkLicence(arxivId: string): Promise<{ canAdd: boolean; licence: string | null }>;
   /** Adds the result to the topic; the paper then goes through the upload path. */
@@ -219,16 +213,6 @@ export function findApi(accessToken: () => Promise<string | null>): FindApi {
     },
     async similar(paperId) {
       return found(await call("GET", `/papers/${encodeURIComponent(paperId)}/similar`));
-    },
-    async similarAvailable() {
-      try {
-        const answer = (await call("GET", "/papers/similar-available")) as {
-          available?: unknown;
-        } | null;
-        return answer?.available === true;
-      } catch {
-        return false;
-      }
     },
     async checkLicence(arxivId) {
       const params = new URLSearchParams({ result: `arxiv:${arxivId}` });

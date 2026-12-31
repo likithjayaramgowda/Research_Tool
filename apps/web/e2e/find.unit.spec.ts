@@ -51,10 +51,10 @@ test.describe("find papers: reading the API's answer", () => {
     expect(licenceLabel("cc-by-nd")).toBeNull();
   });
 
-  test("only pages on the three sources are linked", () => {
+  test("only pages on the two sources are linked", () => {
     expect(safeSourceLink("https://openalex.org/W1")).toBe("https://openalex.org/W1");
     expect(safeSourceLink("https://arxiv.org/abs/2001.00001")).not.toBeNull();
-    expect(safeSourceLink("https://www.semanticscholar.org/paper/abc")).not.toBeNull();
+    expect(safeSourceLink("https://www.semanticscholar.org/paper/abc")).toBeNull(); // no longer a source
     expect(safeSourceLink("https://evil.example/https://openalex.org/")).toBeNull();
     expect(safeSourceLink("javascript:alert(1)")).toBeNull();
     expect(safeSourceLink("https://openalex.org/W1 onclick=x")).toBeNull();
@@ -160,15 +160,6 @@ test.describe("find papers: the calls", () => {
     await expect(findApi(async () => "t").search("abc")).rejects.toMatchObject({
       code: "supabase_unavailable",
     });
-  });
-
-  test("similar papers are available only if the server says so", async () => {
-    globalThis.fetch = answering(200, { available: true }, {}) as typeof fetch;
-    expect(await findApi(async () => "t").similarAvailable()).toBe(true);
-    globalThis.fetch = answering(200, { available: false }, {}) as typeof fetch;
-    expect(await findApi(async () => "t").similarAvailable()).toBe(false);
-    globalThis.fetch = answering(500, null, {}) as typeof fetch;
-    expect(await findApi(async () => "t").similarAvailable()).toBe(false);
   });
 
   test("arXiv's own licence is asked for by arXiv id and read strictly", async () => {

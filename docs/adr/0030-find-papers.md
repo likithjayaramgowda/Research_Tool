@@ -11,9 +11,9 @@ The sources have their own limits, and two of them are for the whole site, not f
 
 ## Decisions
 
-1. **One `PaperSource` shape in `litlens_core.papers`, three sources.** OpenAlex is the main search,
-   arXiv is the fallback and the record for arXiv papers, Semantic Scholar finds similar papers and
-   is never used to fetch a file. A result has the same fields whichever source gave it, and a missing
+1. **One `PaperSource` shape in `litlens_core.papers`, two sources.** OpenAlex is the main search and
+   finds similar papers (by meaning, see the 2026-12-31 addendum on Semantic Scholar), arXiv is the
+   fallback and the record for arXiv papers. A result has the same fields whichever source gave it, and a missing
    value stays empty (D20). CORE or PubMed Central can be added by writing one more function that
    returns `PaperResult`s.
 2. **Merging.** The same paper is joined by DOI, then arXiv ID without its version, then normalised
@@ -60,13 +60,12 @@ The sources have their own limits, and two of them are for the whole site, not f
 ## What would change this
 
 If OpenAlex's terms or arXiv's forbid keeping copies for this use, only decision 3's list changes.
-If Semantic Scholar's licence does not cover this site, "Similar papers" is hidden by not setting
-its key; nothing else changes.
+Semantic Scholar is no longer used (see the last addendum).
 
 ## Not verified when this was written
 
 OpenAlex's terms of service PDF could not be read; arXiv's OAI `license` element name and values;
-Semantic Scholar's single-paper recommendations endpoint and identifier forms; whether OpenAlex's
+whether OpenAlex's
 content-service copy is the `best_oa_location` copy. Each is stated in the report for this slice.
 
 ## Addendum, 2026-12-30: "Only papers I can add here"
@@ -96,3 +95,38 @@ CC BY copy we would download from OpenAlex's content service. The rule is now th
 * Rejected: trusting OpenAlex's licence when its best copy is on arXiv (it disagreed with arXiv's own
   record for four of six); using the arXiv record for a paper whose copy is elsewhere (it describes
   the preprint, not the file we hold).
+
+## Addendum, 2026-12-31: Similar papers come from OpenAlex, Semantic Scholar is gone
+
+Semantic Scholar's key form refuses private email addresses, so there is no key. "Similar papers"
+now uses OpenAlex, and all Semantic Scholar code, the key setting, the attribution line and the
+privacy sentence are removed. The `PaperSource` interface stays.
+
+* **Chosen: OpenAlex's meaning search (`search.semantic`)** on the paper's title and abstract
+  (cut to 1,400 characters; the limit without a paid plan is 1,500). **Rejected: the `related_works`
+  list** on the paper's record. It costs about a tenth as much ($0.0001, one list call, against
+  $0.001) but on 5 demo papers it gave worse neighbours: for Ragas it listed five 2025-26 papers
+  about *secure* RAG, none about evaluation, where the meaning search returned RAGChecker, ARES and
+  RAGBench. Two of its ten ids also pointed at works the list call did not return.
+  Results of both on 5 papers: `docs/find-papers-similar-test.md`.
+* **Cost of a click:** the lookup of the paper's own record is a single-entity get, free
+  (OpenAlex "Example costs", read 2026-12-31). The meaning search is $0.001, the same as a keyword
+  search, and is charged to the student as one `paper_search` like any search. So the $1 daily
+  budget is about 1,000 similar-paper clicks, shared with every other search.
+* **Lookup order:** the arXiv DOI (`10.48550/arXiv.<id>`) first, then the paper's own DOI. A paper's
+  DOI can be a placeholder from a template (Seven Failure Points carries `10.1145/nnnnnnn.nnnnnnn`),
+  so the DOI in the PDF is the second choice.
+* **Hiding:** a paper OpenAlex does not know (404 on every identifier, or no title) and a spent daily
+  budget (402 or 429) both give `similar_unavailable`, with no charge for the first. The page shows
+  the message and, when it is closed, no longer offers the button for that paper that visit. A
+  source that is down is a different error (`sources_unavailable`, try later) and hides nothing.
+  Demo visitors never see the button. The button is **not** hidden before the click for a paper
+  OpenAlex does not know: that would need a lookup for every paper in the library on every page
+  load, and the gate allows one OpenAlex meaning search a second.
+* **Its own line at the door:** OpenAlex allows one meaning search a second, but its other calls
+  are allowed many, so the database gate has a source `openalex_semantic` (1 second apart). The
+  paper itself is removed from its results by id and by title ignoring case and punctuation, since
+  OpenAlex often holds one paper as two records (Ragas came back as itself under another id).
+* **Privacy:** OpenAlex receives the paper's DOI or arXiv id, then the title and abstract it holds
+  itself for that paper; never the student's words. The privacy page says so.
+* **Licence and quota rules:** unchanged. A result is added by the same rule as any search result.

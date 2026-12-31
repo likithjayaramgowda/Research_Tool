@@ -12,7 +12,6 @@ from litlens_core.papers.parse import (
     parse_arxiv,
     parse_arxiv_licence,
     parse_openalex,
-    parse_semantic_scholar,
 )
 
 WORK = {
@@ -143,31 +142,6 @@ def test_the_licence_in_arxivs_own_record_is_read_and_nothing_else_is_assumed() 
         )
         is None
     )
-
-
-S2 = {
-    "recommendedPapers": [
-        {
-            "paperId": "a" * 40,
-            "title": "Related Work",
-            "authors": [{"authorId": "1", "name": "Cy C"}],
-            "year": 2021,
-            "abstract": "Abs.",
-            "venue": "ACL",
-            "externalIds": {"DOI": "10.5/Z", "ArXiv": "2101.00002v1"},
-            "openAccessPdf": {"url": "https://evil.example/x.pdf", "status": "GOLD"},
-        },
-        {"paperId": "not-an-id", "title": "skip"},
-    ]
-}
-
-
-def test_semantic_scholar_results_never_offer_a_file_and_links_are_built_from_the_id() -> None:
-    (r,) = parse_semantic_scholar(S2)
-    assert r.title == "Related Work" and r.doi == "10.5/z" and r.arxiv_id == "2101.00002"
-    assert r.source_link == "https://www.semanticscholar.org/paper/" + "a" * 40
-    assert not r.has_pdf and r.routes[0].licence is None
-    assert parse_semantic_scholar({}) == []
 
 
 # ── where the best copy is hosted (the one-click rule, 2026-12-31) ──────────────────────────

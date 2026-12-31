@@ -223,7 +223,7 @@ $$;
 
 -- ── the sources' turns ──────────────────────────────────────────────────────────────────────
 create table private.source_gates (
-  source   text primary key check (source in ('arxiv', 'openalex', 'semanticscholar')),
+  source   text primary key check (source in ('arxiv', 'openalex', 'openalex_semantic')),
   next_at  timestamptz not null
 );
 alter table private.source_gates enable row level security;
@@ -248,7 +248,7 @@ begin
   end if;
   gap := case wanted
            when 'arxiv' then interval '3 seconds'            -- arXiv: one request every 3 seconds
-           when 'semanticscholar' then interval '1 second'   -- 1 request a second with a key
+           when 'openalex_semantic' then interval '1 second' -- its meaning search: 1 a second
            when 'openalex' then interval '40 milliseconds'   -- 30 a second with a key
          end;
   if gap is null then
@@ -283,7 +283,7 @@ grant execute on function public.take_source_turn(text, integer) to authenticate
 
 -- ── the cache of searches ───────────────────────────────────────────────────────────────────
 create table public.paper_search_cache (
-  source     text not null check (source in ('openalex', 'arxiv', 'semanticscholar')),
+  source     text not null check (source in ('openalex', 'arxiv')),
   query_key  text not null check (char_length(query_key) between 1 and 300),
   results    jsonb not null
     check (jsonb_typeof(results) = 'array' and octet_length(results::text) <= 400000),
@@ -312,7 +312,7 @@ grant select, insert, delete on public.paper_search_cache to authenticated;
 -- ── where an added paper came from ──────────────────────────────────────────────────────────
 alter table public.papers
   add column licence text,
-  add column source text check (source in ('openalex', 'arxiv', 'semanticscholar')),
+  add column source text check (source in ('openalex', 'arxiv')),
   add column source_url text check (source_url is null or source_url like 'https://%'),
   -- Which copy was added: the host that served the file ("aclanthology.org" for a paper whose best
   -- open copy OpenAlex holds from there, "arxiv.org" for arXiv's). Plain host names only.

@@ -136,13 +136,6 @@ class Net:
             answer = self.arxiv
         elif url.startswith("https://oaipmh.arxiv.org/"):
             answer = self.oai
-        elif url.startswith("https://api.semanticscholar.org/"):
-            answer = Fetched(
-                200,
-                json.dumps(
-                    {"recommendedPapers": [{"paperId": "a" * 40, "title": "Similar", "year": 2021}]}
-                ).encode(),
-            )
         else:
             answer = self.pdf.pop(0)
         if isinstance(answer, FetchError):
@@ -163,7 +156,6 @@ def net(monkeypatch: pytest.MonkeyPatch) -> Net:
     monkeypatch.setattr(find_papers, "http_fetch", fake)
     monkeypatch.setenv(find_papers.CACHE_SECRET_ENV, SECRET)
     monkeypatch.setenv(find_papers.OPENALEX_KEY_ENV, "oa-key")
-    monkeypatch.setenv(find_papers.SEMANTIC_SCHOLAR_KEY_ENV, "s2-key")
     monkeypatch.setattr(find_papers.time, "sleep", no_sleep)
     return fake
 
@@ -550,43 +542,154 @@ def similar() -> Any:
     return client.get(f"/api/v1/papers/{PAPER}/similar", headers=AUTH)
 
 
-def test_similar_papers_use_the_semantic_scholar_key_and_find_the_paper_by_its_ids(
+SIMILAR_HITS = {
+    "results": [
+        {**WORK, "id": "https://openalex.org/W9", "title": "A neighbour", "doi": None},
+        {**WORK, "id": "https://openalex.org/W2741809807"},  # the paper itself, same record
+        {**WORK, "id": "https://openalex.org/W10", "title": "THE STATE of OA!", "doi": None},
+        {**WORK, "id": "https://openalex.org/W11", "title": "Another neighbour", "doi": None},
+    ]
+}
+
+
+def own_paper(
+    supabase: FakeSupabase, doi: str | None = "10.7717/peerj.4375", arxiv: str | None = None
+) -> None:
+    supabase.identity = [{"id": PAPER, "doi": doi, "arxiv_id": arxiv}]
+
+
+def test_similar_papers_look_the_paper_up_free_then_search_by_its_title_and_abstract(
     supabase: FakeSupabase, net: Net
 ) -> None:
-    supabase.identity = [{"id": PAPER, "doi": "10.1/x", "arxiv_id": "2001.00001"}]
+    own_paper(supabase, arxiv="2001.00001")
+    net.openalex = Fetched(200, json.dumps(SIMILAR_HITS).encode())
     response = similar()
     assert response.status_code == 200, response.text
-    assert response.json()["answered_by"] == "semanticscholar"
-    (url,) = net.asked("api.semanticscholar.org")
-    assert "ARXIV:2001.00001" in url and "s2-key" not in url
+    assert response.json()["answered_by"] == "openalex"
+    lookup, search_url = net.asked("api.openalex.org")
+    # The arXiv DOI first (a paper's own DOI can be a template's placeholder), then by meaning.
+    assert "/works/doi:10.48550/arxiv.2001.00001?" in lookup
+    assert "search.semantic=The+state+of+OA.+We+study" in search_url
+    assert "oa-key" not in lookup + search_url  # the key goes in a header
 
 
-def test_a_similar_papers_search_is_charged_like_any_search(
+def test_a_paper_is_not_its_own_neighbour_by_id_or_by_title_and_ten_at_most(
     supabase: FakeSupabase, net: Net
 ) -> None:
-    supabase.identity = [{"id": PAPER, "doi": "10.1/x", "arxiv_id": None}]
+    own_paper(supabase)
+    net.openalex = Fetched(200, json.dumps(SIMILAR_HITS).encode())
+    titles = [r["title"] for r in similar().json()["results"]]
+    assert titles == ["A neighbour", "Another neighbour"]
+    many = [
+        {**WORK, "id": f"https://openalex.org/W{i}", "title": f"T{i}", "doi": None}
+        for i in range(100, 112)
+    ]
+    net.openalex = Fetched(200, json.dumps({"results": many}).encode())
+    assert len(similar().json()["results"]) == 10
+
+
+def test_a_similar_search_is_charged_like_any_search_after_the_free_lookup(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    own_paper(supabase)
     similar()
     (charge,) = supabase.made("POST", "/rest/v1/rpc/record_usage")
     assert charge.body == {"kind": "paper_search", "amount": 1}
+    first_lookup = next(i for i, u in enumerate(net.requests) if "/works/doi:" in u)
+    assert first_lookup == 0  # the lookup came before the charge was needed by the search
 
 
-def test_similar_papers_are_hidden_without_the_key(
-    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+def test_a_paper_openalex_does_not_know_is_unavailable_and_costs_nothing(
+    supabase: FakeSupabase, net: Net
 ) -> None:
-    monkeypatch.delenv(find_papers.SEMANTIC_SCHOLAR_KEY_ENV)
+    own_paper(supabase, arxiv="2001.00001")
+    net.work = Fetched(404, b"{}")
     assert _code(similar()) == "similar_unavailable"
-    assert client.get("/api/v1/papers/similar-available", headers=AUTH).json() == {
-        "available": False
-    }
     assert supabase.made("POST", "/rest/v1/rpc/record_usage") == []
+    # Both the arXiv DOI and the paper's own DOI were tried, and no search was made.
+    assert len(net.asked("api.openalex.org")) == 2
+    assert all("/works/doi:" in u for u in net.asked("api.openalex.org"))
+
+
+def test_a_spent_openalex_budget_makes_similar_papers_unavailable_not_broken(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    own_paper(supabase)
+    for status in (402, 429):
+        net.work = Fetched(status, b"{}")
+        assert _code(similar()) == "similar_unavailable"
+    net.work = None
+    net.openalex = Fetched(429, b"{}")  # spent between the lookup and the search
+    assert _code(similar()) == "similar_unavailable"
+
+
+def test_openalex_being_down_is_a_retry_later_not_unavailable(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    own_paper(supabase)
+    net.work = Fetched(503, b"{}")
+    assert _code(similar()) == "sources_unavailable"
+    net.work = None
+    net.openalex = Fetched(500, b"{}")
+    assert _code(similar()) == "sources_unavailable"
+
+
+def test_a_paper_without_a_title_has_nothing_to_search_by(supabase: FakeSupabase, net: Net) -> None:
+    own_paper(supabase)
+    net.work = Fetched(200, json.dumps({**WORK, "title": None, "display_name": None}).encode())
+    assert _code(similar()) == "similar_unavailable"
+    assert supabase.made("POST", "/rest/v1/rpc/record_usage") == []
+
+
+def test_the_meaning_search_waits_on_its_own_line_of_one_a_second(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    own_paper(supabase)
+    similar()
+    turns = [c.body["wanted"] for c in supabase.made("POST", "/rest/v1/rpc/take_source_turn")]
+    assert turns == ["openalex", "openalex_semantic"]
+
+
+def test_the_search_text_is_cut_to_what_openalex_takes() -> None:
+    from app.paper_sources import SEMANTIC_CHARS, semantic_query
+    from litlens_core.papers import PaperResult
+
+    long = PaperResult(title="T", abstract="word " * 1000)
+    assert semantic_query(long) is not None and len(semantic_query(long) or "") == SEMANTIC_CHARS
+    assert semantic_query(PaperResult(title=None, abstract="x")) is None
+    assert semantic_query(PaperResult(title="Only a title")) == "Only a title."
+
+
+@pytest.mark.parametrize(
+    ("doi", "arxiv", "expected"),
+    [
+        (None, "2001.00001", ["10.48550/arxiv.2001.00001"]),
+        ("10.1145/ABC.1", None, ["10.1145/abc.1"]),
+        (
+            "10.7717/PeerJ.4375",
+            "hep-th/9901001",
+            ["10.48550/arxiv.hep-th/9901001", "10.7717/peerj.4375"],
+        ),
+        ("not a doi", "bad id", []),
+        ("10.7717/x\n&api_key=1", None, []),
+        (None, None, []),
+    ],
+)
+def test_only_well_formed_ids_from_our_own_record_are_ever_looked_up(
+    doi: str | None, arxiv: str | None, expected: list[str]
+) -> None:
+    from app.paper_sources import similar_candidates
+
+    assert similar_candidates(doi, arxiv) == expected
 
 
 def test_similar_needs_an_identifier_and_the_callers_own_paper(
     supabase: FakeSupabase, net: Net
 ) -> None:
     assert _code(similar()) == "paper_not_found"
-    supabase.identity = [{"id": PAPER, "doi": None, "arxiv_id": None}]
+    own_paper(supabase, doi=None)
     assert _code(similar()) == "similar_unavailable"
+    assert net.asked("api.openalex.org") == []
 
 
 def test_similar_papers_are_not_for_demo_sessions(supabase: FakeSupabase, net: Net) -> None:

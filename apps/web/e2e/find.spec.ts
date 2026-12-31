@@ -244,40 +244,39 @@ test.describe("finding papers, signed in", { tag: "@ci" }, () => {
 test.describe("similar papers", { tag: "@ci" }, () => {
   test.use({ storageState: USER_STATE, viewport: { width: 1280, height: 800 } });
 
-  const available = (page: Page, value: boolean) =>
-    page.route("**/api/v1/papers/similar-available", (route) =>
-      route.fulfill({ status: 200, json: { available: value } }),
-    );
   const readyPaper = (page: Page) =>
     page.getByTestId("library-paper").and(page.locator('[data-status="ready"]')).first();
 
-  test("the button is not there without the server's key", async ({ page }) => {
-    await available(page, false);
-    await page.goto("/app");
-    await expect(readyPaper(page)).toBeVisible();
-    await expect(page.getByTestId("similar-papers-open")).toHaveCount(0);
-  });
-
-  test("with the key, a ready paper offers similar papers and they open or add like any", async ({
+  test("a ready paper offers similar papers, found by OpenAlex, and they open or add like any", async ({
     page,
   }) => {
-    await available(page, true);
     await page.route("**/api/v1/papers/*/similar", (route) =>
-      route.fulfill({
-        status: 200,
-        json: answer([{ ...CLOSED, found_at: ["semanticscholar"] }], {
-          answered_by: "semanticscholar",
-        }),
-      }),
+      route.fulfill({ status: 200, json: answer([CLOSED]) }),
     );
     await page.goto("/app");
     await expect(readyPaper(page)).toBeVisible();
     await readyPaper(page).getByTestId("similar-papers-open").click();
     await expect(page.getByTestId("find-result")).toHaveCount(1);
-    await expect(page.getByTestId("find-attribution")).toHaveText(
-      "Similar papers by Semantic Scholar.",
-    );
+    await expect(page.getByTestId("find-attribution")).toHaveText("Results from OpenAlex.");
     await expect(page.getByTestId("find-open-source")).toBeVisible();
+  });
+
+  test("a paper OpenAlex does not know says so, and its button is gone once that is closed", async ({
+    page,
+  }) => {
+    await page.route("**/api/v1/papers/*/similar", (route) =>
+      route.fulfill({
+        status: 409,
+        json: { detail: { code: "similar_unavailable", message: "x" } },
+      }),
+    );
+    await page.goto("/app");
+    await expect(readyPaper(page)).toBeVisible();
+    const before = await page.getByTestId("similar-papers-open").count();
+    await readyPaper(page).getByTestId("similar-papers-open").click();
+    await expect(page.getByRole("dialog")).toContainText("not available for this paper");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("similar-papers-open")).toHaveCount(before - 1);
   });
 });
 

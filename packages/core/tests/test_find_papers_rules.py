@@ -167,7 +167,6 @@ def test_the_host_list_is_exactly_arxiv_and_openalex_content() -> None:
         "openalex:W2741809807",
         "arxiv:2401.01234",
         "arxiv:hep-th/9901001",
-        "semanticscholar:" + "a" * 40,
     ],
 )
 def test_a_good_result_id_round_trips(value: str) -> None:
@@ -188,6 +187,7 @@ def test_a_good_result_id_round_trips(value: str) -> None:
         "arxiv:2401.01234; drop",
         "evil:W1",
         "semanticscholar:abc",
+        "semanticscholar:" + "a" * 40,  # no longer a source (OpenAlex finds similar papers)
         "openalex:W" + "1" * 13,
         "openalex:W1\n",
         "OPENALEX:W1",
@@ -218,8 +218,8 @@ def test_the_same_arxiv_id_without_its_version_is_one_paper() -> None:
 
 def test_the_same_title_and_year_is_one_paper_but_not_the_same_title_in_another_year() -> None:
     a = hit("openalex", "W1", title="Attention: Is All You Need", year=2017)
-    b = hit("semanticscholar", "a" * 40, title="attention is all you need", year=2017)
-    c = hit("arxiv", "1706.03762", title="Attention Is All You Need", year=2018)
+    b = hit("arxiv", "1706.03762", title="attention is all you need", year=2017)
+    c = hit("arxiv", "1706.03763", title="Attention Is All You Need", year=2018)
     assert len(dedupe([a, b])) == 1
     assert len(dedupe([a, c])) == 2
 
@@ -231,7 +231,7 @@ def test_results_with_nothing_to_match_on_are_kept_apart() -> None:
 def test_a_chain_of_matches_joins_into_one() -> None:
     a = hit("openalex", "W1", doi="10.1/x")
     b = hit("arxiv", "2001.00001", doi="10.1/x", arxiv_id="2001.00001")
-    c = hit("semanticscholar", "b" * 40, arxiv_id="2001.00001v3")
+    c = hit("openalex", "W2", arxiv_id="2001.00001v3")
     (one,) = dedupe([a, b, c])
     assert len(one.routes) == 3
 

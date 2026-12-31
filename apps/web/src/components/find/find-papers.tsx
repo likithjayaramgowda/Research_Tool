@@ -52,6 +52,8 @@ interface FindPapersDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   target: FindTarget;
+  /** "Similar papers" found OpenAlex does not know the paper (or its budget is spent). */
+  onSimilarUnavailable?: () => void;
 }
 
 /** The attribution each source's terms ask for, shown with the answer that came from it. */
@@ -61,9 +63,7 @@ function Attribution({ found }: { found: Found }) {
     <p className="text-graphite text-xs" data-testid="find-attribution">
       {by === "arxiv"
         ? draft("Thank you to arXiv for use of its open access interoperability.")
-        : by === "semanticscholar"
-          ? draft("Similar papers by Semantic Scholar.")
-          : draft("Results from OpenAlex.")}
+        : draft("Results from OpenAlex.")}
     </p>
   );
 }
@@ -164,18 +164,29 @@ function ResultCard({
   );
 }
 
-export function FindPapersDialog({ open, onOpenChange, target }: FindPapersDialogProps) {
+export function FindPapersDialog({
+  open,
+  onOpenChange,
+  target,
+  onSimilarUnavailable,
+}: FindPapersDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         {/* Mounted only while open, so every opening starts from a clean state. */}
-        <FindBody target={target} />
+        <FindBody target={target} onSimilarUnavailable={onSimilarUnavailable} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function FindBody({ target }: { target: FindTarget }) {
+function FindBody({
+  target,
+  onSimilarUnavailable,
+}: {
+  target: FindTarget;
+  onSimilarUnavailable?: () => void;
+}) {
   const session = useSession();
   const topics = useTopics();
   const library = useLibrary();
@@ -215,12 +226,18 @@ function FindBody({ target }: { target: FindTarget }) {
     let live = true;
     api.similar(similarId).then(
       (found) => live && setState({ kind: "done", found }),
-      (failure: unknown) =>
-        live && setState({ kind: "failed", message: findMessage(toFindError(failure).code) }),
+      (failure: unknown) => {
+        if (!live) return;
+        const code = toFindError(failure).code;
+        if (code === "similar_unavailable") onSimilarUnavailable?.();
+        setState({ kind: "failed", message: findMessage(code) });
+      },
     );
     return () => {
       live = false;
     };
+    // The callback only hides the button; it does not change what is searched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [similarId]);
 
   // Papers on arXiv are checked against arXiv's own record, one at a time (it allows one request
@@ -377,27 +394,18 @@ export function FindPapersButton() {
   );
 }
 
-let similarKnown: Promise<boolean> | null = null;
+/** Papers OpenAlex turned out not to know (or could not search for, its daily budget being spent)
+ * this visit: their button stays hidden, so nobody is offered a button that cannot work. */
+const noSimilar = new Set<string>();
 
-/** Whether "Similar papers" works on this site: it needs a Semantic Scholar key on the server. */
-function useSimilarAvailable(): boolean {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    similarKnown ??= api.similarAvailable();
-    let alive = true;
-    void similarKnown.then((value) => alive && setAvailable(value));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return available;
-}
-
-/** "Similar papers" on one library paper. Not shown at all without the key. */
+/** "Similar papers" on one library paper. A demo visitor never sees it, and it goes away for a
+ * paper OpenAlex does not know once the message about it is closed. */
 export function SimilarPapersButton({ paperId, name }: { paperId: string; name: string }) {
-  const available = useSimilarAvailable();
+  const session = useSession();
   const [open, setOpen] = useState(false);
-  if (!available) return null;
+  const [, hide] = useState(0);
+  if (session?.viewer.isAnonymous !== false) return null;
+  if (noSimilar.has(paperId) && !open) return null;
   return (
     <>
       <Button
@@ -412,6 +420,10 @@ export function SimilarPapersButton({ paperId, name }: { paperId: string; name: 
         open={open}
         onOpenChange={setOpen}
         target={{ kind: "similar", paperId, name }}
+        onSimilarUnavailable={() => {
+          noSimilar.add(paperId);
+          hide((n) => n + 1);
+        }}
       />
     </>
   );

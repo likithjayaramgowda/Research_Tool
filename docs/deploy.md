@@ -412,18 +412,15 @@ Problems met during the first deploy (2026-12-02), and what fixed them.
 
 Not deployed yet. When the owner approves, in this order (D32): the migration
 `20261230100000_find_papers` goes to hosted first (`supabase db push --remote --yes`, then the
-structure check), then the three server-only values are set in Vercel, then push `main`.
+structure check), then the two server-only values are set in Vercel, then push `main`.
 
 | Name | What it is | Without it |
 |---|---|---|
 | `OPENALEX_API_KEY` | A free key from openalex.org. Server only, a Vercel secret. | Searching still works on OpenAlex's small keyless budget; adding an OpenAlex-hosted PDF is switched off (the content service needs the key). |
-| `SEMANTIC_SCHOLAR_API_KEY` | A free key from Semantic Scholar. Server only. | "Similar papers" is hidden. |
 | `PAPER_CACHE_SECRET` | A long random string you make up (`openssl rand -hex 32`). Server only. Signs the shared search cache. | No cache: every search goes to the source. |
 
 None of them is ever sent to the browser, logged, or put in an address the browser sees. Changing
 `PAPER_CACHE_SECRET` is safe: old cache rows no longer check and are ignored for a day.
 
-Terms to read before turning it on for real visitors: Semantic Scholar's API licence (attribution to
-"Semantic Scholar" is shown; whether this site counts as a compatible platform is the owner's call),
-OpenAlex's terms of service, and arXiv's API terms (one request every three seconds site-wide, kept by
+Terms to read before turning it on for real visitors: OpenAlex's terms of service, and arXiv's API terms (one request every three seconds site-wide, kept by
 `take_source_turn`; the arXiv thanks line is shown on arXiv-sourced answers).

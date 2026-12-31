@@ -77,21 +77,19 @@ router = APIRouter()
 MIN_QUERY, MAX_QUERY = 3, 200
 #: The longest a call will wait for its turn at a source, in milliseconds. A line longer than
 #: this is refused at once (the database never lets it grow), so a flood cannot hold requests.
-LONGEST_WAIT_MS: dict[str, int] = {"openalex": 1000, "arxiv": 6000, "semanticscholar": 2000}
+LONGEST_WAIT_MS: dict[str, int] = {"openalex": 1000, "arxiv": 6000, "openalex_semantic": 2000}
 ABSTRACT_CHARS = 700
 
 OPENALEX_KEY_ENV = "OPENALEX_API_KEY"
-SEMANTIC_SCHOLAR_KEY_ENV = "SEMANTIC_SCHOLAR_API_KEY"
 CACHE_SECRET_ENV = "PAPER_CACHE_SECRET"
 
 
 @dataclass(frozen=True)
 class Settings:
     """The server's keys. All optional: no OpenAlex key still searches (a smaller daily budget),
-    no Semantic Scholar key hides "Similar papers", no cache secret turns the cache off."""
+    no cache secret turns the cache off."""
 
     openalex_key: str | None = None
-    semantic_scholar_key: str | None = None
     cache_secret: str | None = None
 
 
@@ -99,7 +97,7 @@ def settings_from(environ: Mapping[str, str]) -> Settings:
     def get(name: str) -> str | None:
         return environ.get(name, "").strip() or None
 
-    return Settings(get(OPENALEX_KEY_ENV), get(SEMANTIC_SCHOLAR_KEY_ENV), get(CACHE_SECRET_ENV))
+    return Settings(get(OPENALEX_KEY_ENV), get(CACHE_SECRET_ENV))
 
 
 class Wait:
@@ -108,7 +106,7 @@ class Wait:
     def __init__(self, db: UserSupabase) -> None:
         self.db = db
 
-    def __call__(self, source: SourceName) -> bool:
+    def __call__(self, source: src.GateName) -> bool:
         waited = self.db.take_source_turn(source, LONGEST_WAIT_MS[source])
         if waited is None:
             return False
@@ -142,7 +140,7 @@ class ResultOut(BaseModel):
 
 class SearchOut(BaseModel):
     results: list[ResultOut]
-    answered_by: Literal["openalex", "arxiv", "semanticscholar"]
+    answered_by: Literal["openalex", "arxiv"]
     #: True when the first choice did not answer and the fallback did.
     fell_back: bool
     cached: bool
@@ -322,33 +320,67 @@ def _held(db: UserSupabase, user_id: str, topic: str | None) -> list[Row]:
     return db.held_in_collection(collection) if collection else []
 
 
+#: What OpenAlex answers when the daily budget is spent (402 or 429): "Similar papers" then hides.
+_BUDGET_SPENT = (402, 429)
+
+
+def _same_title(a: str | None, b: str | None) -> bool:
+    """Titles equal once case and punctuation are ignored: OpenAlex often holds one paper as two
+    records (a preprint and the published version), and the paper should not be its own match."""
+
+    def plain(text: str | None) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (text or "").lower())
+
+    return bool(plain(a)) and plain(a) == plain(b)
+
+
+def _own_record(paper: Row, settings: Settings, fetch: Fetch, wait: Wait) -> PaperResult | None:
+    """OpenAlex's record of one of the student's papers, by its arXiv DOI or its own DOI. None when
+    OpenAlex does not know it or its daily budget is spent: the caller then says "not available"
+    (and the page hides the button). A source that is down is a different, retryable error."""
+    candidates = src.similar_candidates(paper.get("doi"), paper.get("arxiv_id"))
+    try:
+        for doi in candidates:
+            found = src.lookup_openalex_doi(doi, fetch, settings.openalex_key, wait)
+            if found is not None:
+                return found
+    except src.SourceFailedError as error:
+        if error.status in _BUDGET_SPENT:
+            return None
+        raise api_error("sources_unavailable") from None
+    return None
+
+
 def similar(caller: SignedIn, paper_id: str, settings: Settings, fetch: Fetch) -> SearchOut:
+    """Papers close in meaning to one of the student's own papers (OpenAlex, by title and
+    abstract). The lookup of the paper is free and comes first, so a paper OpenAlex does not know
+    costs the student nothing; only the search is charged, like any search."""
     db = caller.db
-    if not settings.semantic_scholar_key:
-        raise api_error("similar_unavailable")
     paper = db.paper_identity(caller.user_id, paper_id)
     if paper is None:
         raise api_error("paper_not_found")
-    doi, arxiv = paper.get("doi"), paper.get("arxiv_id")
-    if not (doi or arxiv):
+    wait = Wait(db)
+    mine = _own_record(paper, settings, fetch, wait)
+    if mine is None or not src.semantic_query(mine):
         raise api_error("similar_unavailable")
     left = charge_search(db)
     try:
-        found = dedupe(
-            src.similar_papers(
-                str(doi) if doi else None,
-                str(arxiv) if arxiv else None,
-                fetch,
-                settings.semantic_scholar_key,
-                Wait(db),
-            )
-        )
-    except src.SourceFailedError:
+        found = src.similar_openalex(mine, fetch, settings.openalex_key, wait)
+    except src.SourceFailedError as error:
+        if error.status in _BUDGET_SPENT:
+            raise api_error("similar_unavailable") from None
         raise api_error("sources_unavailable") from None
+    own_ids = {r.source_id for r in mine.routes}
+    found = [
+        r
+        for r in dedupe(found)
+        if not _same_title(r.title, mine.title)
+        and not any(route.source_id in own_ids for route in r.routes)
+    ][: src.RESULTS]
     found = mark_in_topic(found, _all_held(db, caller.user_id))
     return SearchOut(
         results=[to_out(r, settings) for r in found],
-        answered_by="semanticscholar",
+        answered_by="openalex",
         fell_back=False,
         cached=False,
         searches_left=left,
@@ -593,15 +625,6 @@ def papers_similar(paper_id: uuid.UUID, caller: CurrentUser) -> SearchOut:
         return similar(caller, str(paper_id), settings_from(os.environ), http_fetch)
     except SupabaseError as error:
         raise api_error("supabase_unavailable") from error
-
-
-@router.get("/papers/similar-available")
-def similar_available(caller: AnyCaller) -> dict[str, bool]:
-    """Whether "Similar papers" can work at all (it needs the Semantic Scholar key)."""
-    return {
-        "available": bool(settings_from(os.environ).semantic_scholar_key)
-        and not caller.is_anonymous
-    }
 
 
 @router.get("/papers/check-licence")

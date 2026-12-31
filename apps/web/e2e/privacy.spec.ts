@@ -23,7 +23,7 @@ test.describe("the privacy policy", { tag: "@ci" }, () => {
       "Groq",
       "Cloudflare Turnstile",
       "OpenAlex",
-      "Semantic Scholar",
+      "title and abstract",
       "does not log what you type",
       "not the text of your papers",
       "Download my data",
@@ -33,6 +33,7 @@ test.describe("the privacy policy", { tag: "@ci" }, () => {
     ]) {
       expect(text, `the policy no longer says "${phrase}"`).toContain(phrase);
     }
+    expect(text).not.toContain("Semantic Scholar"); // no longer used
     // Placeholder wording is wrapped in draft(), so no marker may show (D29).
     expect(text).not.toContain("TODO(copy)");
     await expect(page.getByTestId("privacy-contact").getByRole("link").first()).toBeVisible();

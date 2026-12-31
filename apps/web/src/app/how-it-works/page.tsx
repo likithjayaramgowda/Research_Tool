@@ -49,7 +49,7 @@ export default function HowItWorksPage() {
           </p>
           <p className="reading mt-3">
             {draft(
-              "LitLens keeps a copy only when the paper's licence is CC BY, CC BY-SA or CC0, checked again at the source when you add it. For everything else, and whenever the licence is not stated, you get a link to open the paper at its source, where you can download it and upload it yourself. Similar papers comes from Semantic Scholar. Results come from OpenAlex, arXiv and Semantic Scholar.",
+              "LitLens keeps a copy only when the paper's licence is CC BY, CC BY-SA or CC0, checked again at the source when you add it. For everything else, and whenever the licence is not stated, you get a link to open the paper at its source, where you can download it and upload it yourself. Similar papers are found by OpenAlex, by the meaning of a paper's title and abstract, and are hidden for a paper OpenAlex does not know. Results come from OpenAlex and arXiv.",
             )}
           </p>
         </Section>

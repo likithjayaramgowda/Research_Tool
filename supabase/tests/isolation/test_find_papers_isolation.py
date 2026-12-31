@@ -55,7 +55,7 @@ def test_no_session_cannot_search_or_take_a_turn(nobody: Session) -> None:
 
 
 def test_a_session_takes_a_turn_and_an_unknown_source_is_refused(user_a: Session) -> None:
-    turn = user_a.rpc("take_source_turn", {"wanted": "semanticscholar", "longest_wait": 30000})
+    turn = user_a.rpc("take_source_turn", {"wanted": "openalex_semantic", "longest_wait": 30000})
     assert turn.status == 200 and isinstance(turn.value, int)
     unknown = user_a.rpc("take_source_turn", {"wanted": "google"})
     assert unknown.status >= 400

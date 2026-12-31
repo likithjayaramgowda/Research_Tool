@@ -176,31 +176,3 @@ def parse_arxiv_licence(text: str) -> str | None:
         if element.tag.rsplit("}", 1)[-1] == "license":
             return arxiv_licence(element.text)
     return None
-
-
-def parse_semantic_scholar(body: Mapping[str, Any]) -> list[PaperResult]:
-    """Recommended papers. Semantic Scholar is used to find papers, never to fetch their files."""
-    out: list[PaperResult] = []
-    for paper in map(_obj, _list(body.get("recommendedPapers") or body.get("data"))):
-        pid = str(paper.get("paperId") or "")
-        if not re.fullmatch(r"[0-9a-f]{40}", pid):
-            continue
-        ids = _obj(paper.get("externalIds"))
-        arxiv = _text(ids.get("ArXiv"))
-        out.append(
-            PaperResult(
-                title=_text(paper.get("title")),
-                authors=tuple(
-                    n for a in map(_obj, _list(paper.get("authors"))) if (n := _text(a.get("name")))
-                ),
-                year=_year(paper.get("year")),
-                abstract=_text(paper.get("abstract")),
-                venue=_text(paper.get("venue")),
-                doi=_doi(ids.get("DOI")),
-                arxiv_id=re.sub(r"v\d+$", "", arxiv.lower()) if arxiv else None,
-                source_link=f"https://www.semanticscholar.org/paper/{pid}",
-                has_pdf=False,
-                routes=(Route("semanticscholar", pid, None),),
-            )
-        )
-    return out

@@ -24,7 +24,6 @@ MAX_QUERY_KEY = 200
 _LINKS = {
     "openalex": "https://openalex.org/{}",
     "arxiv": "https://arxiv.org/abs/{}",
-    "semanticscholar": "https://www.semanticscholar.org/paper/{}",
 }
 
 

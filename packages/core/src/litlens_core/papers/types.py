@@ -6,14 +6,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-SourceName = Literal["openalex", "arxiv", "semanticscholar"]
+SourceName = Literal["openalex", "arxiv"]
 
 #: What a source's own id looks like, so a result id sent by a browser can be checked before it
 #: is used for anything (it names a record at the source; it is never a link).
 _ID_SHAPES: dict[str, re.Pattern[str]] = {
     "openalex": re.compile(r"W\d{1,12}"),
     "arxiv": re.compile(r"(?:\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})"),
-    "semanticscholar": re.compile(r"[0-9a-f]{40}"),
 }
 
 
