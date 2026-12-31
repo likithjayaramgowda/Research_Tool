@@ -8,6 +8,7 @@ uses stored vectors).
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -77,6 +78,26 @@ class CheckedProvider(FakeProvider):
         return super().complete(request)
 
 
+CHECK_MODEL = "qwen/qwen3.8-27b"
+RECORDED = json.loads(
+    (Path(__file__).parents[2] / "packages/core/tests/data/qwen_support_ragbench.json").read_text()
+)
+
+
+class FreedAfter(FakeProvider):
+    """The second reader. Fails the test if it runs after the one-in-flight slot was given back
+    or before the card was charged: it must run inside both."""
+
+    database: FakeSupabase | None = None
+
+    def complete(self, request: Request) -> Completion:
+        assert self.database is not None
+        assert request.model == CHECK_MODEL, "the check must run on its own model"
+        assert "paper_card" in kinds(self.database), "the check ran before the card was charged"
+        assert not freed(self.database, 1), "the check ran after the slot was given back"
+        return super().complete(request)
+
+
 class Rig:
     def __init__(self, supabase: FakeSupabase, monkeypatch: pytest.MonkeyPatch) -> None:
         self.supabase = supabase
@@ -84,6 +105,8 @@ class Rig:
         self.provider.database = supabase
         self.steps: list[str] = []
         self.unconfigured = False
+        #: The second reader. None until a test turns it on with `check_with`.
+        self.checker: FreedAfter | None = None
         supabase.papers = [
             {
                 "id": P1,
@@ -109,10 +132,15 @@ class Rig:
                 raise RuntimeError("no key")
             return LLMClient(self.provider, [MODEL], sleep=clock.sleep, clock=clock)
 
+        def second() -> LLMClient:
+            assert self.checker is not None
+            return LLMClient(self.checker, [CHECK_MODEL], sleep=clock.sleep, clock=clock)
+
         return questions.Services(
             embedder=NoEmbedder(),
             client=llm,
             settings=AnswerSettings(min_similarity=0.8),
+            checker=second if self.checker is not None else None,
             step=self.steps.append,
         )
 
@@ -121,6 +149,12 @@ class Rig:
 
     def says(self, text: str) -> None:
         self.provider.script[MODEL] = [text]
+
+    def check_with(self, *steps: Any, usage: Usage | None = None) -> FreedAfter:
+        """Turn the second reader on; it answers with these steps (JSON text, or an error)."""
+        self.checker = FreedAfter({CHECK_MODEL: list(steps)}, usage=usage or Usage(2700, 240))
+        self.checker.database = self.supabase
+        return self.checker
 
 
 @pytest.fixture
@@ -534,3 +568,173 @@ def test_a_bibliography_that_reads_like_prose_is_still_not_the_lead(rig: Rig) ->
     rig.supabase.chunk_rows[1]["text"] = chatty_bibliography
     rig.make()
     assert chatty_bibliography not in sent(rig)
+
+
+# ── the second reader: a warning, never a removal (round 4) ─────────────────────────────────
+#: A card shaped like the RAGBench draft whose real qwen reply is recorded in RECORDED: the same
+#: sentence ids (question1, method1, method2, data1, findings1), the same two doubted.
+RAGBENCH_SHAPED = model_card(
+    question=[sentence("Does irregular sleep hurt attention?", 1)],
+    method=[
+        sentence("Two hundred shift workers were followed for a month.", 1),
+        sentence("Sleep logs were compared with a computer task.", 1),
+    ],
+    data=[sentence("The data are sleep logs of shift workers.", 1)],
+    findings=[sentence("Bedtimes that varied went with 31% more attention errors.", 1)],
+)
+
+
+def recorded_reply() -> str:
+    return json.dumps({"verdicts": RECORDED["verdicts"]})
+
+
+def test_a_doubted_sentence_stays_with_a_one_line_note_and_the_card_says_it_was_checked(
+    rig: Rig,
+) -> None:
+    rig.says(RAGBENCH_SHAPED)
+    rig.check_with(recorded_reply())
+    body = rig.make().json()
+    assert body["status"] == "made" and body["checked"] == "model" and body["flagged"] == 2
+    method = body["fields"]["method"]
+    assert [s["text"] for s in method] == [
+        "Two hundred shift workers were followed for a month.",
+        "Sleep logs were compared with a computer task.",
+    ]  # both stay: it is a warning
+    assert "note" in method[0] and "note" not in method[1]
+    assert "note" in body["fields"]["data"][0]
+    assert (
+        "note" not in body["fields"]["question"][0] and "note" not in body["fields"]["findings"][0]
+    )
+    assert all(
+        0 < len(s["note"]) <= 140
+        for f in ("method", "data")
+        for s in body["fields"][f]
+        if "note" in s
+    )
+    (row,) = saved(rig.supabase)
+    assert row["checked"] == "model"
+    assert row["citations"]["method"][0]["note"] == method[0]["note"]
+    assert "note" not in row["citations"]["method"][1]
+    assert row["data"] == "The data are sleep logs of shift workers."  # the text is not changed
+
+
+def test_the_second_reader_costs_no_second_charge_and_its_tokens_are_tallied_with_the_cards(
+    rig: Rig,
+) -> None:
+    rig.says(RAGBENCH_SHAPED)
+    checker = rig.check_with(recorded_reply(), usage=Usage(2700, 240))
+    body = rig.make().json()
+    assert kinds(rig.supabase).count("paper_card") == 1
+    assert len(checker.seen) == 1  # one call for the whole card
+    amounts = {
+        c.body["kind"]: c.body["amount"]
+        for c in rig.supabase.made("POST", "/rest/v1/rpc/record_usage")
+        if c.body["kind"].endswith("_tokens")
+    }
+    assert amounts == {"input_tokens": 4300 + 2700, "output_tokens": 310 + 240}
+    assert body["usage"] == {"input_tokens": 7000, "output_tokens": 550}
+    assert freed(rig.supabase)  # the slot was given back once, after both readings
+
+
+def test_the_second_reader_sees_each_sentence_with_only_the_passages_it_cites(rig: Rig) -> None:
+    rig.says(
+        model_card(
+            question=[sentence("Does irregular sleep hurt attention?", 1)],
+            findings=[sentence("Timed light reduced drift.", 2)],
+        )
+    )
+    checker = rig.check_with(json.dumps({"verdicts": []}))
+    rig.make()
+    (request,) = checker.seen
+    text = request.messages[-1].content
+    assert "Sentence question1: Does irregular sleep hurt attention?" in text
+    assert "Sentence findings1: Timed light reduced drift." in text
+    first, second = text.split("Sentence findings1:")
+    assert "[1]" in first and "[2]" not in first  # the question sentence cites passage 1 only
+    assert "[2]" in second and TEXT2 in second
+
+
+def test_a_busy_second_reader_still_saves_the_card_as_not_double_checked(rig: Rig) -> None:
+    rig.check_with(RateLimitedError(45))
+    body = rig.make().json()
+    assert body["status"] == "made" and body["checked"] == "none" and body["flagged"] == 0
+    (row,) = saved(rig.supabase)
+    assert row["checked"] == "none" and row["findings"]
+    assert kinds(rig.supabase).count("paper_card") == 1 and freed(rig.supabase)
+
+
+def test_a_second_reader_out_of_quota_for_the_day_is_the_same(rig: Rig) -> None:
+    rig.check_with(RateLimitedError(40_000))
+    assert rig.make().json()["checked"] == "none"
+    assert saved(rig.supabase)[0]["checked"] == "none"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ProviderRejectedError(400, "model_decommissioned"), "this is not json", RuntimeError("boom")],
+)
+def test_any_failure_of_the_second_reader_loses_nothing(failure: Any, rig: Rig) -> None:
+    rig.check_with(failure)
+    body = rig.make().json()
+    assert body["status"] == "made" and body["checked"] == "none"
+    assert saved(rig.supabase)[0]["checked"] == "none" and freed(rig.supabase)
+
+
+def test_a_sentence_the_second_reader_skipped_keeps_its_place_and_the_card_is_not_whole(
+    rig: Rig,
+) -> None:
+    rig.check_with(
+        json.dumps({"verdicts": [{"id": "question1", "supported": False, "reason": "No."}]})
+    )
+    body = rig.make().json()
+    assert body["checked"] == "none" and body["flagged"] == 1  # a doubt is kept, but not "checked"
+    assert body["fields"]["question"][0]["note"] == "No"
+    assert [s["text"] for s in body["fields"]["findings"]] == [
+        "Bedtimes that varied went with 31% more attention errors.",
+        "Timed light reduced drift.",
+    ]
+
+
+def test_without_a_second_reader_the_card_is_saved_not_double_checked(rig: Rig) -> None:
+    body = rig.make().json()
+    assert body["checked"] == "none"
+    assert saved(rig.supabase)[0]["checked"] == "none"
+
+
+def test_too_much_text_for_one_call_skips_the_check_not_the_card(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checker = rig.check_with(json.dumps({"verdicts": []}))
+    monkeypatch.setattr(cards, "too_big", lambda _items: True)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    assert rig.make().json()["checked"] == "none"
+    assert checker.seen == []
+
+
+def test_a_card_with_nothing_in_it_is_not_sent_to_the_second_reader(rig: Rig) -> None:
+    rig.says(model_card())
+    checker = rig.check_with(json.dumps({"verdicts": []}))
+    assert rig.make().json()["status"] == "empty"
+    assert checker.seen == []
+
+
+def test_the_second_reader_runs_after_the_code_checks_on_what_is_left(rig: Rig) -> None:
+    rig.says(
+        model_card(
+            findings=[
+                sentence("Bedtimes varied by 99% here.", 1),
+                sentence("Timed light reduced drift.", 2),
+            ]
+        )
+    )
+    checker = rig.check_with(json.dumps({"verdicts": []}))
+    rig.make()
+    text = checker.seen[0].messages[-1].content
+    assert (
+        "99%" not in text and "Timed light reduced drift." in text
+    )  # the removed one is not asked
+
+
+def test_the_whole_card_still_shows_the_step_order(rig: Rig) -> None:
+    rig.check_with(json.dumps({"verdicts": []}))
+    rig.make()
+    assert rig.steps[-4:] == ["model", "verify", "second", "save"]

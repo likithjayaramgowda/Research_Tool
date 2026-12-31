@@ -1,0 +1,32 @@
+{
+ "model": "qwen/qwen3.8-27b",
+ "paper": "RAGBench card@3 draft",
+ "recorded": "2026-12-30",
+ "verdicts": [
+  {
+   "id": "question1",
+   "supported": true,
+   "reason": "The passage states the authors introduce RAGBench and formalize the TRACe framework, which aligns with the aim to create a benchmark and evaluation framework."
+  },
+  {
+   "id": "method1",
+   "supported": false,
+   "reason": "The cited passages do not state that RAGBench is assembled from 'twelve component datasets' (though Table 1 in another sentence lists 12, this sentence cites [3] and [4] which do not provide the total count or the assembly method explicitly as a single combined action of 'twelve'). More critically, the passages do not mention 'explainable labels for relevance, utilization and hallucination'; they only mention generating responses and using existing labels or generating new ones, without specifying the label dimensions in the cited text."
+  },
+  {
+   "id": "method2",
+   "supported": true,
+   "reason": "The passage explicitly states: 'we formalize the TRACe evaluation framework: a set of explainable and actionable RAG evaluation metrics applicable across all RAG domains.'"
+  },
+  {
+   "id": "data1",
+   "supported": false,
+   "reason": "The cited passages do not state that RAGBench contains 'twelve component datasets'. Passage [1] mentions 'five unique industry-specific domains' and '100k examples', but does not list the number of component datasets. Passage [2] is a table that lists 12 datasets, but the sentence claims 'twelve component datasets' which is not explicitly stated in the text of the cited passages (only implied by the table rows, but the text of [1] doesn't say it). However, looking closely at the table in [2], it lists 12 rows. But the sentence says 'totaling 78 k documents and 12 k queries'. The table in [2] shows a 'Total' row with 78k docs and 12k queries (sum of Train/Dev/Test? No, the columns are #Train, #Dev, #Test. The Total row says 78k, 12k, 11k. Wait, the table headers are #Train, #Dev, #Test. The Total row has 78k, 12k, 11k. This likely refers to the counts. But the sentence says '12 k queries'. The table total for queries (sum of train/dev/test) is 78k"
+  },
+  {
+   "id": "findings1",
+   "supported": true,
+   "reason": "The passage explicitly states: 'we find that LLM-based RAG evaluation methods struggle to compete with a finetuned RoBERTa model on the RAG evaluation task.'"
+  }
+ ]
+}

@@ -84,9 +84,24 @@ class EchoProvider:
         card["findings"] = said
         return json.dumps(card)
 
+    def _support(self, request: Request) -> str:
+        """The second reader: every sentence supported, except one that says FLAGME."""
+        text = request.messages[-1].content
+        verdicts = [
+            {
+                "id": found.group(1),
+                "supported": "FLAGME" not in found.group(2),
+                "reason": "The passage does not say this." if "FLAGME" in found.group(2) else "ok",
+            }
+            for found in re.finditer(r"^Sentence (\w+): (.*)$", text, re.MULTILINE)
+        ]
+        return json.dumps({"verdicts": verdicts})
+
     def complete(self, request: Request) -> Completion:
         if request.json_schema is not None and request.schema_name == "CardFields":
             return Completion(self._card(request), Usage(10, 5))
+        if request.json_schema is not None and request.schema_name == "SupportReply":
+            return Completion(self._support(request), Usage(10, 5))
         return Completion(self._answer(request), Usage(10, 5))
 
     def stream(self, request: Request) -> Iterator[StreamEvent]:
@@ -124,6 +139,37 @@ def build_client(environ: Mapping[str, str]) -> LLMClient | None:
     if not key:
         return None
     return LLMClient(GroqProvider(key), GROQ_MODELS, max_wait_s=busy_wait_s(environ))
+
+
+#: The one model that double-checks a card. A different model from the writer, so it does not mark
+#: its own work; it has its own quota, so it cannot starve the writer. Preview models get
+#: withdrawn: when it is gone the check cannot run and cards are saved "Not double-checked".
+CHECK_MODEL = "qwen/qwen3.8-27b"
+#: The longest the check waits for a busy model. A card is never held up for its warning.
+CHECK_WAIT_S = 10.0
+
+_checker: LLMClient | None = None
+
+
+def build_checker(environ: Mapping[str, str]) -> LLMClient | None:
+    """A client over the checking model only, or None when the key is not set."""
+    if fake_allowed(environ):
+        return LLMClient(EchoProvider(), ["echo"])
+    key = environ.get(GROQ_KEY_ENV, "")
+    if not key:
+        return None
+    return LLMClient(GroqProvider(key), [CHECK_MODEL], max_wait_s=CHECK_WAIT_S)
+
+
+def get_checker(environ: Mapping[str, str]) -> LLMClient:
+    """One checking client per process, like the writer's, so its back-off memory persists."""
+    global _checker
+    if _checker is None:
+        built = build_checker(environ)
+        if built is None:
+            raise api_error("not_configured")
+        _checker = built
+    return _checker
 
 
 def get_client(environ: Mapping[str, str]) -> LLMClient:

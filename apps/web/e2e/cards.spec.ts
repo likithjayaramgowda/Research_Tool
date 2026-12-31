@@ -39,12 +39,69 @@ test.describe("paper cards", { tag: "@ci" }, () => {
     await expect(card).toHaveCount(1);
     await expect(card).toContainText("Not found in the passages LitLens read.");
     await expect(card).toContainText("Written by AI from this paper.");
+    // The scripted second reader read it: no "Not double-checked", and no warning on a good card.
+    await expect(card).not.toContainText("Not double-checked");
+    await expect(page.getByTestId("card-note")).toHaveCount(0);
     await expect(page.getByTestId("cards-left")).toContainText("9");
     await page.getByRole("button", { name: /^Remake card/ }).click();
     await expect(page.getByTestId("cards-left")).toContainText("8");
     await expect(page.getByTestId("paper-card")).toHaveCount(1);
     await page.getByRole("tab", { name: "Comparison table" }).click();
     await expect(page.getByTestId("table-row")).toHaveCount(1);
+  });
+
+  test("a doubted sentence stays with its note, and an unchecked card says so", async ({
+    page,
+    request,
+  }) => {
+    await student(page);
+    const paper = await addPaper(page, request, "card-warned.pdf");
+    await page.goto("/app");
+    await cardsTab(page).click();
+    const cited = paper.chunks[0].chunk_id;
+    await page.route(CARD, (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          status: "made",
+          message: null,
+          paper_id: paper.id,
+          fields: {
+            question: [{ id: "question1", text: "A first sentence.", citations: [cited] }],
+            method: [],
+            data: [
+              {
+                id: "data1",
+                text: "A doubted sentence.",
+                citations: [cited],
+                note: "The passage does not give this number.",
+              },
+            ],
+            findings: [],
+            limitations: [],
+          },
+          left_out: [],
+          checked: "none",
+          flagged: 1,
+          sources: paper.chunks.map((c) => ({ ...c })),
+          papers: [],
+          removed: 0,
+          remaining: 7,
+          model: "m",
+          prompt_version: "card@3",
+          usage: null,
+        },
+      }),
+    );
+    await page.getByRole("button", { name: /^Make card/ }).click();
+    const card = page.getByTestId("paper-card");
+    await expect(card).toContainText("A doubted sentence.");
+    await expect(page.getByTestId("card-note")).toHaveCount(1);
+    await expect(page.getByTestId("card-note")).toContainText(
+      "Check this one: The passage does not give this number.",
+    );
+    await expect(page.getByTestId("card-provenance")).toContainText("Not double-checked.");
+    await paper.remove();
   });
 
   test("says so when the allowance is spent", async ({ page, request }) => {

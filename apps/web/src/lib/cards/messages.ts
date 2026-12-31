@@ -32,6 +32,15 @@ export const WRITTEN_BY_AI = draft(
   "Written by AI from this paper. Check the highlighted passage before you rely on it.",
 );
 
+/** A card the owner read, sentence by sentence (the demo's). It replaces WRITTEN_BY_AI. */
+export const CHECKED_BY_PERSON = draft("Written by AI, checked by a person");
+
+/** A student's card the second check could not read (busy, out of quota, or incomplete). */
+export const NOT_DOUBLE_CHECKED = draft("Not double-checked.");
+
+/** Said before the one-line reason next to a sentence the second reader doubted. */
+export const CHECK_THIS_ONE = draft("Check this one:");
+
 export function noFieldFilled(): string {
   return draft(
     "LitLens could not fill any field from the passages it read, so no card was saved. It still counts as one of today's cards.",

@@ -65,6 +65,11 @@ export default function HowItWorksPage() {
               "The same kind of check as for answers runs on every card. A sentence that cites nothing, cites a passage that was not sent, or quotes words that passage does not contain is removed. So is a sentence with a number that the passage it cites does not contain. A field the writer left empty says “Not found in the passages LitLens read.” A field the writer filled, and a check then took out, says “Left out: LitLens could not confirm it in the passages.” LitLens reads only a handful of passages from the paper, so an empty field does not prove the paper is silent. If every field is empty, no card is saved.",
             )}
           </p>
+          <p className="reading mt-3">
+            {draft(
+              "A second AI model then reads each sentence of a card you made against only the passages it cites. It never removes anything: a sentence it doubts stays, with a grey note, “Check this one”, and its reason in a line. If that second look could not run, the card says “Not double-checked.” It is a warning from another model, not proof. The cards on the demo were each read by a person and say “Written by AI, checked by a person”.",
+            )}
+          </p>
         </Section>
 
         <Section id="limits" title={draft("The limits, honestly")}>

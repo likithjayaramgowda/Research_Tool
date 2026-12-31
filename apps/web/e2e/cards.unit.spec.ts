@@ -10,7 +10,13 @@ import {
 } from "../src/lib/cards/messages";
 import { IDS_PER_READ, loadCards, none } from "../src/lib/cards/read";
 import { CARD_FIELDS, LEFT_OUT, NOT_FOUND, emptyFields, hasText } from "../src/lib/cards/types";
-import { type WireCardReply, cardFromReply, cardFromRow } from "../src/lib/cards/wire";
+import {
+  CHECKED_BY_PERSON,
+  CHECK_THIS_ONE,
+  NOT_DOUBLE_CHECKED,
+  WRITTEN_BY_AI,
+} from "../src/lib/cards/messages";
+import { type WireCardReply, cardFromReply, cardFromRow, checkedOf } from "../src/lib/cards/wire";
 import { AskError } from "../src/lib/questions/ask";
 
 const reply = (over: Partial<WireCardReply> = {}): WireCardReply => ({
@@ -99,7 +105,9 @@ test("the five fields, in order, and the sentence for an empty one", () => {
   expect(Object.keys(emptyFields())).toEqual(CARD_FIELDS.map((f) => f.key));
   expect(NOT_FOUND).toBe("Not found in the passages LitLens read.");
   expect(LEFT_OUT).toBe("Left out: LitLens could not confirm it in the passages.");
-  expect(hasText({ paperId: "p", fields: emptyFields(), leftOut: [] })).toBe(false);
+  expect(hasText({ paperId: "p", fields: emptyFields(), leftOut: [], checked: "none" })).toBe(
+    false,
+  );
 });
 
 test.describe("fields that were left out", () => {
@@ -118,6 +126,66 @@ test.describe("fields that were left out", () => {
     ).toEqual(["method"]);
     expect(cardFromRow({ paper_id: "p", citations }).leftOut).toEqual([]);
     expect(cardFromRow({ paper_id: "p", citations, left_out: "data" }).leftOut).toEqual([]);
+  });
+});
+
+test.describe("the second reader's warnings and who checked a card", () => {
+  const withNote = { question: [{ text: "Why?", chunks: ["c1"], note: "The number is wrong." }] };
+
+  test("a reply carries each note and says whether a second model read the card", () => {
+    const card = cardFromReply(
+      reply({
+        checked: "model",
+        fields: {
+          ...reply().fields,
+          question: [{ id: "question1", text: "Why?", citations: ["c1"], note: "Not stated." }],
+        },
+      }),
+    );
+    expect(card.checked).toBe("model");
+    expect(card.fields.question[0].note).toBe("Not stated.");
+    expect(card.fields.findings[0].note).toBeUndefined();
+  });
+
+  test("a saved row keeps its notes, and the demo's cards show none", () => {
+    expect(cardFromRow({ paper_id: "p", citations: withNote }).fields.question[0].note).toBe(
+      "The number is wrong.",
+    );
+    const demo = cardFromRow({ paper_id: "p", citations: withNote, checked: "person" });
+    expect(demo.fields.question[0].note).toBeUndefined();
+    expect(demo.checked).toBe("person");
+  });
+
+  test("a note must be real text of a sensible length: nothing else reaches the page", () => {
+    const odd = (note: unknown) =>
+      cardFromRow({
+        paper_id: "p",
+        citations: { question: [{ text: "Why?", chunks: ["c1"], note }] },
+      }).fields.question[0].note;
+    expect(odd("  two   words \n here ")).toBe("two words here");
+    expect(odd("")).toBeUndefined();
+    expect(odd("   ")).toBeUndefined();
+    expect(odd(42)).toBeUndefined();
+    expect(odd({ html: "<b>" })).toBeUndefined();
+    expect(odd("x".repeat(300))).toHaveLength(300);
+    expect(odd("x".repeat(301))).toBeUndefined();
+  });
+
+  test("anything but model or person means nobody checked it", () => {
+    expect(checkedOf("model")).toBe("model");
+    expect(checkedOf("person")).toBe("person");
+    for (const odd of ["none", "", "MODEL", undefined, null, 1, { x: 1 }]) {
+      expect(checkedOf(odd)).toBe("none");
+    }
+    expect(cardFromRow({ paper_id: "p", citations: withNote }).checked).toBe("none");
+    expect(cardFromReply(reply()).checked).toBe("none");
+  });
+
+  test("the words are fixed", () => {
+    expect(CHECKED_BY_PERSON).toBe("Written by AI, checked by a person");
+    expect(NOT_DOUBLE_CHECKED).toBe("Not double-checked.");
+    expect(CHECK_THIS_ONE).toBe("Check this one:");
+    expect(WRITTEN_BY_AI).toContain("Written by AI from this paper.");
   });
 });
 
@@ -220,7 +288,13 @@ test.describe("reading the saved cards", () => {
 
   test("cards, the passages they cite and the papers come back together", async () => {
     const { client, asked } = fake({
-      paper_cards: [{ paper_id: "p1", citations: { data: [{ text: "T.", chunks: ["c1"] }] } }],
+      paper_cards: [
+        {
+          paper_id: "p1",
+          checked: "person",
+          citations: { data: [{ text: "T.", chunks: ["c1"] }] },
+        },
+      ],
       chunks: [
         { chunk_id: "c1", paper_id: "p1", page_start: 3, page_end: 4, section: null, text: "x" },
       ],
@@ -228,6 +302,7 @@ test.describe("reading the saved cards", () => {
     });
     const found = await loadCards(client, ["p1"]);
     expect(found.cards[0].fields.data[0].citations).toEqual(["c1"]);
+    expect(found.cards[0].checked).toBe("person");
     expect(found.passages).toEqual([{ id: "c1", paperId: "p1", page: 3, pageEnd: 4, text: "x" }]);
     expect(found.papers[0]).toMatchObject({ id: "p1", title: "A Paper", year: 2020 });
     expect(asked.map((a) => a.table)).toEqual(["paper_cards", "chunks", "papers"]);

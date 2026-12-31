@@ -16,7 +16,15 @@ export interface CardSentenceData {
   text: string;
   /** Passage (chunk) ids. */
   citations: string[];
+  /** The second reader's doubt, one line. The sentence stays: it is a warning (ADR 0029). */
+  note?: string;
 }
+
+/**
+ * Who checked a card besides the model that wrote it: nobody ("none"), a second model ("model"),
+ * or the owner, for the demo's cards ("person").
+ */
+export type CardChecked = "none" | "model" | "person";
 
 /** A paper's card. A field with no sentences is empty: the passages did not support one. */
 export interface CardData {
@@ -24,6 +32,7 @@ export interface CardData {
   fields: Record<CardFieldName, CardSentenceData[]>;
   /** Empty fields that had something written which no check could confirm (see LEFT_OUT). */
   leftOut: CardFieldName[];
+  checked: CardChecked;
 }
 
 /** Said in place of a field the passages did not support. Never filled in with a guess (D20). */

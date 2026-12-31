@@ -45,7 +45,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
       "When you ask a question, the question and the passages from your papers that best match it are sent to Groq, whose language models write the answer. Groq handles them under its own terms and privacy policy.",
       // D23, D9
       "In your own library, a question and its answer are saved with the topic you asked in. Server logs record that a request happened and how it went, not your question and not the text of your papers.",
-      "If you make a paper card, passages from that one paper are sent to Groq in the same way, and the card is saved with the paper, in your library only. Demo sessions cannot make cards. A card is deleted with its paper.",
+      "If you make a paper card, passages from that one paper are sent to Groq in the same way, and then, to a second model there, each sentence of the card with the passages it cites, for a second look. The card is saved with the paper, in your library only. Demo sessions cannot make cards. A card is deleted with its paper.",
     ],
   },
   {

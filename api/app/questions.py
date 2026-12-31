@@ -108,6 +108,9 @@ class Services:
     embedder: embedding.Embedder
     client: Callable[[], LLMClient]
     settings: AnswerSettings
+    #: The second reader of a card (qwen). None: no second check is possible, and cards are saved
+    #: "Not double-checked". It never writes an answer.
+    checker: Callable[[], LLMClient] | None = None
     clock: Callable[[], float] = time.monotonic
     #: Called with the name of each step as it begins. Tests use it to check the order.
     step: Callable[[str], None] = lambda _name: None
@@ -120,6 +123,7 @@ def services() -> Services:
         embedder=embedding.EdgeEmbedder(target[0], target[1]),
         client=lambda: llm.get_client(os.environ),
         settings=AnswerSettings.from_environ(os.environ),
+        checker=lambda: llm.get_checker(os.environ),
     )
 
 

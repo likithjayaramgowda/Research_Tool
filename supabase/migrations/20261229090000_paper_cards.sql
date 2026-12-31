@@ -19,6 +19,25 @@ alter table public.paper_cards
   add column left_out text[] not null default '{}'
   check (left_out <@ array['question', 'method', 'data', 'findings', 'limitations']);
 
+-- Who checked the card besides the model that wrote it (ADR 0029, addendum):
+--   'none'   no second check ran (a student's card when the checking model was busy, out of
+--            quota or gave no verdict for some sentence): the page says "Not double-checked";
+--   'model'  a second model read every sentence against its passages; the ones it doubted carry
+--            a note inside `citations` ("Check this one", never removed);
+--   'person' the owner read every sentence (the demo cards): "Written by AI, checked by a person".
+-- A student can set this on their own private card, as they can set any other column of it; the
+-- label is only ever shown to the card's own owner or, for demo cards, to everyone, and nobody but
+-- the owner can write a demo paper's card.
+alter table public.paper_cards
+  add column checked text not null default 'none'
+  check (checked in ('none', 'model', 'person'));
+
+-- A card costs two questions of the day's ceiling. Measured 2026-12-30 (night run, real calls):
+-- the writer used 4.5K to 6.3K tokens a card (average 5.3K), the second check about 3K on a
+-- different model with its own 200K a day, so about 8.3K a card against about 5K a question: 1.7
+-- questions, rounded up to 2. The check is on qwen, the last model the answers fall back to, so a
+-- day of nothing but cards (50 under a ceiling of 100) could spend its 200K; the card is then
+-- saved "Not double-checked" and the fallback is what is lost, not the card.
 alter table private.quota_settings
   add column paper_card_weight integer not null default 2 check (paper_card_weight >= 1);
 

@@ -34,10 +34,10 @@ function rows<T>(reply: { data: unknown; error: unknown }): T[] {
 
 /** Does this demo topic have any card with something citable? One read, and no paper list. */
 export async function demoTopicHasCards(client: SupabaseClient, topicId: string): Promise<boolean> {
-  const found = rows<{ paper_id: string; citations: unknown; left_out: unknown }>(
+  const found = rows<{ paper_id: string; citations: unknown; left_out: unknown; checked: unknown }>(
     await client
       .from("paper_cards")
-      .select("paper_id, citations, left_out, papers!inner(collection_id)")
+      .select("paper_id, citations, left_out, checked, papers!inner(collection_id)")
       .eq("papers.collection_id", topicId),
   );
   return found.map(cardFromRow).some(hasText);
@@ -46,10 +46,10 @@ export async function demoTopicHasCards(client: SupabaseClient, topicId: string)
 /** The cards of these papers, the papers themselves, and the passages the cards cite. */
 export async function loadCards(client: SupabaseClient, paperIds: string[]): Promise<CardBundle> {
   if (paperIds.length === 0) return none();
-  const found = rows<{ paper_id: string; citations: unknown; left_out: unknown }>(
+  const found = rows<{ paper_id: string; citations: unknown; left_out: unknown; checked: unknown }>(
     await client
       .from("paper_cards")
-      .select("paper_id, citations, left_out")
+      .select("paper_id, citations, left_out, checked")
       .in("paper_id", paperIds),
   );
   // A row with nothing citable in it (an old sample, say) is no card: the paper is shown without one.

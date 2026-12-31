@@ -22,7 +22,13 @@ order, and why:
                  the model had written something for it the field is "left out" (LitLens could
                  not confirm it), which the page words differently from a field the model
                  left empty.
- 7. save         with the student's own token, replacing the old card only now. If every field is
+ 7. second look  one call to a different model (qwen) that reads each surviving sentence against
+                 only the passages it cites. It is a WARNING, never a removal: a sentence it
+                 doubts stays, with a one-line "Check this one" note (ADR 0029, addendum: as a
+                 remover it failed the owner's rule). Same charge, same in-flight slot, no second
+                 allowance. If it cannot run (busy, out of quota, no answer, too much text) the
+                 card is still saved, marked "none": the page says "Not double-checked".
+ 8. save         with the student's own token, replacing the old card only now. If every field is
                  empty, nothing is saved and the reply says so (the card was still charged).
 """
 
@@ -30,6 +36,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 
@@ -52,19 +59,25 @@ from litlens_core.answer import Source, fit_sources, render_sources
 from litlens_core.cards import (
     CARD,
     FIELDS,
+    SUPPORT,
     CardFields,
     CheckedCard,
     LeadCandidate,
+    SupportReply,
     appendix_chunk_ids,
     check_card,
+    doubts,
+    items_of,
     lead_chunk_id,
     limitation_chunk_ids,
     outside_appendices,
+    render_items,
+    too_big,
 )
 from litlens_core.cards.phrases import PHRASES
 from litlens_core.cards.schema import Field
 from litlens_core.cards.vectors import VECTORS
-from litlens_core.llm import LLMError
+from litlens_core.llm import LLMError, Usage
 from litlens_core.references import looks_like_references
 
 log = logging.getLogger("litlens.cards")
@@ -84,6 +97,10 @@ LEAD_WINDOW = 12
 #: The most the model may write for a card, thinking included. A card is about 4.5K tokens in at
 #: this source cap, so with this it stays inside Groq's 8K a minute (qwen: 7K input).
 CARD_MAX_OUTPUT_TOKENS = 1_000
+
+#: The most the second reader may write: its reasons can run long, but only a line is kept. With
+#: its input (at most 16,000 characters, about 4K tokens) this stays inside qwen's 7K a minute.
+CHECK_MAX_OUTPUT_TOKENS = 1_500
 
 #: The most passage text sent for a card, in characters (about 4 characters a token).
 CARD_SOURCE_CHARS = 18_000
@@ -170,25 +187,76 @@ def gather(db: UserSupabase, paper: Row, svc: Services) -> list[Source]:
     return fit_sources(sources, CARD_SOURCE_CHARS)
 
 
-def stored(checked: CheckedCard, by_number: Mapping[int, Source]) -> tuple[Row, Row]:
+@dataclass(frozen=True)
+class Second:
+    """What the second reader said: a note per doubted sentence, and whether it read them all."""
+
+    notes: Mapping[str, str]
+    #: "model": every sentence got a verdict. "none": the check did not run or did not finish.
+    checked: str
+    usage: Usage
+
+
+NOT_CHECKED = Second({}, "none", Usage())
+
+
+def second_reading(
+    svc: Services, title: str, checked: CheckedCard, by_number: Mapping[int, Source]
+) -> Second:
+    """Step 7. Never raises and never removes anything: the card is already made."""
+    if svc.checker is None or checked.empty:
+        return NOT_CHECKED
+    items = items_of(checked, {n: s.text for n, s in by_number.items()})
+    if too_big(items):
+        log.info("card: too much text for one second check")
+        return NOT_CHECKED
+    svc.step("second")
+    try:
+        done = svc.checker().structured(
+            SUPPORT,
+            SupportReply,
+            max_tokens=CHECK_MAX_OUTPUT_TOKENS,
+            title=title,
+            items=render_items(items),
+        )
+    except Exception as error:  # a warning must never lose a made card, whatever went wrong
+        log.info("card: the second check did not run: %s", type(error).__name__)
+        return NOT_CHECKED
+    notes, whole = doubts(items, done.output)
+    return Second(notes, "model" if whole else "none", done.usage)
+
+
+def stored(
+    checked: CheckedCard, by_number: Mapping[int, Source], notes: Mapping[str, str] | None = None
+) -> tuple[Row, Row]:
     """The columns of the saved row and the fields as sent to the browser.
 
     A field's text is its sentences joined; `citations` keeps which passages each sentence
-    rests on: {"findings": [{"text": "...", "chunks": ["<chunk id>", ...]}]}.
+    rests on: {"findings": [{"text": "...", "chunks": ["<chunk id>", ...], "note": "..."}]}.
+    `note` is there only for a sentence the second reader doubted (keys are "findings2" style).
     """
+    notes = notes or {}
     columns: Row = {}
     citations: Row = {}
     fields: Row = {}
     for name in FIELDS:
         kept = checked.fields[name]
         columns[name] = " ".join(s.text for s in kept) or None
-        parts = [
-            {"text": s.text, "chunks": [by_number[n].chunk_id for n in s.sources]} for s in kept
-        ]
+        parts: list[Row] = []
+        for i, s in enumerate(kept, start=1):
+            part: Row = {"text": s.text, "chunks": [by_number[n].chunk_id for n in s.sources]}
+            if f"{name}{i}" in notes:
+                part["note"] = notes[f"{name}{i}"]
+            parts.append(part)
         if parts:
             citations[name] = parts
         fields[name] = [
-            {"id": f"{name}{i}", "text": p["text"], "citations": p["chunks"]}
+            {
+                "id": f"{name}{i}",
+                "text": p["text"],
+                "citations": p["chunks"],
+                **({"note": p["note"]} if "note" in p else {}),
+            }
             for i, p in enumerate(parts, start=1)
         ]
     columns["citations"] = citations
@@ -239,28 +307,38 @@ def make_card(user: SignedIn, raw_id: str, svc: Services) -> Row:
             )
         except LLMError as error:
             raise llm.refusal_for(error) from error
+        # Both readings happen while the slot is held: it is one card, one charge, one slot.
+        svc.step("verify")
+        by_number = {s.number: s for s in sources}
+        checked = check_card(done.output, {n: s.text for n, s in by_number.items()})
+        second = second_reading(
+            svc, str(paper.get("title") or "Untitled paper"), checked, by_number
+        )
     finally:
         slot.free()
 
-    svc.step("verify")
-    by_number = {s.number: s for s in sources}
-    checked = check_card(done.output, {n: s.text for n, s in by_number.items()})
     used = done.usage
     log.info(
-        "card: %d sentences removed, %d sources sent, tokens %d in %d out",
+        "card: %d sentences removed, %d doubted, second check %s, %d sources sent, "
+        "tokens %d in %d out (+%d in %d out to check)",
         len(checked.removed),
+        len(second.notes),
+        second.checked,
         len(sources),
         used.input_tokens,
         used.output_tokens,
+        second.usage.input_tokens,
+        second.usage.output_tokens,
     )
-    usage.record_tokens(user.db, used)
+    usage.record_tokens(user.db, used + second.usage)
     if checked.empty:
         reply = empty_reply(paper_id, remaining, len(checked.removed))
         reply["usage"] = {"input_tokens": used.input_tokens, "output_tokens": used.output_tokens}
         return reply
 
     svc.step("save")
-    columns, fields = stored(checked, by_number)
+    columns, fields = stored(checked, by_number, second.notes)
+    columns["checked"] = second.checked
     try:
         user.db.save_card(
             {
@@ -288,11 +366,16 @@ def make_card(user: SignedIn, raw_id: str, svc: Services) -> Row:
         "sources": [_passage(rows[by_number[n].chunk_id]) for n in cited],
         "papers": _papers(rows),
         "removed": len(checked.removed),
+        "checked": second.checked,
+        "flagged": len(second.notes),
         "remaining": remaining,
         "model": done.model,
         "prompt_version": CARD.stamp,
         "sources_sent": len(sources),
-        "usage": {"input_tokens": used.input_tokens, "output_tokens": used.output_tokens},
+        "usage": {
+            "input_tokens": used.input_tokens + second.usage.input_tokens,
+            "output_tokens": used.output_tokens + second.usage.output_tokens,
+        },
     }
 
 
@@ -315,6 +398,8 @@ def empty_reply(paper_id: str, remaining: int, removed: int) -> Row:
         "sources": [],
         "papers": [],
         "removed": removed,
+        "checked": "none",
+        "flagged": 0,
         "remaining": remaining,
         "model": None,
         "prompt_version": CARD.stamp,

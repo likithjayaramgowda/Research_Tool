@@ -6,6 +6,7 @@ import { CitationChip } from "@/components/litlens/citation-chip";
 import { useConversation } from "@/components/litlens/conversation-provider";
 import { inTextLabel, sourceName, styleInfo } from "@/lib/citation";
 import { draft } from "@/lib/copy";
+import { CHECK_THIS_ONE } from "@/lib/cards/messages";
 import { LEFT_OUT, NOT_FOUND, type CardSentenceData } from "@/lib/cards/types";
 
 interface CardTextProps {
@@ -55,12 +56,14 @@ export function CardText({ sentences, number, prefix = "", leftOut = false }: Ca
           ];
         });
         return (
-          <AnswerSentence
-            key={sentence.id}
-            id={`${prefix}${sentence.id}`}
-            text={sentence.text}
-            chips={chips}
-          />
+          <span key={sentence.id}>
+            <AnswerSentence id={`${prefix}${sentence.id}`} text={sentence.text} chips={chips} />
+            {sentence.note && (
+              <span className="text-graphite block text-xs italic" data-testid="card-note">
+                {CHECK_THIS_ONE} {sentence.note}
+              </span>
+            )}
+          </span>
         );
       })}
     </>

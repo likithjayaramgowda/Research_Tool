@@ -200,3 +200,45 @@ def test_the_scripted_model_says_nothing_when_there_is_no_passage() -> None:
 def test_only_the_card_schema_gets_a_card() -> None:
     text = llm.EchoProvider().complete(_card_request("[1] x\nOne.", None)).text
     assert not text.startswith("{")
+
+
+# ── the checking model (cards, round 4) ─────────────────────────────────────────────────────
+def test_no_key_means_no_checker_and_a_deployed_database_never_gets_the_scripted_one() -> None:
+    assert llm.build_checker({}) is None
+    hosted = {"LITLENS_FAKE_LLM": "1", "NEXT_PUBLIC_SUPABASE_URL": "https://abc.supabase.co"}
+    assert llm.build_checker(hosted) is None
+
+
+def test_the_checker_is_qwen_alone_and_never_waits_long_for_it() -> None:
+    client = llm.build_checker({"GROQ_API_KEY": "gsk_x"})
+    assert client is not None
+    assert tuple(client.models) == ("qwen/qwen3.8-27b",) == (llm.CHECK_MODEL,)
+    assert client.max_wait_s == llm.CHECK_WAIT_S == 10.0
+    assert isinstance(client.provider, GroqProvider)
+    assert llm.CHECK_MODEL not in GROQ_MODELS[:1]  # a different model from the first writer
+
+
+def test_get_checker_without_a_key_is_the_not_configured_refusal_and_builds_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm, "_checker", None)
+    with pytest.raises(HTTPException) as caught:
+        llm.get_checker({})
+    assert detail(caught.value)["code"] == "not_configured"
+    first = llm.get_checker({"GROQ_API_KEY": "gsk_x"})
+    assert llm.get_checker({}) is first
+
+
+def test_the_scripted_second_reader_doubts_only_a_sentence_that_says_flagme() -> None:
+    text = (
+        "Sentence question1: Fine.\nPassages it cites:\n[1] x\n\nSentence method2: FLAGME this.\n"
+    )
+    request = Request(
+        model="echo",
+        messages=(Message("user", text),),
+        json_schema={"type": "object"},
+        schema_name="SupportReply",
+    )
+    done = llm.EchoProvider().complete(request)
+    verdicts = {v["id"]: v["supported"] for v in json.loads(done.text)["verdicts"]}
+    assert verdicts == {"question1": True, "method2": False}

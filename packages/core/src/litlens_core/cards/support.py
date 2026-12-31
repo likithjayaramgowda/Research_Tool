@@ -137,6 +137,52 @@ def decide(items: Sequence[SupportItem], reply: SupportReply) -> dict[str, tuple
     }
 
 
+#: The longest note shown next to a sentence. The checking model's reasons can run to a paragraph.
+NOTE_CHARS = 140
+
+#: The most sentence-and-passage text one check call takes, in characters (about 4 to a token):
+#: with the instructions and the answer it stays under the 7K input tokens a minute qwen allows.
+CHECK_CHARS = 16_000
+
+
+def one_line(reason: str, limit: int = NOTE_CHARS) -> str:
+    """A model's reason as one short line: its first sentence, cut at a word if still too long."""
+    text = " ".join(reason.split())
+    first = text.split(". ")[0].rstrip(".") if ". " in text else text.rstrip(".")
+    if len(first) <= limit:
+        return first
+    cut = first[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:- ")
+    return f"{cut}…"
+
+
+def too_big(items: Sequence[SupportItem]) -> bool:
+    """Would one call over these items be larger than a call may be?"""
+    return sum(len(i.text) + sum(len(p) for _n, p in i.passages) for i in items) > CHECK_CHARS
+
+
+def doubts(items: Sequence[SupportItem], reply: SupportReply) -> tuple[dict[str, str], bool]:
+    """(sentence id -> one-line reason, for each sentence the model said is NOT supported;
+    whether the model gave a verdict for every sentence).
+
+    A sentence it did not mention gets no note (nothing was said about it), but the second value is
+    then False, so the card is not described as double-checked. A sentence answered twice
+    differently is doubted, as in `decide`."""
+    said: dict[str, tuple[bool, str]] = {}
+    for verdict in reply.verdicts:
+        before = said.get(verdict.id)
+        if before is None:
+            said[verdict.id] = (verdict.supported, verdict.reason)
+        elif before[0] != verdict.supported:
+            said[verdict.id] = (False, "answered twice, differently")
+    notes = {
+        item.id: one_line(why) or "The second check doubted this sentence."
+        for item in items
+        if (got := said.get(item.id)) is not None and not got[0]
+        for why in [got[1]]
+    }
+    return notes, all(item.id in said for item in items)
+
+
 def take_out(
     checked: CheckedCard, decided: Mapping[str, tuple[bool, str]]
 ) -> tuple[CheckedCard, tuple[Taken, ...]]:

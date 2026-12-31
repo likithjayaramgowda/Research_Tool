@@ -20,10 +20,13 @@ from .support import (
     SupportVerdict,
     Taken,
     decide,
+    doubts,
     items_of,
+    one_line,
     render_items,
     sentence_id,
     take_out,
+    too_big,
 )
 
 __all__ = [
@@ -36,10 +39,13 @@ __all__ = [
     "SupportVerdict",
     "Taken",
     "decide",
+    "doubts",
     "items_of",
+    "one_line",
     "render_items",
     "sentence_id",
     "take_out",
+    "too_big",
     "FIELDS",
     "NOT_FOUND",
     "CardFields",

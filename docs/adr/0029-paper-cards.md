@@ -83,5 +83,43 @@ wrongly removed 7; qwen3.8-27b caught 13 and wrongly removed 8. Neither passes, 
 into `api/app/cards.py` and no second round was run on the same 75. `cards/support.py` and the
 measuring scripts stay in the repo, unused by the API, so the measurement can be repeated. card@3
 (the tightened prompt) stands on its own; the six drafts are in `docs/demo/cards-final-sheet.md`.
-The check also missed the one clear error in the six drafts (RAGBench Data 1: train/dev/test counts
-read as documents and queries).
+Of the one clear error in the six drafts (RAGBench Data 1: train/dev/test counts read as documents
+and queries), qwen3.8-27b flagged the sentence, though for a different reason (it said the number
+of component datasets was not in the cited passages), and gpt-oss-20b did not.
+
+## Addendum, 2026-12-31: the second model as a warning on a student's card, and the demo cards
+
+**The removal rule failed and stays failed.** The measurement above is the decision: neither model
+may take a sentence out. Nothing was tuned afterwards.
+
+**What it does instead.** After the code checks, one more call to qwen3.8-27b reads every sentence
+with only the passages it cites. A sentence it doubts stays on the card with a note, "Check this
+one:" and its reason cut to one line (140 characters), in grey, not in yellow (D17: yellow means
+evidence only) and not in red (errors only). The note lives inside the card's `citations` column
+next to the sentence it belongs to. The call sits inside the same charge and the same
+one-in-flight slot as the writer, so there is still one `paper_card` charge and no second
+allowance. Its tokens are tallied with the card's. Its input is capped at 16,000 characters (qwen
+takes 7K input tokens a minute); a card too big for one call is saved unchecked.
+
+**When it cannot run** (busy, out of quota for the day, withdrawn preview model, bad answer, a
+sentence it gave no verdict for) the card is saved all the same with `checked = 'none'` and the
+page says "Not double-checked." A warning must never cost a student a card they were charged for.
+
+**`paper_cards.checked`** says who looked: `none`, `model` (every sentence got a verdict) or
+`person` (the owner read every sentence: the demo cards). A demo card shows "Written by AI,
+checked by a person" and never a warning, even if a note were somehow stored on it.
+
+**`paper_card_weight` stays 2.** Real counts from the 2026-12-30 night run: the writer used
+4.5K to 6.3K tokens a card (average 5.3K, six cards), the check about 2.9K (2.4K to 3.5K, six
+cards, one call each). About 8.3K a card against about 5K a question is 1.7 questions, so 2 is
+right and no longer generous. The check runs on qwen, which is also the last model the answers
+fall back to; each Groq model has its own 200K tokens a day. 50 cards a day (the ceiling of 100)
+would use about 150K of it. A day that spends it saves cards "Not double-checked" and loses fallback
+capacity for answers, not cards.
+
+**Demo cards.** 10 cards, 51 sentences, chosen by the owner's reading: card@2 for Making RALMs
+Robust (4), Ragas (5), SelfCheckGPT (9), Who Validates (7), RAGBench (4) and Seven Failure Points
+(3), because card@2 kept more useful fields for the last two; card@3 for ARES (5), Dense X (5),
+RAGChecker (5) and Self-RAG (4). Each is stored with the prompt version that wrote it.
+`scripts/demo_cards_publish.py` stops unless the set is exactly 51 sentences, and writes all ten
+in one statement that fails unless exactly ten rows change.

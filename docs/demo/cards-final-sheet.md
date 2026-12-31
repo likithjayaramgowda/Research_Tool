@@ -1,6 +1,6 @@
 # Demo cards, final reading sheet (the 10 RAG papers)
 
-Made 2026-12-30 23:32. Four cards keep their card@2 sentences, minus the 5 you removed (Making Retrieval-Augmented Language Models Robust, Ragas, SelfCheckGPT, Who Validates); the other six are new card@3 drafts (ARES, Dense X, RAGBench, RAGChecker, Self-RAG, Seven Failure Points). The exoplanet and remote-work cards are not part of this release.
+Made 2026-12-31 11:33. Four cards keep their card@2 sentences, minus the 5 you removed (Making Retrieval-Augmented Language Models Robust, Ragas, SelfCheckGPT, Who Validates); the other six are new card@3 drafts (ARES, Dense X, RAGBench, RAGChecker, Self-RAG, Seven Failure Points). The exoplanet and remote-work cards are not part of this release.
 
 For each sentence: the box is for you, the passages are what it cites in full, the verdict is the reviewer's reading of the sentence against them (tables read cell by cell), and the **Support check** line says what a second model, shown only that sentence and its passages, would have removed. That line is shown, not applied.
 A field left empty by the writer says **EMPTY**; a field taken out says **LEFT OUT**.
@@ -441,7 +441,7 @@ A field left empty by the writer says **EMPTY**; a field taken out says **LEFT O
 - [ ] **Method 1.** The authors design RAGCHECKER, which combines a benchmark with rich annotations and a suite of module‑specific diagnostic metrics for both retriever and generator components.
   - cites **RAGChecker: A Fine-grained Framework for Diagnosing Retrieval-Augmented Generation, 3 RAGCHECKER Framework p. 3**:
     > Formulation Define a modular RAG system as RAG = {R, G}, where R is the retriever and G is the generator. Given a query q and documents D, it first retrieves top-k relevant context {chunkj} = R(q, D, k), and then generates a model response m = G({chunkj}, q). For simplicity, we can also represent the overall RAG generation process as m = RAG(q, D). Design Principle Given the compositional nature of RAG, we observe there are two major personae using a RAG evaluation framework. The first persona is a user that cares about the overall performance of RAGs and might choose a system with the best performance. Such a persona prefers a single value metric to compare and rank among RAG systems against a benchmark. The second persona is a developer that focuses on improving a RAG system with the need to identify causes of mistakes and potential rooms for improvements. Causes of errors in response can be classified into 1) retrieval errors, where the retriever fails to return complete and relevant context, and 2) generator errors, where the generator struggles to identify and leverage relevant information from context. Consequently, metrics that reveal error causes should be different from those for overall performance, in the sense that error causes are module-specific or even reflected only by a certain behavior of a module. To help both personae to assess RAG performance, we design RAGCHECKER , a evaluation framework of RAG systems that consists of a benchmark with rich annotations and a set of diversely-purposed fine-grained metrics.
-  - Verdict: partly. Diagnostic metrics for retriever and generator are in the passages. 'Combines a benchmark with rich annotations' is not in the cited passage; the table caption elsewhere describes a repurposed benchmark.
+  - Verdict: supported. The passage says the framework "consists of a benchmark with rich annotations" and a suite of module-specific diagnostic metrics for retriever and generator.
 
 ### Data
 
@@ -479,7 +479,7 @@ A field left empty by the writer says **EMPTY**; a field taken out says **LEFT O
     > RAGChecker | Same metric as human | 49.66 | 46.95 | 60.67 | 58.11 | 61.93 | 60.90
     > Human | Annotator correlation | 63.67 | 59.19 | 71.91 | 68.36 | 70.09 | 68.89
     > Table 2: Correlation results with Human Evaluation of Correctness, Completeness, and Overall Assessment. We only show the metric with the best correlation for each baseline framework. Full results can be found in Tab. 5 of Appendix C.
-  - Verdict: supported. The abstract and Table 2 (RAGChecker above every baseline).
+  - Verdict: supported, as the authors' own overall claim (abstract). Not every cell of Table 2 agrees: RAGAS has the higher completeness Spearman (61.35 against 58.11), so RAGChecker is not above every baseline on every measure.
 
 ### Limitations
 

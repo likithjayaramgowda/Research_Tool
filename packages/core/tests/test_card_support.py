@@ -3,6 +3,9 @@ read, and what taking a sentence out does to a card. All pure: no model is asked
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from litlens_core.cards import (
     FIELDS,
     LEFT_OUT,
@@ -14,10 +17,13 @@ from litlens_core.cards import (
     SupportVerdict,
     check_card,
     decide,
+    doubts,
     items_of,
+    one_line,
     render_items,
     sentence_id,
     take_out,
+    too_big,
 )
 from litlens_core.llm.prompts import get
 
@@ -149,3 +155,88 @@ def test_taking_out_the_same_field_twice_lists_it_once() -> None:
     done = check_card(card(data=[("It has 999 rows.", [1])]), SOURCES)
     after, _ = take_out(done, {})
     assert after.left_out == ("data",)
+
+
+# ── the second reader as a warning (round 4) ───────────────────────────────────────────────
+RECORDED = json.loads((Path(__file__).parent / "data" / "qwen_support_ragbench.json").read_text())
+
+
+def recorded_reply() -> SupportReply:
+    """A real reply from qwen3.8-27b to the RAGBench card@3 draft (recorded 2026-12-30)."""
+    return SupportReply.model_validate({"verdicts": RECORDED["verdicts"]})
+
+
+def recorded_items() -> list[SupportItem]:
+    return [SupportItem(v["id"], "s", ((1, "p"),)) for v in RECORDED["verdicts"]]
+
+
+def test_one_line_is_the_first_sentence_and_short() -> None:
+    assert one_line("The number is wrong. It belongs to the other table.") == "The number is wrong"
+    assert one_line("  one\n  two   words. ") == "one two words"
+    assert one_line("") == ""
+
+
+def test_one_line_cuts_a_long_reason_at_a_word_with_an_ellipsis() -> None:
+    long = "word " * 100
+    cut = one_line(long, 40)
+    assert cut.endswith("…") and len(cut) <= 40 and " …" not in cut
+    assert one_line("x" * 200, 40) == "x" * 39 + "…"  # no space to cut at: cut anyway
+
+
+def test_doubts_names_each_sentence_not_supported_with_a_short_reason() -> None:
+    notes, whole = doubts(recorded_items(), recorded_reply())
+    assert set(notes) == {"method1", "data1"}  # what qwen really doubted in that draft
+    assert whole is True
+    assert all(0 < len(n) <= 140 for n in notes.values())
+    assert "twelve component datasets" in notes["data1"] or "twelve" in notes["method1"]
+
+
+def test_a_sentence_the_model_skipped_has_no_note_and_the_card_is_not_whole() -> None:
+    items = [SupportItem("a1", "s", ((1, "p"),)), SupportItem("b1", "s", ((1, "p"),))]
+    reply = SupportReply(verdicts=[SupportVerdict(id="a1", supported=False, reason="No.")])
+    notes, whole = doubts(items, reply)
+    assert notes == {"a1": "No"} and whole is False
+
+
+def test_an_answer_that_contradicts_itself_is_a_doubt() -> None:
+    items = [SupportItem("a1", "s", ((1, "p"),))]
+    reply = SupportReply(
+        verdicts=[
+            SupportVerdict(id="a1", supported=True, reason="ok"),
+            SupportVerdict(id="a1", supported=False, reason="not ok"),
+        ]
+    )
+    assert doubts(items, reply)[0] == {"a1": "answered twice, differently"}
+
+
+def test_an_empty_reason_still_gives_a_note() -> None:
+    items = [SupportItem("a1", "s", ((1, "p"),))]
+    reply = SupportReply(verdicts=[SupportVerdict(id="a1", supported=False, reason=" ")])
+    assert doubts(items, reply)[0]["a1"].startswith("The second check doubted")
+
+
+def test_an_id_nobody_asked_about_is_ignored_by_doubts() -> None:
+    items = [SupportItem("a1", "s", ((1, "p"),))]
+    reply = SupportReply(
+        verdicts=[
+            SupportVerdict(id="a1", supported=True, reason="ok"),
+            SupportVerdict(id="zz9", supported=False, reason="stray"),
+        ]
+    )
+    assert doubts(items, reply) == ({}, True)
+
+
+def test_too_big_counts_sentences_and_passages_against_one_call() -> None:
+    small = [SupportItem("a1", "x" * 100, ((1, "y" * 100),))]
+    assert too_big(small) is False
+    edge = [SupportItem("a1", "x", ((1, "y" * 15_999),))]  # exactly the cap
+    assert too_big(edge) is False
+    assert too_big([SupportItem("a1", "x", ((1, "y" * 16_000),))]) is True
+    assert (
+        too_big(
+            [
+                SupportItem("a1", "x", ((1, "y" * 8_000), (2, "z" * 8_000))),
+            ]
+        )
+        is True
+    )
