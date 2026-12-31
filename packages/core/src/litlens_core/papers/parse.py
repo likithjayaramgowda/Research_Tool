@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
+from .hosts import clean_host
 from .licence import arxiv_licence, normalise_licence
 from .types import PaperResult, Route
 
@@ -107,7 +108,14 @@ def parse_openalex(body: Mapping[str, Any]) -> list[PaperResult]:
                 arxiv_id=arxiv_id_from(urls, doi),
                 source_link=f"https://openalex.org/{short}",
                 has_pdf=bool(_obj(work.get("has_content")).get("pdf")),
-                routes=(Route("openalex", short, normalise_licence(_text(best.get("license")))),),
+                routes=(
+                    Route(
+                        "openalex",
+                        short,
+                        normalise_licence(_text(best.get("license"))),
+                        clean_host(best.get("pdf_url")) or clean_host(best.get("landing_page_url")),
+                    ),
+                ),
             )
         )
     return out

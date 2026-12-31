@@ -39,6 +39,10 @@ class Route:
     source: SourceName
     source_id: str
     licence: str | None = None
+    #: Where the copy this licence belongs to is hosted ("aclanthology.org"); None when the source
+    #: did not say or the address told us nothing (a DOI resolver). Only OpenAlex gives one: its
+    #: licence is the licence of its best open copy, and this says where that copy lives.
+    copy_host: str | None = None
 
 
 @dataclass(frozen=True)

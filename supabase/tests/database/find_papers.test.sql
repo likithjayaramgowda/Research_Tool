@@ -2,7 +2,7 @@
 -- transaction. Covers the paper_search allowance, the sources' turns and the signed cache.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-0000-0000-2000000000a1', false),
@@ -111,6 +111,24 @@ select ok(
 select ok(
   not has_function_privilege('anon', 'public.take_source_turn(text, integer)', 'execute'),
   'the signed-out role cannot take a turn'
+);
+
+-- ── which copy was added ────────────────────────────────────────────────────────────────────
+select has_column('public', 'papers', 'copy_host', 'a paper records which host served its copy');
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.papers'::regclass and contype = 'c'
+      and pg_get_constraintdef(oid) like '%copy_host%'
+  ),
+  'the host is a plain host name or nothing'
+);
+select is(
+  (select count(*)::integer from (values ('aclanthology.org'), ('export.arxiv.org'), ('a-b.c.org'))
+     as v(h) where v.h ~ '^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$')
+  - (select count(*)::integer from (values ('Evil.org'), ('a b.org'), ('x.org/y'), ('-a.org'), (''))
+     as v(h) where v.h ~ '^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$'),
+  3, 'the pattern takes real hosts and nothing with capitals, spaces, slashes or a leading dash'
 );
 
 select * from finish();

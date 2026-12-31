@@ -89,3 +89,25 @@ def test_a_signature_checks_only_for_the_same_source_query_data_and_secret() -> 
     assert not verify("different", "openalex", "rag", data, signature)
     changed = [{**data[0], "title": "Changed"}]
     assert not verify(SECRET, "openalex", "rag", changed, signature)
+
+
+def test_the_host_of_a_route_survives_the_cache_and_an_older_row_loads_without_one() -> None:
+    result = PaperResult(
+        title="t",
+        routes=(Route("openalex", "W1", "cc-by", "aclanthology.org"),),
+        source_link="https://openalex.org/W1",
+    )
+    (back,) = load(dump([result])) or []
+    assert back.routes[0].copy_host == "aclanthology.org"
+    old = dump([result])
+    old[0]["routes"] = [["openalex", "W1", "cc-by"]]  # written before the host was kept
+    (older,) = load(old) or []
+    assert older.routes[0].copy_host is None
+
+
+def test_a_stored_host_that_is_not_a_plain_host_name_rejects_the_whole_row() -> None:
+    result = PaperResult(title="t", routes=(Route("openalex", "W1", "cc-by", "ok.org"),))
+    for bad in ("not a host", "evil.org/x", "A.ORG", 5, ""):
+        data = dump([result])
+        data[0]["routes"] = [["openalex", "W1", "cc-by", bad]]
+        assert load(data) is None, bad

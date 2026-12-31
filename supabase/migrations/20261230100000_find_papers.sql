@@ -313,7 +313,11 @@ grant select, insert, delete on public.paper_search_cache to authenticated;
 alter table public.papers
   add column licence text,
   add column source text check (source in ('openalex', 'arxiv', 'semanticscholar')),
-  add column source_url text check (source_url is null or source_url like 'https://%');
+  add column source_url text check (source_url is null or source_url like 'https://%'),
+  -- Which copy was added: the host that served the file ("aclanthology.org" for a paper whose best
+  -- open copy OpenAlex holds from there, "arxiv.org" for arXiv's). Plain host names only.
+  add column copy_host text check (copy_host is null or copy_host ~ '^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$');
 comment on column public.papers.licence is
   'The licence of the copy that was downloaded (D44): cc-by, cc-by-sa or cc0; null for an upload.';
-comment on column public.papers.source is 'Which source an added paper was found at (D44).';
+comment on column public.papers.source is 'Which source the copy of an added paper came from (D44).';
+comment on column public.papers.copy_host is 'The host that served the added copy (D44), so which copy was added is on record.';

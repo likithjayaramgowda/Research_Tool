@@ -58,6 +58,41 @@ ARXIV_WORK = {
     "title": "On arXiv",
     "locations": [{"landing_page_url": "https://arxiv.org/abs/2001.00001v2"}],
 }
+
+
+def best_at(
+    work_id: str, title: str, pdf: str, licence: str = "cc-by", arxiv: str | None = None
+) -> dict[str, Any]:
+    """A work whose best open copy is at `pdf`, optionally with a preprint on arXiv as well."""
+    locations = [{"landing_page_url": f"https://arxiv.org/abs/{arxiv}"}] if arxiv else []
+    return {
+        **WORK,
+        "id": f"https://openalex.org/{work_id}",
+        "doi": None,
+        "title": title,
+        "best_oa_location": {"license": licence, "pdf_url": pdf, "landing_page_url": pdf},
+        "locations": locations,
+    }
+
+
+#: The two ACL Anthology papers that have an arXiv preprint too (found 2026-12-30). arXiv's own
+#: record calls both non-exclusive, but the file OpenAlex holds is the ACL copy, which is CC BY.
+ACL_ONE = best_at(
+    "W4389519118",
+    "Active RAG",
+    "https://aclanthology.org/2023.emnlp-main.495.pdf",
+    arxiv="2305.06983",
+)
+ACL_TWO = best_at(
+    "W4410705984",
+    "Corrective RAG",
+    "https://aclanthology.org/2026.findings-aacl.151.pdf",
+    arxiv="2401.15884",
+)
+#: A paper whose best open copy is the arXiv one.
+ARXIV_ONLY = best_at(
+    "W4415152171", "Only on arXiv", "https://arxiv.org/pdf/2504.08748", arxiv="2504.08748"
+)
 ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
  <entry><id>http://arxiv.org/abs/2002.00002v1</id><title>An arXiv paper</title>
@@ -277,6 +312,146 @@ def test_the_switch_still_leaves_arxiv_papers_to_arxivs_own_record(
     net.openalex = Fetched(200, json.dumps({"results": [ARXIV_WORK]}).encode())
     (result,) = search(only_open="true").json()["results"]
     assert result["can_add"] is False and result["check_licence"] is True
+
+
+# ── the one-click rule: the best open copy, not hosted on arXiv (owner, 2026-12-31) ─────────
+NONEXCLUSIVE = oai("http://arxiv.org/licenses/nonexclusive-distrib/1.0/")
+ACL_CASES = [
+    pytest.param(ACL_ONE, "openalex:W4389519118", "aclanthology.org", id="first ACL paper"),
+    pytest.param(ACL_TWO, "openalex:W4410705984", "aclanthology.org", id="second ACL paper"),
+]
+
+
+@pytest.mark.parametrize(("work", "result_id", "host"), ACL_CASES)
+def test_a_paper_with_an_arxiv_preprint_but_a_best_copy_elsewhere_is_one_click(
+    supabase: FakeSupabase, net: Net, work: dict[str, Any], result_id: str, host: str
+) -> None:
+    net.openalex = Fetched(200, json.dumps({"results": [work]}).encode())
+    (shown,) = search().json()["results"]
+    assert (shown["id"], shown["can_add"], shown["check_licence"], shown["licence"]) == (
+        result_id,
+        True,
+        False,
+        "cc-by",
+    )
+    assert shown["arxiv_id"] is not None  # it IS on arXiv; that is not what we would download
+
+
+@pytest.mark.parametrize(("work", "result_id", "host"), ACL_CASES)
+def test_adding_such_a_paper_stores_which_copy_it_was_and_never_asks_arxiv(
+    supabase: FakeSupabase, net: Net, work: dict[str, Any], result_id: str, host: str
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    net.work = Fetched(200, json.dumps(work).encode())
+    net.oai = Fetched(200, NONEXCLUSIVE)  # what arXiv says about the preprint does not matter
+    assert add(result_id).status_code == 201
+    (insert,) = supabase.made("POST", "/rest/v1/papers")
+    row = insert.body
+    work_id = result_id.split(":")[1]
+    assert (row["source"], row["licence"], row["copy_host"]) == ("openalex", "cc-by", host)
+    assert row["source_url"] == f"https://openalex.org/{work_id}"
+    assert net.asked("oaipmh.arxiv.org") == []
+    assert len(net.asked("content.openalex.org")) == 1
+
+
+def test_a_paper_whose_only_open_copy_is_on_arxiv_waits_for_arxivs_own_record(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.openalex = Fetched(200, json.dumps({"results": [ARXIV_ONLY]}).encode())
+    (shown,) = search().json()["results"]
+    assert (shown["can_add"], shown["check_licence"]) == (False, True)
+    assert shown["id"] == "openalex:W4415152171"  # asked at arXiv with its arXiv id
+
+
+def test_such_a_paper_is_added_from_arxiv_when_arxiv_allows_and_stores_arxiv_as_the_copy(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    net.work = Fetched(200, json.dumps(ARXIV_ONLY).encode())
+    net.oai = Fetched(200, oai("http://creativecommons.org/licenses/by/4.0/"))
+    assert add("openalex:W4415152171").status_code == 201
+    (insert,) = supabase.made("POST", "/rest/v1/papers")
+    row = insert.body
+    assert (row["source"], row["licence"], row["copy_host"]) == ("arxiv", "cc-by", "arxiv.org")
+    assert row["source_url"] == "https://arxiv.org/abs/2504.08748"
+    assert net.asked("content.openalex.org") == []  # OpenAlex's copy was the arXiv one: not used
+
+
+def test_such_a_paper_is_refused_when_arxiv_says_no_and_openalexs_word_does_not_help(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    net.work = Fetched(200, json.dumps(ARXIV_ONLY).encode())
+    net.oai = Fetched(200, NONEXCLUSIVE)
+    net.requests.clear()
+    assert _code(add("openalex:W4415152171")) == "cannot_add_licence"
+    assert net.asked("content.openalex.org") == []
+    assert not any("arxiv.org/pdf" in u for u in net.requests)
+
+
+def test_a_best_copy_on_an_arxiv_subdomain_is_still_arxivs(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    mirror = best_at("W9", "Mirror", "https://export.arxiv.org/pdf/2504.08748", arxiv="2504.08748")
+    net.openalex = Fetched(200, json.dumps({"results": [mirror]}).encode())
+    (shown,) = search().json()["results"]
+    assert (shown["can_add"], shown["check_licence"]) == (False, True)
+
+
+def test_a_best_copy_whose_host_is_unknown_is_treated_as_possibly_arxivs(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    unknown = {**ACL_ONE, "best_oa_location": {"license": "cc-by"}}  # no address at all
+    net.openalex = Fetched(200, json.dumps({"results": [unknown]}).encode())
+    (shown,) = search().json()["results"]
+    assert (shown["can_add"], shown["check_licence"]) == (False, True)
+
+
+def test_a_best_copy_elsewhere_with_a_licence_that_does_not_allow_a_copy_is_neither(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    nc = best_at(
+        "W5", "NC", "https://aclanthology.org/x.pdf", licence="cc-by-nc", arxiv="2305.06983"
+    )
+    net.openalex = Fetched(200, json.dumps({"results": [nc]}).encode())
+    (shown,) = search().json()["results"]
+    assert (shown["can_add"], shown["check_licence"]) == (False, False)
+
+
+def test_without_the_openalex_key_a_best_copy_elsewhere_falls_back_to_arxivs_record(
+    supabase: FakeSupabase, net: Net, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(find_papers.OPENALEX_KEY_ENV)
+    net.work = Fetched(200, json.dumps(ACL_ONE).encode())
+    net.oai = Fetched(200, NONEXCLUSIVE)
+    assert _code(add("openalex:W4389519118")) == "cannot_add_licence"
+    assert net.asked("content.openalex.org") == []
+
+
+def test_a_paper_not_on_arxiv_keeps_working_as_before_and_records_its_host(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    plain = best_at("W2741809807", "The state of OA", "https://peerj.com/articles/4375.pdf")
+    net.work = Fetched(200, json.dumps(plain).encode())
+    assert add().status_code == 201
+    (insert,) = supabase.made("POST", "/rest/v1/papers")
+    assert insert.body["copy_host"] == "peerj.com" and insert.body["source"] == "openalex"
+
+
+def test_a_paper_not_on_arxiv_whose_host_is_unknown_is_stored_with_openalex_as_the_host(
+    supabase: FakeSupabase, net: Net
+) -> None:
+    supabase.papers = [
+        {"id": "p", "status": "uploading", "storage_path": "x", "file_size_bytes": 1}
+    ]
+    assert add().status_code == 201  # the default WORK has no address in its best location
+    assert supabase.made("POST", "/rest/v1/papers")[0].body["copy_host"] == "openalex.org"
 
 
 # ── cache ───────────────────────────────────────────────────────────────────────────────────

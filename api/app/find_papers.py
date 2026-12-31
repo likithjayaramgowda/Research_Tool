@@ -56,6 +56,7 @@ from litlens_core.papers import (
     check_pdf_url,
     dedupe,
     dump,
+    is_arxiv_host,
     load,
     looks_like_pdf,
     mark_in_topic,
@@ -63,6 +64,7 @@ from litlens_core.papers import (
     query_key,
     result_id,
     sign,
+    source_link,
     verify,
 )
 from litlens_core.papers.hosts import MAX_HOPS, MAX_PDF_BYTES
@@ -147,25 +149,41 @@ class SearchOut(BaseModel):
     searches_left: int
 
 
+def _elsewhere(route: Route) -> bool:
+    """Is the copy this route's licence belongs to hosted somewhere other than arXiv? Unknown
+    (no host in the record) counts as no: it could be arXiv's copy."""
+    return route.copy_host is not None and not is_arxiv_host(route.copy_host)
+
+
 def _addable(result: PaperResult, settings: Settings) -> Route | None:
-    """The route this paper could be added by, if any: a licence that allows a copy, and a way to
-    fetch it. A work that is also on arXiv is NOT addable on OpenAlex's word: OpenAlex's licence
-    for an arXiv copy often differs from arXiv's own record (checked 2026-12-30: of six arXiv papers
-    OpenAlex called CC BY, arXiv agreed on two), so
-    arXiv's record decides, and the browser asks for it (`check_licence`)."""
-    if result.arxiv_id:
-        return None
+    """The route this paper could be added by on OpenAlex's word, if any.
+
+    The rule (owner, 2026-12-31): one click is allowed when the file we download is OpenAlex's
+    best open copy, that copy is NOT hosted on arXiv, and its licence is CC BY, CC BY-SA or CC0.
+    OpenAlex's licence is the licence of that best copy, and the content service serves that copy
+    (checked on ten papers 2026-12-30: nine byte for byte, the tenth with different date
+    stamps). A paper whose best copy IS on arXiv (or whose host is not known) is not addable on
+    OpenAlex's word: OpenAlex's licence for an arXiv copy often differs from arXiv's own record
+    (of six it called CC BY, arXiv agreed on two), so arXiv's record decides, and the browser
+    asks for it (`check_licence`). A paper that has an arXiv id but a best copy elsewhere (an ACL
+    Anthology paper) is therefore one click, whatever arXiv says about the preprint."""
     for route in result.routes:
-        if route.source == "openalex" and can_add(route.licence) and result.has_pdf:
+        if (
+            route.source == "openalex"
+            and can_add(route.licence)
+            and result.has_pdf
+            and (not result.arxiv_id or _elsewhere(route))
+        ):
             return route if settings.openalex_key else None
     return None
 
 
 def _needs_check(result: PaperResult) -> Route | None:
-    """The route to check at arXiv: the paper is on arXiv and the source says it is open."""
+    """The route to check at arXiv: the paper is on arXiv, the source says its copy is open, and
+    that copy is arXiv's (or might be): the best copy is not somewhere else."""
     if not result.arxiv_id:
         return None
-    return next((r for r in result.routes if can_add(r.licence)), None)
+    return next((r for r in result.routes if can_add(r.licence) and not _elsewhere(r)), None)
 
 
 def to_out(result: PaperResult, settings: Settings) -> ResultOut:
@@ -351,6 +369,10 @@ class Copy:
     licence: str
     record: PaperResult
     source: SourceName
+    #: The source's own id for the paper (a W-id at OpenAlex, an arXiv id at arXiv).
+    source_id: str
+    #: Where this copy is hosted: stored with the paper, so which copy was added is on record.
+    host: str
 
 
 def find_copy(
@@ -358,9 +380,11 @@ def find_copy(
 ) -> Copy:
     """Look the paper up again at its source and decide which copy, if any, may be kept.
 
-    A paper that is on arXiv is kept only on arXiv's own record of the licence, and the copy is
-    arXiv's. There is no fall back to OpenAlex's copy when arXiv says no: OpenAlex's licence for
-    the same paper would be a claim arXiv contradicts.
+    Two ways to a copy (owner, 2026-12-31). OpenAlex's best open copy, when it is not hosted on
+    arXiv and its licence is CC BY, CC BY-SA or CC0: that licence belongs to that file. Otherwise,
+    for a paper that is on arXiv, arXiv's own record of the licence decides and the copy is
+    arXiv's; there is no fall back to OpenAlex's copy when arXiv says no, because OpenAlex's
+    licence for an arXiv copy would be a claim arXiv contradicts.
     """
     try:
         if source == "arxiv":
@@ -373,18 +397,32 @@ def find_copy(
             raise api_error("result_unknown")
         if record is None:
             raise api_error("result_unknown")
+        route = record.routes[0]
+        key = settings.openalex_key
+        if (
+            source == "openalex"
+            and route.licence
+            and can_add(route.licence)
+            and record.has_pdf
+            and key
+            and (not arxiv_id or _elsewhere(route))
+        ):
+            url = src.openalex_pdf_url(source_id, key)
+            if url:
+                return Copy(
+                    url,
+                    route.licence,
+                    record,
+                    "openalex",
+                    source_id,
+                    route.copy_host or "openalex.org",
+                )
         if arxiv_id:
             licence = src.arxiv_licence_of(arxiv_id, fetch, turn)
             url = src.arxiv_pdf_url(arxiv_id)
             if licence and can_add(licence) and url:
-                return Copy(url, licence, record, "arxiv")
+                return Copy(url, licence, record, "arxiv", arxiv_id, "arxiv.org")
             raise api_error("cannot_add_licence")
-        route = record.routes[0]
-        key = settings.openalex_key
-        if can_add(route.licence) and route.licence and record.has_pdf and key:
-            url = src.openalex_pdf_url(source_id, key)
-            if url:
-                return Copy(url, route.licence, record, "openalex")
     except src.SourceFailedError:
         raise api_error("sources_unavailable") from None
     raise api_error("cannot_add_licence")
@@ -465,8 +503,11 @@ def add(
         "file_size_bytes": len(data),
         "status": "uploading",
         "licence": copy.licence,
-        "source": route.source,
-        "source_url": record.source_link,
+        # Which copy was added: its source, the record page for it (rebuilt from the id, never
+        # copied from a response) and the host that served it.
+        "source": copy.source,
+        "source_url": source_link(copy.source, copy.source_id),
+        "copy_host": copy.host,
     }
     sources: dict[str, str] = {}
     for column, value in (

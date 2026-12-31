@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from litlens_core.papers import can_add
+from litlens_core.papers import can_add, clean_host, is_arxiv_host
 from litlens_core.papers.parse import (
     abstract_from_index,
     arxiv_id_from,
@@ -168,3 +168,68 @@ def test_semantic_scholar_results_never_offer_a_file_and_links_are_built_from_th
     assert r.source_link == "https://www.semanticscholar.org/paper/" + "a" * 40
     assert not r.has_pdf and r.routes[0].licence is None
     assert parse_semantic_scholar({}) == []
+
+
+# ── where the best copy is hosted (the one-click rule, 2026-12-31) ──────────────────────────
+def work_with(best: dict[str, object]) -> dict[str, object]:
+    return {**WORK, "best_oa_location": {"license": "cc-by", **best}}
+
+
+def host_of(best: dict[str, object]) -> str | None:
+    (r,) = parse_openalex({"results": [work_with(best)]})
+    return r.routes[0].copy_host
+
+
+def test_the_host_of_the_best_copy_is_kept_pdf_address_first() -> None:
+    assert host_of({"pdf_url": "https://aclanthology.org/2023.emnlp-main.495.pdf"}) == (
+        "aclanthology.org"
+    )
+    both: dict[str, object] = {
+        "pdf_url": "https://aclanthology.org/x.pdf",
+        "landing_page_url": "https://doi.org/10.1/x",
+    }
+    assert host_of(both) == "aclanthology.org"
+    assert host_of({"landing_page_url": "https://peerj.com/articles/4375/"}) == "peerj.com"
+    assert host_of({"pdf_url": None, "landing_page_url": "https://Journal.Example.ORG/a"}) == (
+        "journal.example.org"
+    )
+
+
+def test_a_doi_resolver_or_nothing_says_nothing_about_where_the_copy_is() -> None:
+    assert host_of({"landing_page_url": "https://doi.org/10.7717/peerj.4375"}) is None
+    assert host_of({"landing_page_url": "https://dx.doi.org/10.1/x"}) is None
+    assert host_of({}) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://aclanthology.org/x.pdf",  # not https
+        "https://localhost/x.pdf",  # no dot
+        "https://a..b.org/x",
+        "https://-bad.org/x",
+        "https://exa mple.org/x",
+        "ftp://aclanthology.org/x",
+        "not an address",
+        "",
+        None,
+        42,
+    ],
+)
+def test_only_a_plain_host_name_over_https_is_kept(url: object) -> None:
+    assert clean_host(url) is None
+
+
+def test_a_host_name_is_short_and_made_of_plain_characters() -> None:
+    assert clean_host("https://" + "a" * 60 + ".org/x") == "a" * 60 + ".org"
+    assert clean_host("https://" + "a" * 120 + ".org/x") is None
+    assert clean_host("https://exämple.org/x") is None
+
+
+def test_arxiv_is_arxiv_and_anything_under_it_and_nothing_that_merely_looks_like_it() -> None:
+    assert is_arxiv_host("arxiv.org") and is_arxiv_host("export.arxiv.org")
+    assert is_arxiv_host("ar5iv.labs.arxiv.org")
+    assert not is_arxiv_host("notarxiv.org") and not is_arxiv_host("arxiv.org.evil.example")
+    assert (
+        not is_arxiv_host("aclanthology.org") and not is_arxiv_host(None) and not is_arxiv_host("")
+    )

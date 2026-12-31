@@ -14,6 +14,7 @@ import json
 import re
 from typing import Any, cast
 
+from .hosts import clean_host
 from .types import PaperResult, Route, parse_result_id
 
 #: A cached search is used for a day, as arXiv's terms ask (the same query at most once a day).
@@ -57,7 +58,7 @@ def dump(results: list[PaperResult]) -> list[dict[str, Any]]:
             "doi": r.doi,
             "arxiv_id": r.arxiv_id,
             "has_pdf": r.has_pdf,
-            "routes": [[x.source, x.source_id, x.licence] for x in r.routes],
+            "routes": [[x.source, x.source_id, x.licence, x.copy_host] for x in r.routes],
         }
         for r in results
     ]
@@ -78,13 +79,18 @@ def load(data: object) -> list[PaperResult] | None:
         item = cast(dict[str, Any], raw)
         routes: list[Route] = []
         for entry in cast(list[Any], item.get("routes") or []):
-            if not isinstance(entry, list) or len(cast(list[Any], entry)) != 3:
+            # Rows written before the host was kept have three items; they load with no host.
+            if not isinstance(entry, list) or len(cast(list[Any], entry)) not in (3, 4):
                 return None
-            source, sid, licence = cast(list[Any], entry)
+            parts = cast(list[Any], entry)
+            source, sid, licence = parts[:3]
+            host = parts[3] if len(parts) == 4 else None
             parsed = parse_result_id(f"{source}:{sid}")
             if parsed is None or not (licence is None or isinstance(licence, str)):
                 return None
-            routes.append(Route(parsed[0], parsed[1], licence))
+            if host is not None and clean_host(f"https://{host}/") != host:
+                return None
+            routes.append(Route(parsed[0], parsed[1], licence, host))
         if not routes:
             return None
         authors: object = item.get("authors") or []
