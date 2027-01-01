@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { useSession } from "@/components/auth/session-provider";
+import { GapsTab } from "@/components/gaps/gaps-tab";
+import { useGaps } from "@/components/gaps/gaps-provider";
 import { CardsTab } from "@/components/cards/cards-tab";
 import { useCards } from "@/components/cards/cards-provider";
 import { SuggestedQuestions } from "@/components/demo/suggested-questions";
@@ -30,6 +32,7 @@ const MAX_QUESTION = 500;
 export function ConversationPane() {
   const { turns, busy, ask, scope, sample } = useConversation();
   const cards = useCards();
+  const gaps = useGaps();
   const session = useSession();
   const library = useLibrary();
   const topics = useTopics();
@@ -124,6 +127,7 @@ export function ConversationPane() {
         <TabsList>
           <TabsTrigger value="answers">Answers</TabsTrigger>
           <TabsTrigger value="cards">Paper cards</TabsTrigger>
+          {gaps && <TabsTrigger value="gaps">Research gaps</TabsTrigger>}
         </TabsList>
         <TabsContent value="answers" className="flex flex-col gap-6">
           {answers}
@@ -131,6 +135,11 @@ export function ConversationPane() {
         <TabsContent value="cards" className="flex flex-col gap-6">
           <CardsTab />
         </TabsContent>
+        {gaps && (
+          <TabsContent value="gaps" className="flex flex-col gap-6">
+            <GapsTab />
+          </TabsContent>
+        )}
       </Tabs>
     );
   }

@@ -197,7 +197,12 @@ test.describe("the download", () => {
   test("asks only for the student's topics, and only inside them", async () => {
     const filters: string[] = [];
     const client = fakeClient(
-      { collections: [{ id: "t1", name: "Sleep", created_at: "a" }], papers: [], messages: [] },
+      {
+        collections: [{ id: "t1", name: "Sleep", created_at: "a" }],
+        papers: [],
+        messages: [],
+        gap_ideas: [],
+      },
       filters,
     );
     await collectData(client, "me");
@@ -205,6 +210,7 @@ test.describe("the download", () => {
       "collections owner_id=me",
       "papers collection_id in t1",
       "messages collection_id in t1",
+      "gap_ideas collection_id in t1",
     ]);
   });
 
@@ -217,6 +223,7 @@ test.describe("the download", () => {
         papers: [],
         messages: [message("user", "q"), message("assistant", "a", "t1", [...ids, "k0"])],
         chunks: [],
+        gap_ideas: [],
       },
       filters,
     );
@@ -288,12 +295,21 @@ test.describe("the download", () => {
     const filters: string[] = [];
     const client = fakeClient(
       {
-        collections: [{ id: "t1", name: "Sleep", created_at: "a" }],
+        collections: [
+          { id: "t1", name: "Sleep", created_at: "a", research_topic: "Sleep and memory" },
+        ],
         papers: [
           { id: "p", collection_id: "t1", title: "T", original_filename: "t.pdf", created_at: "c" },
         ],
         messages: [],
         paper_cards: [CARD],
+        relevance: [{ paper_id: "p", verdict: "partly", reason: "Some.", topic: "Sleep" }],
+        stated_gaps: [
+          { paper_id: "p", items: [{ quote: "Left for later.", label: "Later", page_start: 3 }] },
+        ],
+        gap_ideas: [
+          { collection_id: "t1", ideas: [{ idea: "I", why: "W", quotes: [{ quote: "Q" }] }] },
+        ],
         chunks: [{ id: "c1", paper_id: "p", page_start: 2, page_end: 2 }],
       },
       filters,
@@ -302,5 +318,32 @@ test.describe("the download", () => {
     expect(filters).toContain("paper_cards paper_id in p");
     expect(filters).toContain("chunks id in c1,gone");
     expect(data.topics[0].papers[0].card?.fields.question?.[0].citations[0].page_start).toBe(2);
+    expect(filters).toContain("relevance paper_id in p");
+    expect(filters).toContain("stated_gaps paper_id in p");
+    const [topic] = data.topics;
+    expect(topic.research_topic).toBe("Sleep and memory");
+    expect(topic.papers[0].relevance).toEqual({
+      label: "partly",
+      reason: "Some.",
+      checked_against: "Sleep",
+    });
+    expect(topic.papers[0].stated_gaps).toEqual([
+      { quote: "Left for later.", label: "Later", page: 3 },
+    ]);
+    expect(topic.ideas_suggested_by_litlens).toEqual([{ idea: "I", why: "W", quotes: ["Q"] }]);
+  });
+
+  test("a topic with nothing checked exports nulls, not empty lists", () => {
+    const data = buildExport(
+      [{ id: "t", name: "N", created_at: "a" }],
+      [{ id: "p", collection_id: "t", title: null, original_filename: "f.pdf", created_at: "c" }],
+      [],
+      [],
+      new Date(0),
+    );
+    expect(data.topics[0].research_topic).toBeNull();
+    expect(data.topics[0].ideas_suggested_by_litlens).toBeNull();
+    expect(data.topics[0].papers[0].relevance).toBeNull();
+    expect(data.topics[0].papers[0].stated_gaps).toBeNull();
   });
 });

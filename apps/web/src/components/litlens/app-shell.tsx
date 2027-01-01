@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { GapsProvider } from "@/components/gaps/gaps-provider";
+import { RelevanceProvider } from "@/components/relevance/relevance-provider";
 import { CardsProvider } from "@/components/cards/cards-provider";
 import { AccountMenu } from "@/components/auth/account-menu";
 import { CitationStyleSelect } from "@/components/citation/citation-style-select";
@@ -56,7 +58,11 @@ export function AppShell({ workspace }: AppShellProps) {
   // Topics sit outside everything that depends on which one is chosen.
   return workspace === "library" ? (
     <TopicsProvider kind="own">
-      <LibraryProvider>{desk}</LibraryProvider>
+      <LibraryProvider>
+        <RelevanceProvider>
+          <GapsProvider>{desk}</GapsProvider>
+        </RelevanceProvider>
+      </LibraryProvider>
     </TopicsProvider>
   ) : (
     <TopicsProvider kind="demo">{desk}</TopicsProvider>

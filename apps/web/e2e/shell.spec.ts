@@ -30,10 +30,10 @@ for (const route of ["/design/desk", "/app"]) {
       if (route === "/design/desk") {
         await expect(page.getByRole("tab", { name: "Answers" })).toBeVisible();
         await expect(page.getByRole("tab", { name: "Paper cards" })).toBeVisible();
-        await expect(page.getByRole("tab", { name: "Gaps" })).toBeVisible();
+        await expect(page.getByRole("tab", { name: "Gaps", exact: true })).toBeVisible();
       } else {
         await expect(page.locator("#question")).toBeVisible();
-        await expect(page.getByRole("tab", { name: "Gaps" })).toHaveCount(0);
+        await expect(page.getByRole("tab", { name: "Gaps", exact: true })).toHaveCount(0);
       }
     });
 
@@ -64,7 +64,7 @@ for (const route of ["/design/desk", "/app"]) {
       await expect(
         page.getByText("Does an irregular sleep schedule affect attention"),
       ).toBeVisible();
-      await page.getByRole("tab", { name: "Gaps" }).click();
+      await page.getByRole("tab", { name: "Gaps", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Gap Check" })).toBeVisible();
     });
   });

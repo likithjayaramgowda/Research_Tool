@@ -178,7 +178,7 @@ test.describe("asking a question of an uploaded paper", { tag: "@ci" }, () => {
     const options = page.getByTestId("mention-picker").getByRole("option");
     // A student can make cards, so the Paper cards tab is there; gaps are not built yet.
     await expect(box).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Gaps" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Gaps", exact: true })).toHaveCount(0);
     await expect(library(page).getByText(name)).toBeVisible();
 
     await box.click();

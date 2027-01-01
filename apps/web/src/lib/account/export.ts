@@ -1,5 +1,5 @@
 /**
- * "Download my data" (slice 4.4): the student's topics, paper titles, paper cards and saved
+ * "Download my data" (slice 4.4): the student's topics, paper titles, paper cards, relevance verdicts, research gaps and saved
  * questions and answers, as one JSON file.
  *
  * It is built in the browser with the student's own session, so row-level security decides what
@@ -12,6 +12,35 @@ export interface TopicRow {
   id: string;
   name: string;
   created_at: string;
+  /** What the student wrote they are researching (slice 3.2), if anything. */
+  research_topic?: string | null;
+}
+
+/** A saved relevance verdict (slice 3.2). */
+export interface RelevanceRow {
+  paper_id: string;
+  verdict: string;
+  reason: string;
+  topic: string;
+}
+
+/** The stated gaps found for one paper (slice 3.3). */
+export interface StatedGapRow {
+  paper_id: string;
+  items: { quote: string; label: string; page_start?: number | null }[];
+}
+
+/** The ideas made for one topic (slice 3.3). */
+export interface IdeaRow {
+  collection_id: string;
+  ideas: { idea: string; why: string; quotes: { quote: string }[] }[];
+}
+
+/** The extra things a topic holds beyond its papers and questions. */
+export interface Extras {
+  relevance?: RelevanceRow[];
+  gaps?: StatedGapRow[];
+  ideas?: IdeaRow[];
 }
 
 export interface PaperRow {
@@ -81,7 +110,14 @@ export interface DataExport {
       added_at: string;
       /** The paper's card, or null if none was made. */
       card: ExportedCard | null;
+      /** How well it fits the student's topic text, or null if it was never checked. */
+      relevance: { label: string; reason: string; checked_against: string } | null;
+      /** What its authors say is limited or left open: their own words, with a label. */
+      stated_gaps: { quote: string; label: string; page: number | null }[] | null;
     }[];
+    research_topic: string | null;
+    /** Ideas LitLens suggested: not the authors'. Each rests on the quotes shown. */
+    ideas_suggested_by_litlens: { idea: string; why: string; quotes: string[] }[] | null;
     saved_questions: SavedQuestion[];
   }[];
 }
@@ -155,8 +191,12 @@ export function buildExport(
   chunks: ChunkRow[],
   now: Date,
   cards: CardRow[] = [],
+  extras: Extras = {},
 ): DataExport {
   const cite = citer(papers, chunks);
+  const verdictOf = new Map((extras.relevance ?? []).map((r) => [r.paper_id, r]));
+  const gapsOf = new Map((extras.gaps ?? []).map((g) => [g.paper_id, g]));
+  const ideasOf = new Map((extras.ideas ?? []).map((i) => [i.collection_id, i]));
   const cardOf = new Map(cards.map((card) => [card.paper_id, card]));
   return {
     exported_at: now.toISOString(),
@@ -170,13 +210,31 @@ export function buildExport(
           file_name: paper.original_filename,
           added_at: paper.created_at,
           card: exportedCard(cardOf.get(paper.id), cite),
+          relevance: verdictFromExtras(verdictOf.get(paper.id)),
+          stated_gaps:
+            gapsOf.get(paper.id)?.items.map((item) => ({
+              quote: item.quote,
+              label: item.label,
+              page: item.page_start ?? null,
+            })) ?? null,
         })),
+      research_topic: topic.research_topic ?? null,
+      ideas_suggested_by_litlens:
+        ideasOf.get(topic.id)?.ideas.map((i) => ({
+          idea: i.idea,
+          why: i.why,
+          quotes: i.quotes.map((q) => q.quote),
+        })) ?? null,
       saved_questions: pairMessages(
         messages.filter((m) => m.collection_id === topic.id),
         cite,
       ),
     })),
   };
+}
+
+function verdictFromExtras(row: RelevanceRow | undefined) {
+  return row ? { label: row.verdict, reason: row.reason, checked_against: row.topic } : null;
 }
 
 /** Reads pages until one comes back empty, however few rows the server puts in a page. */
@@ -206,7 +264,7 @@ export async function collectData(
   const topics = rows<TopicRow>(
     await client
       .from("collections")
-      .select("id,name,created_at")
+      .select("id,name,created_at,research_topic")
       .eq("owner_id", userId)
       .order("created_at")
       .order("id"),
@@ -245,6 +303,29 @@ export async function collectData(
       ),
     );
   }
+  const extras: Extras = { relevance: [], gaps: [], ideas: [] };
+  // These have no collection column either (except ideas): read by paper, in pages of ids.
+  for (let from = 0; from < papers.length; from += IDS_PER_READ) {
+    const byPaper = papers.slice(from, from + IDS_PER_READ).map((paper) => paper.id);
+    extras.relevance?.push(
+      ...rows<RelevanceRow>(
+        await client
+          .from("relevance")
+          .select("paper_id,verdict,reason,topic")
+          .in("paper_id", byPaper),
+      ),
+    );
+    extras.gaps?.push(
+      ...rows<StatedGapRow>(
+        await client.from("stated_gaps").select("paper_id,items").in("paper_id", byPaper),
+      ),
+    );
+  }
+  if (ids.length) {
+    extras.ideas = rows<IdeaRow>(
+      await client.from("gap_ideas").select("collection_id,ideas").in("collection_id", ids),
+    );
+  }
   const cited = [
     ...new Set([
       ...messages.flatMap((m) => (m.answer ?? []).flatMap((sentence) => sentence.citations)),
@@ -264,7 +345,7 @@ export async function collectData(
       ),
     );
   }
-  return buildExport(topics, papers, messages, chunks, now, cards);
+  return buildExport(topics, papers, messages, chunks, now, cards, extras);
 }
 
 /** Hands the file to the browser to save. */

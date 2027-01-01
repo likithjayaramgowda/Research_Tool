@@ -72,6 +72,19 @@ export default function HowItWorksPage() {
           </p>
         </Section>
 
+        <Section id="relevance" title={draft("How relevant a paper is, and the gaps")}>
+          <p className="reading">
+            {draft(
+              "Write what you are researching, then ask LitLens to check your papers against it. Each paper gets one word, Relevant, Partly or Not relevant, and a reason of one or two sentences that cite the paper's own passages. LitLens reads only a few passages from each paper, so “Not relevant” means those passages do not fit your topic. It does not say the paper has no link to it. If you change your topic, the old verdicts say “Checked against an earlier topic” until you check again.",
+            )}
+          </p>
+          <p className="reading mt-3">
+            {draft(
+              "Research gaps have two parts, kept apart. The first is what the authors of each paper say is limited or left open, in their own words, with a short label from LitLens. The second is ideas LitLens suggests from at least three papers' stated gaps. Those are not the authors'. They rest only on the papers in your topic, so others may already have worked on them. Check before you rely on one. A code check removes any idea that quotes words the papers do not contain, rests on one paper only, or claims that nothing has been done.",
+            )}
+          </p>
+        </Section>
+
         <Section id="limits" title={draft("The limits, honestly")}>
           <h3 className="text-lg">{draft("The search can miss the passage that answers you")}</h3>
           <p className="reading mt-2">

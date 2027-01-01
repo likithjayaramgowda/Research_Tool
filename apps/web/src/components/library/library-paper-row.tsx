@@ -3,6 +3,7 @@
 import { CheckIcon, CircleAlertIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
+import { RelevanceLabel } from "@/components/relevance/relevance-label";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -85,6 +86,7 @@ export function LibraryPaperRow({
             {processing && <span className="text-graphite tabular-nums">{paper.progress}%</span>}
           </span>
         </button>
+        {paper.status === "ready" && <RelevanceLabel paperId={paper.id} />}
         {processing && (
           // The bar jumps to each new value: nothing moves by itself on a reading surface (D19).
           <Progress

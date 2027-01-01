@@ -2,6 +2,8 @@
 
 import { DemoLoop } from "@/components/litlens/demo-loop";
 import { EmptyState } from "@/components/litlens/empty-state";
+import { CheckPapersButton } from "@/components/relevance/relevance-label";
+import { TopicBox } from "@/components/relevance/topic-box";
 import { useTopics } from "@/components/topics/topics-provider";
 import { Button } from "@/components/ui/button";
 import { draft } from "@/lib/copy";
@@ -65,20 +67,26 @@ export function OwnLibrary({ library, selectedId, onSelect }: OwnLibraryProps) {
     );
   }
   return (
-    <ul className="sheet px-4 py-1">
-      {stored.map((paper) => (
-        <LibraryPaperRow
-          key={paper.id}
-          paper={paper}
-          selected={paper.id === selectedId}
-          onSelect={onSelect}
-          onDelete={remove}
-          paused={library.pausedIds.has(paper.id)}
-        />
-      ))}
-      {uploads.map((upload) => (
-        <UploadRow key={upload.key} upload={upload} onDismiss={dismiss} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-3">
+      <div className="sheet flex flex-col gap-3 p-4">
+        <TopicBox />
+        <CheckPapersButton />
+      </div>
+      <ul className="sheet px-4 py-1">
+        {stored.map((paper) => (
+          <LibraryPaperRow
+            key={paper.id}
+            paper={paper}
+            selected={paper.id === selectedId}
+            onSelect={onSelect}
+            onDelete={remove}
+            paused={library.pausedIds.has(paper.id)}
+          />
+        ))}
+        {uploads.map((upload) => (
+          <UploadRow key={upload.key} upload={upload} onDismiss={dismiss} />
+        ))}
+      </ul>
+    </div>
   );
 }

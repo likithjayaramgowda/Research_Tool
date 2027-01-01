@@ -46,6 +46,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
       // D23, D9
       "In your own library, a question and its answer are saved with the topic you asked in. Server logs record that a request happened and how it went, not your question and not the text of your papers.",
       "If you make a paper card, passages from that one paper are sent to Groq in the same way, and then, to a second model there, each sentence of the card with the passages it cites, for a second look. The card is saved with the paper, in your library only. Demo sessions cannot make cards. A card is deleted with its paper.",
+      "If you check your papers against your topic, the topic text you wrote and up to four papers' passages at a time are sent to Groq. If you look for research gaps, passages from one paper, or the gaps already found across your topic, are sent in the same way. What you wrote about your topic, each verdict and reason, the gaps and the ideas are saved in your library only, and deleted with the paper or the topic. Demo sessions cannot do any of this.",
     ],
   },
   {
@@ -77,7 +78,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "Downloading your data",
     paragraphs: [
       // 4.4
-      "If you are signed in, the account menu has Download my data. It gives you a JSON file with your topics, the titles of your papers, the cards you made, and your saved questions and answers, with the paper and pages each sentence cites. It does not include the PDFs.",
+      "If you are signed in, the account menu has Download my data. It gives you a JSON file with your topics, the titles of your papers, the cards you made, what you wrote about your topic, your relevance verdicts, the research gaps and ideas, and your saved questions and answers, with the paper and pages each sentence cites. It does not include the PDFs.",
     ],
   },
   {
@@ -85,7 +86,7 @@ const SECTIONS: { id: string; heading: string; paragraphs: string[] }[] = [
     heading: "Deleting your account",
     paragraphs: [
       // 4.4, D22
-      "If you are signed in, the account menu has Delete my account. You need to have signed in within the last 15 minutes, or it asks you to sign in again. It then asks you to type the words, removes every topic, paper, paper card, stored file, passage, saved question and answer and usage count, and finally the account itself. It usually finishes within a minute, and otherwise within about 30 minutes. It takes longer if LitLens's monthly processing allowance is spent: the deletion then waits until the allowance renews. It cannot be undone.",
+      "If you are signed in, the account menu has Delete my account. You need to have signed in within the last 15 minutes, or it asks you to sign in again. It then asks you to type the words, removes every topic, paper, paper card, relevance verdict, research gap, stored file, passage, saved question and answer and usage count, and finally the account itself. It usually finishes within a minute, and otherwise within about 30 minutes. It takes longer if LitLens's monthly processing allowance is spent: the deletion then waits until the allowance renews. It cannot be undone.",
       "Totals that do not say who, such as how many papers the whole site processed in a month, are kept. Logs kept by the services named above are not removed by this; they expire on those services' own schedules.",
     ],
   },

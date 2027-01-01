@@ -48,7 +48,7 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/design/desk");
       await page.getByRole("tab", { name: "Paper cards" }).click();
       await noSeriousIssues(page);
-      await page.getByRole("tab", { name: "Gaps" }).click();
+      await page.getByRole("tab", { name: "Gaps", exact: true }).click();
       await noSeriousIssues(page);
     });
 
