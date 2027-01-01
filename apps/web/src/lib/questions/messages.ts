@@ -35,6 +35,11 @@ const REFUSALS = {
   paper_not_in_library: draft("One of the chosen papers is not in this library."),
   topic_not_found: draft("That topic no longer exists. Reload the page."),
   not_configured: draft("Questions are not set up on this site."),
+  // Relevance and research gaps (slices 3.2 and 3.3); lib/relevance and lib/gaps word them better.
+  topic_text_empty: draft("Write what you are researching first, then check your papers."),
+  not_enough_gaps: draft(
+    "Ideas need the stated gaps of at least 3 papers. Find those of more papers first.",
+  ),
   network: draft("The server could not be reached. Check your connection and try again."),
 } as const;
 

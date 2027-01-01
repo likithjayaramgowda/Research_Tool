@@ -114,9 +114,9 @@ select throws_ok(
       where id = 'ec000000-0000-0000-0000-000000000001' $$,
   '42501', null, 'cannot hand a topic to someone else');
 select throws_ok(
-  $$ update public.collections set research_topic = 'y'
+  $$ update public.collections set is_demo = true
       where id = 'ec000000-0000-0000-0000-000000000001' $$,
-  '42501', null, 'the name is the only column they change');
+  '42501', null, 'the name and the research topic are the only columns they change');
 select throws_ok(
   $$ update public.collections set created_at = now()
       where id = 'ec000000-0000-0000-0000-000000000001' $$,
