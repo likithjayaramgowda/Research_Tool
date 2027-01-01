@@ -379,6 +379,65 @@ class UserSupabase:
         if reply.status not in (200, 201, 204):
             raise SupabaseError(f"the card was not saved: {reply.status}")
 
+    # ── relevance and research gaps (slices 3.2 and 3.3) ────────────────────────────────────
+    def topic_text(self, collection: str) -> str | None:
+        """What the student wrote they are researching in this topic, or None if nothing."""
+        query = urlencode({"select": "research_topic", "id": f"eq.{collection}"})
+        rows = _rows(self._call("GET", f"/rest/v1/collections?{query}"))
+        text = rows[0].get("research_topic") if rows else None
+        return str(text).strip() or None if text else None
+
+    def save_relevance(self, rows: list[Row]) -> None:
+        """Store verdicts, replacing each paper's current one (one verdict per paper)."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/relevance?on_conflict=paper_id",
+            rows,
+            {"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        if reply.status not in (200, 201, 204):
+            raise SupabaseError(f"a relevance verdict was not saved: {reply.status}")
+
+    def save_stated_gaps(self, row: Row) -> None:
+        """Store a paper's stated gaps, replacing the earlier ones (one row per paper)."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/stated_gaps?on_conflict=paper_id",
+            row,
+            {"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        if reply.status not in (200, 201, 204):
+            raise SupabaseError(f"stated gaps were not saved: {reply.status}")
+
+    def stated_gaps_in(self, collection: str) -> list[Row]:
+        """The stated gaps of this topic's papers that have any, with each paper's title."""
+        query = urlencode(
+            {
+                "select": "paper_id,items,papers!inner(title,collection_id,status)",
+                "papers.collection_id": f"eq.{collection}",
+                "papers.status": "eq.ready",
+            }
+        )
+        return _rows(self._call("GET", f"/rest/v1/stated_gaps?{query}"))
+
+    def ready_paper_ids(self, collection: str) -> list[str]:
+        """Every ready paper in the topic, sorted: the set a set of ideas is based on."""
+        query = urlencode(
+            {"select": "id", "collection_id": f"eq.{collection}", "status": "eq.ready"}
+        )
+        return sorted(str(r["id"]) for r in _rows(self._call("GET", f"/rest/v1/papers?{query}")))
+
+    def save_ideas(self, row: Row) -> None:
+        """Store a topic's ideas, replacing the earlier ones (one row per topic)."""
+        reply = self._call(
+            "POST",
+            "/rest/v1/gap_ideas?on_conflict=collection_id",
+            row,
+            {"Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        if reply.status not in (200, 201, 204):
+            raise SupabaseError(f"ideas were not saved: {reply.status}")
+
     def demo_topic(self, topic: str) -> str | None:
         """This id if it is a published demo topic (D40). It must already be a UUID."""
         query = urlencode(

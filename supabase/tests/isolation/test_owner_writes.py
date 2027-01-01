@@ -151,18 +151,6 @@ WORKER_ONLY_ROWS: dict[str, tuple[dict[str, str], dict[str, Any], dict[str, Any]
             "chunker_version": "x",
         },
     ),
-    "relevance": (
-        {"id": ids.A.relevance},
-        {"verdict": "not-relevant"},
-        {
-            "paper_id": ids.A.paper,
-            "topic": "x",
-            "verdict": "relevant",
-            "reason": "x",
-            "model": "x",
-            "prompt_version": "x",
-        },
-    ),
     "usage_daily": (
         {"user_id": ids.A_USER, "day": ids.USAGE_DAY},
         {"questions": 0},

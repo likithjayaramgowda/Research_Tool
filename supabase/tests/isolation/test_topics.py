@@ -39,12 +39,11 @@ def test_a_student_creates_renames_and_deletes_a_topic(make_user: Callable[[], S
         {"published": True},
         {"slug": "mine"},
         {"position": 5},
-        {"research_topic": "x"},
         {"created_at": "2020-01-01T00:00:00Z"},
     ],
     ids=lambda change: next(iter(change)),
 )
-def test_the_name_is_the_only_column_a_student_changes(
+def test_the_name_and_the_topic_text_are_the_only_columns_a_student_changes(
     change: dict[str, object], make_user: Callable[[], Session]
 ) -> None:
     user = make_user()

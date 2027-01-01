@@ -72,6 +72,12 @@ class FakeSupabase:
     demo_answers: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: What storing a paper card answers (slice 3.1).
     card_saved: Reply = field(default_factory=lambda: Reply(201))
+    #: What storing relevance verdicts, stated gaps and ideas answers (slices 3.2 and 3.3).
+    relevance_saved: Reply = field(default_factory=lambda: Reply(201))
+    gaps_saved: Reply = field(default_factory=lambda: Reply(201))
+    ideas_saved: Reply = field(default_factory=lambda: Reply(201))
+    #: Rows of stated_gaps as PostgREST returns them, each with an embedded `papers` object.
+    stated_rows: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     #: What storing messages answers.
     saved: Reply = field(default_factory=lambda: Reply(201))
     #: What begin_question answers (slice 2.7): a slot token, or null if one is running.
@@ -134,6 +140,14 @@ class FakeSupabase:
                 )
             case ("POST", "/rest/v1/paper_cards"):
                 return self.card_saved
+            case ("POST", "/rest/v1/relevance"):
+                return self.relevance_saved
+            case ("POST", "/rest/v1/stated_gaps"):
+                return self.gaps_saved
+            case ("POST", "/rest/v1/gap_ideas"):
+                return self.ideas_saved
+            case ("GET", "/rest/v1/stated_gaps"):
+                return Reply(200, self.stated_rows)
             case ("GET", "/rest/v1/chunks"):
                 wanted = call.query["id"].removeprefix("in.(").removesuffix(")").split(",")
                 return Reply(200, [r for r in self.chunk_rows if r["id"] in wanted])

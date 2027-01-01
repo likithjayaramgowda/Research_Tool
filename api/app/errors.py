@@ -40,6 +40,9 @@ ErrorCode = (
         "paper_not_in_library",
         # Topics (D40).
         "topic_not_found",
+        # Relevance and research gaps (slices 3.2 and 3.3).
+        "topic_text_empty",
+        "not_enough_gaps",
         # Guardrails (slice 2.7).
         "processing_full",
         "libraries_full",
@@ -88,6 +91,15 @@ ERRORS: dict[str, tuple[int, str]] = {
     "search_unavailable": (502, "Searching the papers failed. Try again."),
     "ai_not_configured": (503, "Questions are not set up on this site."),
     "too_many_papers": (422, "Ask about at most 5 papers at a time."),
+    "topic_text_empty": (
+        409,
+        "Write what you are researching in this topic first, then check your papers against it.",
+    ),
+    "not_enough_gaps": (
+        409,
+        "Ideas need the stated gaps of at least 3 papers in this topic. Find the stated gaps of "
+        "more papers first.",
+    ),
     "paper_not_ready": (409, "One of the chosen papers isn't ready yet."),
     "paper_not_in_library": (404, "One of the chosen papers is not in this library."),
     "topic_not_found": (404, "That topic no longer exists. Reload the page."),

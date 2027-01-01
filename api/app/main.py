@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, Header, HTTPException
 
-from app import account, cards, keep_alive, questions, uploads, wake
+from app import account, cards, gaps, keep_alive, questions, relevance, uploads, wake
 
 router = APIRouter(prefix="/api/v1")
 
@@ -53,6 +53,8 @@ router.include_router(account.router)
 router.include_router(uploads.router)
 router.include_router(questions.router)
 router.include_router(cards.router)
+router.include_router(relevance.router)
+router.include_router(gaps.router)
 
 
 DOCS_ENV = "LITLENS_API_DOCS"

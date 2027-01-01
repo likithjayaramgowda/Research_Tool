@@ -9,8 +9,8 @@ select plan(21);
 
 select is(
   (select count(*)::int from pg_tables where schemaname = 'public'),
-  11,
-  'public has exactly the eleven LitLens tables (a new table needs isolation tests too)'
+  13,
+  'public has exactly the thirteen LitLens tables (a new table needs isolation tests too)'
 );
 
 select is(

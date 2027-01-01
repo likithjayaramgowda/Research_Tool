@@ -34,6 +34,8 @@ OWNED = [
     Table("chunks", lambda o: {"id": o.chunk}, {"text": "changed"}),
     Table("paper_cards", lambda o: {"id": o.paper_card}, {"question": "changed"}),
     Table("relevance", lambda o: {"id": o.relevance}, {"reason": "changed"}),
+    Table("stated_gaps", lambda o: {"id": o.stated_gap}, {"model": "changed"}),
+    Table("gap_ideas", lambda o: {"id": o.gap_idea}, {"model": "changed"}),
     Table("gap_checks", lambda o: {"id": o.gap_check}, {"idea": "changed"}),
     Table("messages", lambda o: {"id": o.message}, {"content": "changed"}),
     Table(
@@ -53,6 +55,8 @@ ALL_TABLE_NAMES = [
     "chunks",
     "paper_cards",
     "relevance",
+    "stated_gaps",
+    "gap_ideas",
     "gap_checks",
     "messages",
     "usage_daily",

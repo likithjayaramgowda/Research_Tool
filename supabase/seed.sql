@@ -11,7 +11,7 @@
 -- Id scheme: the first digit names the table, the last characters name the owner
 -- (a = user A, b = user B, d = demo).
 --   1… papers  2… chunks  3… paper_cards  4… relevance  5… gap_checks  6… messages
---   7… demo_answers  8… eval_runs  c… collections
+--   7… demo_answers  8… eval_runs  9… stated_gaps  a… gap_ideas  c… collections
 
 
 -- ── users ───────────────────────────────────────────────────────────────────────────────────
@@ -73,6 +73,16 @@ insert into public.relevance (id, paper_id, topic, verdict, reason, model, promp
   ('40000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'sleep and memory', 'relevant', 'Reason A', 'test-model', 'test'),
   ('40000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'urban heat', 'relevant', 'Reason B', 'test-model', 'test'),
   ('40000000-0000-0000-0000-00000000000d', '10000000-0000-0000-0000-00000000000d', 'rag evaluation', 'relevant', 'Demo reason', 'test-model', 'test');
+
+insert into public.stated_gaps (id, paper_id, items, model, prompt_version) values
+  ('90000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', '[]', 'test-model', 'test'),
+  ('90000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', '[]', 'test-model', 'test'),
+  ('90000000-0000-0000-0000-00000000000d', '10000000-0000-0000-0000-00000000000d', '[]', 'test-model', 'test');
+
+insert into public.gap_ideas (id, collection_id, ideas, paper_ids, model, prompt_version) values
+  ('a0000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-00000000000a', '[]', '{}', 'test-model', 'test'),
+  ('a0000000-0000-0000-0000-00000000000b', 'c0000000-0000-0000-0000-00000000000b', '[]', '{}', 'test-model', 'test'),
+  ('a0000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-0000000000de', '[]', '{}', 'test-model', 'test');
 
 insert into public.gap_checks (id, collection_id, idea, status, progress, result, model, prompt_version) values
   ('50000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-00000000000a', 'Idea A', 'done', 100, '{}', 'test-model', 'test'),

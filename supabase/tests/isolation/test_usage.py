@@ -31,6 +31,8 @@ QUESTIONS = 10
 ANON_QUESTIONS = 3
 GAP_CHECKS = 1
 PAPER_CARDS = 10
+RELEVANCE = 10
+GAPS = 12
 
 SPENT = (429, "allowance_spent")
 
@@ -159,6 +161,55 @@ def test_simultaneous_card_requests_cannot_overspend(make_user: Callable[[], Ses
     assert _used(racer, "paper_cards") == PAPER_CARDS
 
 
+# ── relevance (10 a day) and gaps (12 a day): slices 3.2 and 3.3 ────────────────────────────
+KINDS = [("relevance", RELEVANCE, "relevance_checks"), ("gaps", GAPS, "gap_runs")]
+
+
+@pytest.mark.parametrize(("kind", "allowance", "column"), KINDS)
+def test_each_new_kind_runs_out_and_the_refused_one_counts_nothing(
+    kind: str, allowance: int, column: str, make_user: Callable[[], Session]
+) -> None:
+    maker = make_user()
+    assert [_record(maker, kind) for _ in range(allowance)] == [
+        (200, n) for n in range(allowance - 1, -1, -1)
+    ]
+    assert _record(maker, kind) == SPENT
+    assert _used(maker, column) == allowance
+    assert _used(maker) == 0 and _used(maker, "paper_cards") == 0  # counted apart from the rest
+
+
+@pytest.mark.parametrize(("kind", "allowance", "column"), KINDS)
+def test_a_demo_session_gets_none_of_either(
+    kind: str, allowance: int, column: str, anon: Session
+) -> None:
+    before = _used(anon, column)
+    assert _record(anon, kind) == SPENT
+    assert _used(anon, column) == before
+
+
+@pytest.mark.parametrize(("kind", "allowance", "column"), KINDS)
+def test_simultaneous_requests_cannot_overspend_either(
+    kind: str, allowance: int, column: str, make_user: Callable[[], Session]
+) -> None:
+    """Check-and-count is one statement: 25 requests at once buy exactly the allowance."""
+    racer = make_user()
+    settings = Settings(url=racer.base_url, anon_key=racer.anon_key)
+    token = racer.access_token
+
+    def one(_: int) -> tuple[int, Any]:
+        session = Session(settings, token)
+        try:
+            return _record(session, kind)
+        finally:
+            session.close()
+
+    with ThreadPoolExecutor(max_workers=25) as pool:
+        results = list(pool.map(one, range(25)))
+    assert sum(1 for status, _ in results if status == 200) == allowance
+    assert all(r == SPENT for r in results if r[0] != 200)
+    assert _used(racer, column) == allowance
+
+
 def test_unknown_kinds_are_refused(alice: Session) -> None:
     before = (_used(alice), _used(alice, "gap_checks"))
     for kind in ["upload", "questions", "", "question; drop table x", "QUESTION"]:
@@ -250,6 +301,8 @@ def test_activity_returns_a_signed_in_users_allowance(bob: Session) -> None:
             "questions": _summary(QUESTIONS, _used(bob)),
             "gap_checks": _summary(GAP_CHECKS, _used(bob, "gap_checks")),
             "paper_cards": _summary(PAPER_CARDS, _used(bob, "paper_cards")),
+            "relevance": _summary(RELEVANCE, _used(bob, "relevance_checks")),
+            "gaps": _summary(GAPS, _used(bob, "gap_runs")),
         },
     )
 
@@ -261,6 +314,8 @@ def test_activity_returns_an_anonymous_sessions_allowance(anon: Session) -> None
             "questions": _summary(ANON_QUESTIONS, _used(anon)),
             "gap_checks": _summary(0, 0),
             "paper_cards": _summary(0, 0),
+            "relevance": _summary(0, 0),
+            "gaps": _summary(0, 0),
         },
     )
 
@@ -271,10 +326,14 @@ def test_activity_follows_usage_as_it_happens(make_user: Callable[[], Session]) 
     _record(fresh)
     _record(fresh, "gap_check")
     _record(fresh, "paper_card")
+    _record(fresh, "relevance")
+    _record(fresh, "gaps")
     assert _record(fresh, "activity")[1] == {
         "questions": _summary(QUESTIONS, 1),
         "gap_checks": _summary(GAP_CHECKS, 1),
         "paper_cards": _summary(PAPER_CARDS, 1),
+        "relevance": _summary(RELEVANCE, 1),
+        "gaps": _summary(GAPS, 1),
     }
 
 

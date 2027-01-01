@@ -25,6 +25,8 @@ class Owned:
     chunk: str
     paper_card: str
     relevance: str
+    stated_gap: str
+    gap_idea: str
     gap_check: str
     message: str
 
@@ -39,6 +41,8 @@ def _owned(suffix: str, user: str | None, email: str | None, collection: str) ->
         chunk=f"20000000-{tail}",
         paper_card=f"30000000-{tail}",
         relevance=f"40000000-{tail}",
+        stated_gap=f"90000000-{tail}",
+        gap_idea=f"a0000000-{tail}",
         gap_check=f"50000000-{tail}",
         message=f"60000000-{tail}",
     )
